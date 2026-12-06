@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { rs } from 'rustier'
+import { env, rs } from 'rustier'
 
 const placements = [
   {
@@ -14,19 +14,9 @@ const placements = [
   },
   {
     name: 'handy-crate',
-    noInputs: () => rs`
-      let context: JsValue = ${null};
-      handy_crate::js_no_inputs().at(context.env())
-    `,
-    effect: (callback: (arg: string) => number) => rs`
-      let callback: JsValue = ${callback};
-      let env = callback.env();
-      handy_crate::js_effect(callback).at(env)
-    `,
-    fail: () => rs`
-      let context: JsValue = ${null};
-      handy_crate::js_throw().at(context.env())
-    `,
+    noInputs: () => rs`handy_crate::js_no_inputs().at(${env})`,
+    effect: (callback: (arg: string) => number) => rs`handy_crate::js_effect(${callback}).at(${env})`,
+    fail: () => rs`handy_crate::js_throw().at(${env})`,
   },
 ]
 

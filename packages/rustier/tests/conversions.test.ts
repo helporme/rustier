@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { rs } from 'rustier'
+import { env, rs } from 'rustier'
 
 const record = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Record<u8>>(${x})`
 const item = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Item>(${x})`
@@ -47,7 +47,7 @@ test('recursively converts generic structs', () => {
 })
 
 test('handle fields wrap even strings and move the original value exactly once', () => {
-  const ticket = () => rs`handy_crate::conversions::Ticket { payload: String::from("Fluffy"), count: 1 }.to_js(__rustier_env)`
+  const ticket = () => rs`handy_crate::conversions::Ticket { payload: String::from("Fluffy"), count: 1 }.to_js(${env})`
   const read = (value: unknown) => rs`handy_crate::conversions::Ticket::<String>::from_js(${value}).map(|t| t.payload)`
   const value = ticket()
   expect(rs`let value: JsValue = ${value.token}; value.is_rust_handle::<String>()`).toBe(true)

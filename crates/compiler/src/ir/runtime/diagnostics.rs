@@ -59,7 +59,7 @@ impl<'db> RsMacroSrc<'db> {
                     range.start(db) as usize + u32::from(offset.start()) as usize,
                     range.start(db) as usize + u32::from(offset.end()) as usize,
                 ),
-                JsPart::Interpolation { range, .. } => {
+                JsPart::Env(range) | JsPart::Interpolation { range, .. } => {
                     (range.start(db) as usize, range.end(db) as usize)
                 }
             })

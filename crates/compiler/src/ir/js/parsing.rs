@@ -1,6 +1,6 @@
 //! Parsing of JavaScript source files, with help of oxc.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::{
@@ -103,7 +103,7 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
     }
 
     let semantic = analyzed.semantic;
-    let mut bindings = HashSet::new();
+    let mut bindings = HashMap::new();
     for node in semantic.nodes().iter() {
         let AstKind::ImportDeclaration(import) = node.kind() else {
             continue;
@@ -122,27 +122,27 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
                 ModuleExportName::StringLiteral(name) => name.value.as_str(),
                 ModuleExportName::IdentifierReference(_) => unreachable!(),
             };
-            if imported == "rs" && specifier.import_kind != ImportOrExportKind::Type {
-                bindings.insert(specifier.local.symbol_id.get().unwrap());
+            if matches!(imported, "rs" | "env") && specifier.import_kind != ImportOrExportKind::Type
+            {
+                bindings.insert(specifier.local.symbol_id.get().unwrap(), imported);
             }
         }
     }
+
+    let rustier_import = |expr: &Expression<'_>| {
+        let ident = expr.get_identifier_reference()?;
+        let reference = semantic
+            .scoping()
+            .get_reference(ident.reference_id.get().unwrap());
+        bindings.get(&reference.symbol_id()?).copied()
+    };
 
     let mut templates = Vec::new();
     for node in semantic.nodes().iter() {
         let AstKind::TaggedTemplateExpression(template) = node.kind() else {
             continue;
         };
-        let Expression::Identifier(tag) = template.tag.get_inner_expression() else {
-            continue;
-        };
-        let reference = semantic
-            .scoping()
-            .get_reference(tag.reference_id.get().unwrap());
-        if reference
-            .symbol_id()
-            .is_some_and(|id| bindings.contains(&id))
-        {
+        if rustier_import(&template.tag) == Some("rs") {
             templates.push(template);
         }
     }
@@ -160,15 +160,20 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
                     quasi.span.end,
                 )));
                 if let Some(next) = template.quasi.quasis.get(index + 1) {
-                    body.push(JsPart::Interpolation {
-                        range: JsFileRange::new(db, file, quasi.span.end, next.span.start),
-                        expression: JsFileRange::new(
-                            db,
-                            file,
-                            quasi.span.end + 2,
-                            next.span.start - 1,
-                        ),
-                    });
+                    let range = JsFileRange::new(db, file, quasi.span.end, next.span.start);
+                    if rustier_import(&template.quasi.expressions[index]) == Some("env") {
+                        body.push(JsPart::Env(range));
+                    } else {
+                        body.push(JsPart::Interpolation {
+                            range,
+                            expression: JsFileRange::new(
+                                db,
+                                file,
+                                quasi.span.end + 2,
+                                next.span.start - 1,
+                            ),
+                        });
+                    }
                 }
             }
 

@@ -75,6 +75,7 @@ pub struct RsMacroSrc<'db> {
 pub enum JsPart<'db> {
     /// A range of raw Rust text, without JS template escape decoding.
     Text(JsFileRange<'db>),
+    Env(JsFileRange<'db>),
     Interpolation {
         /// The full `${...}` interpolation, including its delimiters.
         range: JsFileRange<'db>,

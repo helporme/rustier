@@ -111,6 +111,7 @@ pub enum RsPart {
     Text(String),
     /// The next positional input expression.
     Input,
+    Env,
 }
 
 #[salsa::tracked]
@@ -134,6 +135,7 @@ impl RsMacroSrc<'_> {
                     )
                 }
                 JsPart::Interpolation { .. } => RsPart::Input,
+                JsPart::Env(_) => RsPart::Env,
             })
             .collect()
     }
@@ -151,6 +153,9 @@ impl RsPart {
                 }
                 RsPart::Input => {
                     hash.update(&[1]);
+                }
+                RsPart::Env => {
+                    hash.update(&[2]);
                 }
             }
         }

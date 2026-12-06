@@ -55,7 +55,7 @@ impl<'db> RsMacro<'db> {
                 .iter()
                 .filter_map(|part| match part {
                     RsPart::Input => Some(RsType::JsValue),
-                    RsPart::Text(_) => None,
+                    RsPart::Text(_) | RsPart::Env => None,
                 })
                 .collect(),
         }

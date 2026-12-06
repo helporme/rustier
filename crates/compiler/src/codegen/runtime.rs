@@ -252,6 +252,22 @@ impl RsType {
 }
 
 impl<'db> RsMacro<'db> {
+    pub(super) fn render_body(self, db: &'db dyn Db) -> impl FragmentOnce {
+        fragment(move |p| {
+            let mut input = 0;
+            for part in self.body(db) {
+                match part {
+                    RsPart::Text(text) => text.apply(p),
+                    RsPart::Input => {
+                        frag!(__rustier_arg_ { input }).apply(p);
+                        input += 1;
+                    }
+                    RsPart::Env => frag!(__rustier_env).apply(p),
+                }
+            }
+        })
+    }
+
     pub(super) fn render_result_type(self, db: &'db dyn Db) -> impl FragmentOnce {
         let value = self.ret_type(db).render();
         let error = if self.has_inferred_error_type(db) {
@@ -304,18 +320,7 @@ impl<'db> RsMacro<'db> {
                         frag!(let __rustier_arg_{index} = {value};@).apply(p);
                     }
                 });
-                let body = fragment(|p| {
-                    let mut index = 0;
-                    for part in self.body(db) {
-                        match part {
-                            RsPart::Text(text) => text.apply(p),
-                            RsPart::Input => {
-                                frag!(__rustier_arg_ { index }).apply(p);
-                                index += 1;
-                            }
-                        }
-                    }
-                });
+                let body = self.render_body(db);
                 let ret = self.ret_type(db);
                 let output = ret.render_to_transport(frag!(__rustier_output));
                 let output = fragment(|p| {
@@ -543,6 +548,7 @@ mod tests {
         for part in body {
             match part {
                 RsPart::Text(text) => input.push_str(text),
+                RsPart::Env => input.push_str("${env}"),
                 RsPart::Input => {
                     input.push_str(&format!("${{input{index}}}"));
                     index += 1;

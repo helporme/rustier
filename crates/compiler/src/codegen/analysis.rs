@@ -55,6 +55,7 @@ impl AnalysisSource {
             for (part, value) in parts.iter().enumerate() {
                 let len = match value {
                     RsPart::Text(text) => TextSize::of(text),
+                    RsPart::Env => TextSize::of("__rustier_env"),
                     RsPart::Input => {
                         let Some(param) = parameters.next() else {
                             break;
@@ -127,17 +128,7 @@ impl<'db> RsMacro<'db> {
                     })
                 });
                 frag!(|{output} ~{"{"}).apply(p);
-                let mut input = 0;
-
-                for value in self.body(db) {
-                    match value {
-                        RsPart::Text(text) => text.apply(p),
-                        RsPart::Input => {
-                            frag!(__rustier_arg_ { input }).apply(p);
-                            input += 1;
-                        }
-                    }
-                }
+                self.render_body(db).apply(p);
 
                 frag!(@{"};"}@).apply(p);
 

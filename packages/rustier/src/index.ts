@@ -1,3 +1,5 @@
+export const env = Symbol('rustier.env')
+
 export function rs(
   _strings: TemplateStringsArray,
   ..._values: unknown[]
