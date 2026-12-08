@@ -235,6 +235,43 @@ export const array = input => rs`
 }
 
 #[test]
+fn typed_array() {
+    snapshot(
+        "runtime_typed_array",
+        r#"
+import { alloc, free } from 'rustier';
+
+const bytes = alloc('u8', 8);
+rs`let bytes: JsValue = ${bytes}; bytes.discard();`;
+free(bytes);
+"#,
+        |mut rust, js, symbol| {
+            rust.items.retain(|item| {
+                matches!(
+                    item,
+                    syn::Item::Fn(function) if function.sig.ident == symbol
+                        || function.sig.ident == "__rustier_alloc_array_bytes"
+                        || function.sig.ident == "__rustier_free_array_bytes"
+                )
+            });
+
+            let (_, adapter) = adapters(rust.clone(), js, symbol);
+            let buffers = js
+                .split_once("const __rustier_array_types")
+                .unwrap()
+                .1
+                .split_once(&adapter)
+                .unwrap()
+                .0;
+            (
+                prettyplease::unparse(&rust),
+                format!("const __rustier_array_types{buffers}{adapter}"),
+            )
+        },
+    );
+}
+
+#[test]
 fn js_bridge() {
     snapshot(
         "js_bridge",

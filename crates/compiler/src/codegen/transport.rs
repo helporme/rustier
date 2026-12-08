@@ -56,6 +56,21 @@ pub(super) fn render_transport_preamble_rs(backend: &TransportBackend) -> impl F
     })
 }
 
+pub(super) fn render_typed_arrays_js(backend: &TransportBackend) -> impl FragmentOnce {
+    fragment(move |p| match backend {
+        TransportBackend::Node(_) => node::render_typed_arrays_js().apply(p),
+        TransportBackend::Wasm(backend) => wasm::render_typed_arrays_js(backend).apply(p),
+    })
+}
+
+pub(super) fn render_typed_arrays_rs(backend: &TransportBackend) -> impl FragmentOnce {
+    fragment(move |p| {
+        if matches!(backend, TransportBackend::Wasm(_)) {
+            wasm::render_typed_arrays_rs().apply(p);
+        }
+    })
+}
+
 pub(super) fn render_transport_registration_rs<'db>(
     backend: &TransportBackend,
     db: &'db dyn Db,

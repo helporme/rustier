@@ -12,6 +12,14 @@ const backends = {
   wasm64: { type: 'wasm', loading: 'node-js', mem64: true },
 } satisfies Record<string, BackendOptions>
 
+const resizableWasmMemory = 'toResizableBuffer' in WebAssembly.Memory.prototype
+const wasmExecArgv = process.execArgv.filter(arg => arg === '--experimental-wasm-rab-integration')
+if (resizableWasmMemory) {
+  const rustflags = `-C link-arg=--max-memory=${32 * 1024 * 1024}`
+  process.env.CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS ??= rustflags
+  process.env.CARGO_TARGET_WASM64_UNKNOWN_UNKNOWN_RUSTFLAGS ??= rustflags
+}
+
 function rustierTests(profile: string, backend: BackendOptions): Plugin {
   const runtime = `rustier:tests/${profile}/`
   const diags = `\0$build/diags/${profile}/`
@@ -50,7 +58,15 @@ export default defineConfig({
     projects: [...Object.entries(backends).map(([name, backend]) => ({
       logLevel: 'error',
       plugins: [rustierTests(name, backend)],
-      test: { name, include: ['tests/*.test.ts'], exclude: ['tests/js-macro-invalid.test.ts'] },
+      test: {
+        name,
+        execArgv: backend.type === 'wasm' ? wasmExecArgv : [],
+        include: ['tests/*.test.ts'],
+        exclude: [
+          'tests/js-macro-invalid.test.ts',
+          ...(backend.type === 'wasm' && !resizableWasmMemory ? ['tests/typed-arrays.test.ts'] : []),
+        ],
+      },
     })), {
       test: { name: 'invalid-js', include: ['tests/js-macro-invalid.test.ts'] },
     }],

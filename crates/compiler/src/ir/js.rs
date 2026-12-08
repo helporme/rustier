@@ -46,6 +46,26 @@ pub struct JsModule<'db> {
     /// Recognized `rs` tags in source order, including nested occurrences.
     #[returns(ref)]
     pub macros: Vec<RsMacroSrc<'db>>,
+    #[returns(ref)]
+    pub buffer_calls: Vec<BufferCall<'db>>,
+}
+
+impl JsModule<'_> {
+    pub fn needs_runtime(self, db: &dyn Db) -> bool {
+        !self.macros(db).is_empty() || !self.buffer_calls(db).is_empty()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::Update)]
+pub struct BufferCall<'db> {
+    pub builtin: BufferBuiltin,
+    pub callee: JsFileRange<'db>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::Update)]
+pub enum BufferBuiltin {
+    Alloc,
+    Free,
 }
 
 /// A half-open UTF-8 byte range within a particular source snapshot.

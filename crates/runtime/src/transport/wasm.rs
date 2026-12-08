@@ -2,7 +2,7 @@
 
 use std::{marker::PhantomData, rc::Rc};
 
-use super::JsValueType;
+use super::{JsTypedArrayHandle, JsTypedArrayKind, JsValueType};
 
 // This import-module name must match the key generated in rustier_compiler's codegen/transport/wasm.rs.
 #[link(wasm_import_module = "./rustier-wasm-rt.mjs")]
@@ -28,6 +28,7 @@ unsafe extern "C" {
     fn __rustier_js_string_encode(handle: u32) -> u32;
     fn __rustier_js_buffer_length(handle: u32) -> f64;
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
+    fn __rustier_js_read_typed_array(handle: u32, fields: *mut [u64; 3]);
     fn __rustier_js_exception_message(handle: u32) -> u32;
     fn __rustier_js_clone_ref(handle: u32) -> u32;
     fn __rustier_js_drop_ref(handle: u32);
@@ -155,6 +156,30 @@ impl JsValueHandle {
 
     pub fn as_bool(&self) -> Option<bool> {
         (self.type_of() == JsValueType::Boolean).then(|| unsafe { __rustier_js_boolean(self.0) })
+    }
+
+    pub(crate) fn typed_array_handle(&self) -> Option<JsTypedArrayHandle> {
+        let mut fields = [0u64; 3];
+        unsafe { __rustier_js_read_typed_array(self.0, &mut fields) };
+
+        let [address, byte_len, kind] = fields;
+        let kind = [
+            JsTypedArrayKind::I8,
+            JsTypedArrayKind::U8,
+            JsTypedArrayKind::I16,
+            JsTypedArrayKind::U16,
+            JsTypedArrayKind::I32,
+            JsTypedArrayKind::U32,
+            JsTypedArrayKind::I64,
+            JsTypedArrayKind::U64,
+            JsTypedArrayKind::F32,
+            JsTypedArrayKind::F64,
+        ]
+        .get(usize::try_from(kind).ok()?)
+        .copied()?;
+        let data = std::ptr::with_exposed_provenance_mut(usize::try_from(address).ok()?);
+
+        JsTypedArrayHandle::new(data, usize::try_from(byte_len).ok()?, kind)
     }
 
     pub fn to_string(&self) -> Option<String> {

@@ -1,0 +1,196 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+import { alloc, free } from 'rustier';
+
+const bytes = alloc('u8', 8);
+rs`let bytes: JsValue = ${bytes}; bytes.discard();`;
+free(bytes);
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+import { alloc, free } from 'rustier';
+
+const bytes = __rustier_ffi.alloc('u8', 8);
+__rustier_ffi.__rustier_78aebc4ae38aa203600d609cf58cb65b2eb8d2add3fa1b6148f602434044e856((bytes));
+__rustier_ffi.free(bytes);
+```
+
+# Generated Rust
+
+```rust
+#[unsafe(no_mangle)]
+pub extern "C" fn __rustier_alloc_array_bytes(len: usize) -> usize {
+    if len == 0 {
+        return ::std::ptr::NonNull::<u64>::dangling().as_ptr().expose_provenance();
+    }
+    let Ok(layout) = ::std::alloc::Layout::from_size_align(len, 8) else { return 0 };
+    (unsafe { ::std::alloc::alloc_zeroed(layout) }).expose_provenance()
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_free_array_bytes(address: usize, len: usize) {
+    if len != 0 {
+        let layout = unsafe { ::std::alloc::Layout::from_size_align_unchecked(len, 8) };
+        unsafe {
+            ::std::alloc::dealloc(
+                ::std::ptr::with_exposed_provenance_mut(address),
+                layout,
+            )
+        };
+    }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_78aebc4ae38aa203600d609cf58cb65b2eb8d2add3fa1b6148f602434044e856(
+    __rustier_raw_0: u32,
+) -> () {
+    let __rustier_handle_0 = unsafe {
+        __RustierValueHandle::clone_from_raw(__rustier_raw_0)
+    };
+    let __rustier_output = {
+        #[allow(unused_imports)]
+        use ::rustier::{
+            FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+            ToJs,
+        };
+        #[allow(unused_imports)]
+        use ::rustier_js_proc::__js_in_rs as js;
+        let __rustier_arg_0 = ::rustier_runtime::JsValue::from(__rustier_handle_0);
+        let __rustier_output = (|| -> () {
+            let bytes: JsValue = __rustier_arg_0;
+            bytes.discard();
+        })();
+        __rustier_output
+    };
+    ()
+}
+```
+
+# Generated runtime.mjs
+
+```js
+const __rustier_array_types = new Map([
+  ["i8",  { constructor: Int8Array, size: 1, kind: 0 }],
+  ["u8",  { constructor: Uint8Array, size: 1, kind: 1 }],
+  ["i16", { constructor: Int16Array, size: 2, kind: 2 }],
+  ["u16", { constructor: Uint16Array, size: 2, kind: 3 }],
+  ["i32", { constructor: Int32Array, size: 4, kind: 4 }],
+  ["u32", { constructor: Uint32Array, size: 4, kind: 5 }],
+  ["i64", { constructor: BigInt64Array, size: 8, kind: 6 }],
+  ["u64", { constructor: BigUint64Array, size: 8, kind: 7 }],
+  ["f32", { constructor: Float32Array, size: 4, kind: 8 }],
+  ["f64", { constructor: Float64Array, size: 8, kind: 9 }],
+]);
+const __rustier_get_array_type = __rustier_array_types.get.bind(__rustier_array_types);
+const __rustier_array_allocations = new Map();
+const __rustier_get_typed_array = __rustier_array_allocations.get.bind(__rustier_array_allocations);
+const __rustier_register_typed_array = __rustier_array_allocations.set.bind(__rustier_array_allocations);
+const __rustier_unregister_typed_array = __rustier_array_allocations.delete.bind(__rustier_array_allocations);
+
+export function alloc(kind, count) {
+  const type = __rustier_get_array_type(kind);
+  if (type === undefined) throw new TypeError("Invalid Rustier typed array kind");
+  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError("Invalid typed array element count");
+
+  const allocation = __rustier_alloc_typed_array(type, count);
+  __rustier_register_typed_array(allocation.array, allocation);
+  return allocation.array;
+}
+
+export function free(array) {
+  const allocation = __rustier_get_typed_array(array);
+  if (allocation === undefined) return;
+
+  __rustier_unregister_typed_array(array);
+  __rustier_free_typed_array(allocation);
+}
+let __rustier_typed_array_memory;
+function __rustier_alloc_typed_array(
+	type, count
+){
+	const bytes = count * type.size;
+	if(
+		bytes >0x7fffffff
+	)throw new RangeError(
+		"Typed array is too large for Wasm"
+	);
+	if(
+		__rustier_typed_array_memory === undefined
+	){
+		const memory = __rustier_exports.memory;
+		if(
+			typeof memory.toResizableBuffer !== "function"
+		){
+			throw new Error(
+				"Rustier Wasm alloc requires WebAssembly.Memory.toResizableBuffer()"
+			);
+		}__rustier_typed_array_memory = memory.toResizableBuffer();
+	}const length =bytes;
+	const address = __rustier_exports.__rustier_alloc_array_bytes(
+		length
+	);
+	const offset =address >>> 0;
+	if(
+		offset === 0
+	)throw new RangeError(
+		"Could not allocate Rustier typed array"
+	);
+	try{
+		const array = new type.constructor(
+			__rustier_typed_array_memory, offset, count
+		);
+		return{
+			array, address, length, offset, bytes, kind: type.kind
+		};
+	}catch(
+		error
+	){
+		__rustier_exports.__rustier_free_array_bytes(
+			address, length
+		);
+		throw error;
+	}
+}
+function __rustier_free_typed_array(
+	allocation
+){
+	__rustier_exports.__rustier_free_array_bytes(
+		allocation.address, allocation.length
+	);
+}
+
+export function __rustier_78aebc4ae38aa203600d609cf58cb65b2eb8d2add3fa1b6148f602434044e856(__rustier_arg_0){
+	let __rustier_result;
+	{
+		const handles =[];
+		try{
+			handles.push(
+				__rustier_values.__rustier_js_insert(
+					__rustier_arg_0
+				)
+			);
+			const result = __rustier_exports.__rustier_78aebc4ae38aa203600d609cf58cb65b2eb8d2add3fa1b6148f602434044e856(
+				handles[0]
+			);
+			__rustier_result=undefined;
+		}finally{
+			for(
+				const handle of handles
+			)__rustier_values.__rustier_js_drop_ref(
+				handle
+			);
+		}
+	}
+	return undefined;
+}
+```

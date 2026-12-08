@@ -8,7 +8,7 @@ pub mod rust_handles;
 pub mod transport;
 
 pub use convert::{FromJs, ToJs};
-pub use js::{JsEnv, JsValue, RsValueHandle};
+pub use js::{JsEnv, JsTypedArray, JsTypedArrayKind, JsValue, RsValueHandle};
 pub use js_call::{JsCallError, JsMacro};
 pub use rustier_js_proc::{FromJs, ToJs};
 

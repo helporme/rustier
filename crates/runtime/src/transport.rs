@@ -1,3 +1,5 @@
+use std::ptr::NonNull;
+
 #[cfg(not(target_family = "wasm"))]
 mod node;
 #[cfg(not(target_family = "wasm"))]
@@ -37,6 +39,57 @@ pub enum JsValueType {
     Null = 6,
     Object = 7,
     Function = 8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JsTypedArrayKind {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    I64,
+    U64,
+    F32,
+    F64,
+}
+
+impl JsTypedArrayKind {
+    pub fn item_size(self) -> usize {
+        match self {
+            Self::I8 | Self::U8 => 1,
+            Self::I16 | Self::U16 => 2,
+            Self::I32 | Self::U32 | Self::F32 => 4,
+            Self::I64 | Self::U64 | Self::F64 => 8,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct JsTypedArrayHandle {
+    pub data: NonNull<u8>,
+    pub byte_len: usize,
+    pub kind: JsTypedArrayKind,
+}
+
+impl JsTypedArrayHandle {
+    fn new(data: *mut u8, byte_len: usize, kind: JsTypedArrayKind) -> Option<Self> {
+        if byte_len > isize::MAX as usize {
+            return None;
+        }
+        let data = if byte_len == 0 {
+            NonNull::dangling()
+        } else {
+            NonNull::new(data)?
+        };
+
+        Some(Self {
+            data,
+            byte_len,
+            kind,
+        })
+    }
 }
 
 impl JsValueHandle {

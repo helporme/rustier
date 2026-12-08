@@ -35,6 +35,15 @@ pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     )
 }
 
+pub(super) fn render_typed_arrays_js() -> impl FragmentOnce {
+    frag!(
+        function __rustier_alloc_typed_array(type, count) {{
+            return {{ array: new type.constructor(count) }};
+        }}@
+        function __rustier_free_typed_array(allocation) {{}}@
+    )
+}
+
 pub(super) fn render_registration<'db>(
     db: &'db dyn Db,
     bind_imports: Option<TransportFunction<'db>>,

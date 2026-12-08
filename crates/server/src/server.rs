@@ -294,7 +294,7 @@ impl Server {
             return Err(Error::from_reason(messages.join("\n")));
         }
 
-        if file.module(&self.db).macros(&self.db).is_empty() {
+        if !file.module(&self.db).needs_runtime(&self.db) {
             return Ok(TransformResult {
                 edits: Vec::new(),
                 diagnostics: Vec::new(),

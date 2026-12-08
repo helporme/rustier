@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use crate::{
     codegen::fragment::{FragmentOnce, FragmentPrint, doubles, frag, fragment},
     db::Db,
-    ir::js::{JsFileRange, JsModule, JsPart, RsMacroSrc},
+    ir::js::{BufferBuiltin, JsFileRange, JsModule, JsPart, RsMacroSrc},
     ir::runtime::{RsPart, Runtime},
 };
 
@@ -91,7 +91,7 @@ impl<'db> JsModule<'db> {
         let macros = self.macros(db);
         let source = file.contents(db);
 
-        if macros.is_empty() {
+        if !self.needs_runtime(db) {
             return Vec::new();
         }
 
@@ -124,6 +124,30 @@ impl<'db> JsModule<'db> {
             &binding,
             &mut edits,
         );
+
+        let buffer_edits = self
+            .buffer_calls(db)
+            .iter()
+            .filter_map(|call| {
+                let start = call.callee.start(db);
+                let i = edits.partition_point(|edit| edit.start <= start);
+                if i > 0 && edits[i - 1].end > start {
+                    return None;
+                }
+
+                let name = match call.builtin {
+                    BufferBuiltin::Alloc => "alloc",
+                    BufferBuiltin::Free => "free",
+                };
+                Some(JsEdit {
+                    start,
+                    end: call.callee.end(db),
+                    text: frag!({&binding}.{name}).print(),
+                })
+            })
+            .collect::<Vec<_>>();
+        edits.extend(buffer_edits);
+        edits.sort_by_key(|edit| edit.start);
 
         edits
     }
@@ -262,6 +286,22 @@ mod tests {
         snapshot(
             "aliases_and_shadowing",
             "import { rs as rust } from 'rustier';\nrust`${value}`;\nfunction shadow(rust) { return rust`not rust`; }",
+        );
+    }
+
+    #[test]
+    fn buffer_calls() {
+        snapshot(
+            "buffer_calls",
+            "import { alloc as allocate, free } from 'rustier';\nconst buffer = allocate('u8', 64);\nfree(buffer);\nfunction shadow(allocate) { return allocate('u8', 32); }",
+        );
+    }
+
+    #[test]
+    fn buffer_calls_in_interpolations() {
+        snapshot(
+            "buffer_calls_in_interpolations",
+            "import { alloc, free, rs } from 'rustier';\nconst buffer = rs`${alloc('u16', 4)}`;\nfree(buffer);",
         );
     }
 

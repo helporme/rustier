@@ -566,6 +566,7 @@ class Rs {
     __rustier_handle_finalizer.register(this, pointer);
   }
 }
+const __rustier_get_typed_array =()=> undefined;
 function __rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
 	__rustier_input_0,
 	__rustier_input_1

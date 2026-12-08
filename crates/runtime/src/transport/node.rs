@@ -20,7 +20,7 @@ use napi_sys::{
     napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
-use super::JsValueType;
+use super::{JsTypedArrayHandle, JsTypedArrayKind, JsValueType};
 
 /// A non-owning handle to a Node-API environment.
 #[derive(Debug, Clone, Copy)]
@@ -313,6 +313,56 @@ impl JsValueHandle {
 
     pub fn env(&self) -> JsEnvHandle {
         self.env
+    }
+
+    pub(crate) fn typed_array_handle(&self) -> Option<JsTypedArrayHandle> {
+        use napi_sys::TypedarrayType as Native;
+
+        self.with_value(|env, allocation| {
+            let value = call(|out| unsafe {
+                napi_get_named_property(env, allocation, c"array".as_ptr(), out)
+            });
+            let mut native = 0;
+            let mut len = 0;
+            let mut data = ptr::null_mut();
+            let mut buffer = ptr::null_mut();
+            let status = unsafe {
+                napi_sys::napi_get_typedarray_info(
+                    env,
+                    value,
+                    &mut native,
+                    &mut len,
+                    &mut data,
+                    &mut buffer,
+                    ptr::null_mut(),
+                )
+            };
+            if status != Status::napi_ok {
+                return None;
+            }
+            let mut detached = false;
+            let status =
+                unsafe { napi_sys::napi_is_detached_arraybuffer(env, buffer, &mut detached) };
+            if status != Status::napi_ok || detached {
+                return None;
+            }
+
+            let kind = match native {
+                Native::int8_array => JsTypedArrayKind::I8,
+                Native::uint8_array => JsTypedArrayKind::U8,
+                Native::int16_array => JsTypedArrayKind::I16,
+                Native::uint16_array => JsTypedArrayKind::U16,
+                Native::int32_array => JsTypedArrayKind::I32,
+                Native::uint32_array => JsTypedArrayKind::U32,
+                Native::bigint64_array => JsTypedArrayKind::I64,
+                Native::biguint64_array => JsTypedArrayKind::U64,
+                Native::float32_array => JsTypedArrayKind::F32,
+                Native::float64_array => JsTypedArrayKind::F64,
+                _ => return None,
+            };
+            let byte_len = len.checked_mul(kind.item_size())?;
+            JsTypedArrayHandle::new(data.cast(), byte_len, kind)
+        })
     }
 
     fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {

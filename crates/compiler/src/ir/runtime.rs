@@ -52,6 +52,13 @@ impl<'db> Runtime<'db> {
                 .any(|macro_| matches!(macro_.ret_type(db), RsType::RustHandle { .. }))
     }
 
+    pub fn uses_typed_arrays(self, db: &'db dyn Db) -> bool {
+        self.js_program(db)
+            .modules(db)
+            .iter()
+            .any(|module| !module.buffer_calls(db).is_empty())
+    }
+
     /// Whether converting `js!` inputs requires the bridge's Rust handle constructor.
     pub(crate) fn has_js_handle_inputs(self, db: &'db dyn Db) -> bool {
         self.js_macro_sources(db).iter().any(|site| {

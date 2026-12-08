@@ -4,10 +4,10 @@ use std::marker::PhantomData;
 
 use crate::{
     rust_handles::{HandleMut, HandleRef, RustHandle},
-    transport::{JsEnvHandle, JsValueHandle},
+    transport::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle},
 };
 
-pub use crate::transport::JsValueType;
+pub use crate::transport::{JsTypedArrayKind, JsValueType};
 pub use crate::{FromJs, ToJs};
 
 /// A non-owning handle to a JavaScript environment.
@@ -76,6 +76,21 @@ impl JsValue {
     /// The environment this value belongs to.
     pub fn env(&self) -> JsEnv {
         self.handle.env().into()
+    }
+
+    /// Gets the metadata for a live array allocated by this Rustier bridge.
+    pub fn as_typed_array(&self) -> Option<JsTypedArray<'_>> {
+        let allocation = crate::js!(return __rustier_get_typed_array(@{self.clone()}))
+            .at(self.env())
+            .ok()?;
+        if allocation.type_of() == JsValueType::Undefined {
+            return None;
+        }
+
+        Some(JsTypedArray {
+            handle: allocation.handle.typed_array_handle()?,
+            marker: PhantomData,
+        })
     }
 
     /// Returns a typed owner of a Rustier handle from this bridge.
@@ -198,6 +213,48 @@ impl From<JsValueHandle> for JsValue {
 impl From<JsValue> for JsValueHandle {
     fn from(value: JsValue) -> Self {
         value.handle
+    }
+}
+
+/// Metadata for a registered array. Keeping this descriptor alive does not
+/// prevent JavaScript from freeing or detaching the allocation.
+#[derive(Debug)]
+pub struct JsTypedArray<'a> {
+    handle: JsTypedArrayHandle,
+    marker: PhantomData<&'a JsValue>,
+}
+
+impl JsTypedArray<'_> {
+    pub fn kind(&self) -> JsTypedArrayKind {
+        self.handle.kind
+    }
+
+    pub fn byte_len(&self) -> usize {
+        self.handle.byte_len
+    }
+
+    pub fn as_ptr(&self) -> *const u8 {
+        self.handle.data.as_ptr()
+    }
+
+    pub fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.handle.data.as_ptr()
+    }
+
+    /// # Safety
+    /// The allocation must remain live and attached for the lifetime of the
+    /// slice. No other access may write to its region during that lifetime,
+    /// including from JavaScript or from another descriptor.
+    pub unsafe fn as_bytes(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.as_ptr(), self.byte_len()) }
+    }
+
+    /// # Safety
+    /// The allocation must remain live and attached for the lifetime of the
+    /// slice. No other access may read or write its region during that lifetime,
+    /// including from JavaScript or from another descriptor.
+    pub unsafe fn as_bytes_mut(&mut self) -> &mut [u8] {
+        unsafe { std::slice::from_raw_parts_mut(self.as_mut_ptr(), self.byte_len()) }
     }
 }
 

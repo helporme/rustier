@@ -82,6 +82,73 @@ pub(super) fn render_transport_preamble_js(
     )
 }
 
+pub(super) fn render_typed_arrays_js(wasm: &TransportBackendWasm) -> impl FragmentOnce {
+    let max_bytes = if wasm.mem64 {
+        "Number.MAX_SAFE_INTEGER"
+    } else {
+        "0x7fffffff"
+    };
+    let encode_len = if wasm.mem64 { "BigInt(bytes)" } else { "bytes" };
+    let decode_address = if wasm.mem64 {
+        "Number(address)"
+    } else {
+        "address >>> 0"
+    };
+
+    frag!(
+        let __rustier_typed_array_memory;@
+        function __rustier_alloc_typed_array(type, count) {{
+            const bytes = count * type.size;@
+            if (bytes > {max_bytes}) throw new RangeError("Typed array is too large for Wasm");@
+
+            if (__rustier_typed_array_memory === undefined) {{
+                const memory = __rustier_exports.memory;@
+                if (typeof memory.toResizableBuffer !== "function") {{
+                    throw new Error("Rustier Wasm alloc requires WebAssembly.Memory.toResizableBuffer()");@
+                }}
+                __rustier_typed_array_memory = memory.toResizableBuffer();@
+            }}
+
+            const length = {encode_len};@
+            const address = __rustier_exports.__rustier_alloc_array_bytes(length);@
+            const offset = {decode_address};@
+            if (offset === 0) throw new RangeError("Could not allocate Rustier typed array");@
+
+            try {{
+                const array = new type.constructor(__rustier_typed_array_memory, offset, count);@
+                return {{ array, address, length, offset, bytes, kind: type.kind }};@
+            }} catch (error) {{
+                __rustier_exports.__rustier_free_array_bytes(address, length);@
+                throw error;@
+            }}
+        }}@
+        function __rustier_free_typed_array(allocation) {{
+            __rustier_exports.__rustier_free_array_bytes(allocation.address, allocation.length);@
+        }}@
+    )
+}
+
+pub(super) fn render_typed_arrays_rs() -> impl FragmentOnce {
+    frag!(
+        #[unsafe(no_mangle)]@
+        pub extern "C" fn __rustier_alloc_array_bytes(len: usize) -> usize {{
+            if len == 0 {{
+                return ::std::ptr::NonNull::<u64>::dangling().as_ptr().expose_provenance();@
+            }}
+            let Ok(layout) = ::std::alloc::Layout::from_size_align(len, 8) else {{ return 0 }};@
+
+            (unsafe {{ ::std::alloc::alloc_zeroed(layout) }}).expose_provenance()@
+        }}@
+        #[unsafe(no_mangle)]@
+        pub unsafe extern "C" fn __rustier_free_array_bytes(address: usize, len: usize) {{
+            if len != 0 {{
+                let layout = unsafe {{ ::std::alloc::Layout::from_size_align_unchecked(len, 8) }};@
+                unsafe {{ ::std::alloc::dealloc(::std::ptr::with_exposed_provenance_mut(address), layout) }};@
+            }}
+        }}@
+    )
+}
+
 impl TransportBackendWasm {
     pub(super) fn render_rs_adapter_with_body<'db>(
         &self,

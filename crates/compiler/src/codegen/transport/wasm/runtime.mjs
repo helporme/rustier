@@ -156,6 +156,15 @@
     bytes.set(values[handle >>> 0]);
   }
 
+  function __rustier_js_read_typed_array(handle, ptr) {
+    const allocation = values[handle >>> 0];
+    const offset = memoryIndex(ptr);
+    const view = new DataView(memory.buffer);
+    view.setBigUint64(offset, BigInt(allocation.offset), true);
+    view.setBigUint64(offset + 8, BigInt(allocation.bytes), true);
+    view.setBigUint64(offset + 16, BigInt(allocation.kind), true);
+  }
+
   function valueResult(failed, result, error) {
     const rooted = __rustier_js_insert(result);
     new DataView(memory.buffer).setUint32(memoryIndex(failed), error, true);
@@ -230,6 +239,7 @@
     __rustier_js_string_encode,
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
+    __rustier_js_read_typed_array,
     __rustier_js_exception_message,
     __rustier_js_clone_ref,
     __rustier_js_take,

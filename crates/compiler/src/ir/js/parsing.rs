@@ -10,12 +10,12 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
-use oxc_span::SourceType;
+use oxc_span::{GetSpan, SourceType};
 
 use crate::{
     db::Db,
     diag::{Diag, DiagAccumulateExt as _},
-    ir::js::{JsFile, JsFileRange, JsModule, JsPart, RsMacroSrc},
+    ir::js::{BufferBuiltin, BufferCall, JsFile, JsFileRange, JsModule, JsPart, RsMacroSrc},
 };
 
 /// A parser diagnostic.
@@ -87,7 +87,7 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
             JsDiagnostic::from_oxc(db, file, error).accumulate(db);
         }
 
-        return JsModule::new(db, file, Vec::new());
+        return JsModule::new(db, file, Vec::new(), Vec::new());
     }
 
     let analyzed = SemanticBuilder::new()
@@ -99,7 +99,7 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
             JsDiagnostic::from_oxc(db, file, error).accumulate(db);
         }
 
-        return JsModule::new(db, file, Vec::new());
+        return JsModule::new(db, file, Vec::new(), Vec::new());
     }
 
     let semantic = analyzed.semantic;
@@ -122,7 +122,8 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
                 ModuleExportName::StringLiteral(name) => name.value.as_str(),
                 ModuleExportName::IdentifierReference(_) => unreachable!(),
             };
-            if matches!(imported, "rs" | "env") && specifier.import_kind != ImportOrExportKind::Type
+            if matches!(imported, "rs" | "env" | "alloc" | "free")
+                && specifier.import_kind != ImportOrExportKind::Type
             {
                 bindings.insert(specifier.local.symbol_id.get().unwrap(), imported);
             }
@@ -138,15 +139,32 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
     };
 
     let mut templates = Vec::new();
+    let mut buffer_calls = Vec::new();
     for node in semantic.nodes().iter() {
-        let AstKind::TaggedTemplateExpression(template) = node.kind() else {
-            continue;
-        };
-        if rustier_import(&template.tag) == Some("rs") {
-            templates.push(template);
+        match node.kind() {
+            AstKind::TaggedTemplateExpression(template)
+                if rustier_import(&template.tag) == Some("rs") =>
+            {
+                templates.push(template);
+            }
+            AstKind::CallExpression(call) => {
+                let builtin = match rustier_import(&call.callee) {
+                    Some("alloc") => BufferBuiltin::Alloc,
+                    Some("free") => BufferBuiltin::Free,
+                    _ => continue,
+                };
+                let span = call.callee.span();
+
+                buffer_calls.push(BufferCall {
+                    builtin,
+                    callee: JsFileRange::new(db, file, span.start, span.end),
+                });
+            }
+            _ => {}
         }
     }
     templates.sort_by_key(|template| template.span.start);
+    buffer_calls.sort_by_key(|call| call.callee.start(db));
 
     let macros: Vec<_> = templates
         .into_iter()
@@ -185,5 +203,5 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
         })
         .collect();
 
-    JsModule::new(db, file, macros)
+    JsModule::new(db, file, macros, buffer_calls)
 }
