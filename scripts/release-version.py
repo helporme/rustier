@@ -50,6 +50,8 @@ for path in manifests:
             raise SystemExit(f"expected a top-level version in {path}")
         if path == plugin:
             result = re.sub(r'("rustier-bindings-unknown-unknown-unknown": )"[^"]+"', rf'\g<1>"{version}"', result)
+        if path == Path("examples/library/package.json"):
+            result = re.sub(r'("library-example-bindings-unknown-unknown-unknown": )"[^"]+"', rf'\g<1>"{version}"', result)
     else:
         # Only [package].version and version requirements on local paths, never registry dependencies.
         result, count = re.subn(r'(?m)^(\[package\]\n(?:[^\[\n][^\n]*\n)*?version = )"[^"]+"',
@@ -64,7 +66,7 @@ for path in manifests:
 # specifiers in sync without asking pnpm to resolve an as-yet unpublished version.
 lock = Path("pnpm-lock.yaml")
 source = lock.read_text()
-result = re.sub(r'(?m)^(      rustier-bindings-[\w-]+:\n        specifier: )\S+(?=\n        version: link:)',
+result = re.sub(r'(?m)^(      (?:rustier|library-example)-bindings-[\w-]+:\n        specifier: )\S+(?=\n        version: link:)',
                 rf'\g<1>{version}', source)
 update(lock, source, result)
 workspace = Path("pnpm-workspace.yaml")

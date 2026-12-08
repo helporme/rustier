@@ -43,6 +43,11 @@ class Graph {
     this.crateDirs = Object.values(effective.crates).flatMap(crate => 'path' in crate ? [crate.path.replaceAll('\\', '/')] : [])
   }
 
+  isWorkspaceInput(file: string) {
+    return this.watchFiles.has(file) || (cargoInput.test(file) &&
+      [this.effective.root, ...this.crateDirs].some(dir => file.startsWith(`${dir}/`)))
+  }
+
   build(ids: Iterable<string>, warn: (message: string) => void, watch?: (path: string) => void) {
     const compilation = this.compilation ??= new Compilation(this.effective.targets, this.effective, resolve(this.directory, 'workspace'))
     if (watch) {
@@ -172,11 +177,11 @@ export default function rustier(options: ViteOptions = {}): Plugin {
         if (!allow.includes(path)) allow.push(path)
       }
       let url = target.kind === 'node' ? binary : target.loading === 'node-js' ? pathToFileURL(binary).href
-        : `${env.config.base}@fs/${path}`
+        : relativeImport(graph.devRuntime, path)
       if (env.config.consumer === 'server' && target.kind !== 'node' && target.loading === 'web') {
         const origin = devServer?.resolvedUrls?.local[0]
         if (!origin) this.error('Rustier SSR web loading needs a listening dev server; use node-js loading for Node')
-        url = new URL(url, origin).href
+        url = new URL(`${env.config.base}@fs/${path}`, origin).href
       }
       graph.served = true
       return compilation.renderRuntime(url, target.loading)
@@ -188,20 +193,26 @@ export default function rustier(options: ViteOptions = {}): Plugin {
       const affected = new Set(modules)
       for (const module of affected) for (const dependency of module.importedModules) affected.add(dependency)
       const dirty = [...graphs.values()].some(graph =>
-        graph.watchFiles.has(file) || cargoInput.test(file) && [env.config.root, ...graph.crateDirs].some(dir => file.startsWith(`${dir}/`))
+        graph.isWorkspaceInput(file)
         || [...affected].some(module => module.id && graph.sources.has(module.id))
         || [...graph.sources.keys()].some(id => id.split('?')[0] === file))
       if (!dirty) return
-      for (const graph of graphs.values()) graph.close(message => this.warn(message))
-      environments.delete(env)
+      // Rediscover the JS program on reload, but reuse the Rust workspace across JS edits.
+      for (const graph of graphs.values()) {
+        graph.close(message => this.warn(message))
+        graph.sources.clear()
+        graph.served = false
+        if (graph.isWorkspaceInput(file)) graph.compilation = undefined
+      }
       env.moduleGraph.invalidateAll()
       env.hot.send({ type: 'full-reload' })
       if (env.config.consumer === 'server') server.environments.client?.hot.send({ type: 'full-reload' })
       return []
     },
     watchChange(id) {
+      if (this.environment.mode !== 'build') return
       const graph = environments.get(this.environment)?.get('')
-      if (graph && (cargoInput.test(id) || graph.watchFiles.has(id))) graph.compilation = undefined
+      if (graph?.isWorkspaceInput(id)) graph.compilation = undefined
     },
     renderStart() {
       const graph = environments.get(this.environment)?.get('')

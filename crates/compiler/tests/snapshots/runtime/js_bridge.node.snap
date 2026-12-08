@@ -525,10 +525,17 @@ pub unsafe extern "C" fn napi_register_module_v1(
 import{
 	createRequire as __rustier_create_require
 }from "node:module";
+import{
+	fileURLToPath as __rustier_file_url_to_path
+}from "node:url";
 const __rustier_exports = __rustier_create_require(
 	import.meta.url
 )(
-	"./bridge.node"
+	__rustier_file_url_to_path(
+		new URL(
+			"./bridge.node", import.meta.url
+		)
+	)
 );
 function __rustier_drop_handle(
 	pointer

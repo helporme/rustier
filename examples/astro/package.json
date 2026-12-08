@@ -1,0 +1,19 @@
+{
+  "name": "astro-example",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.15"
+  },
+  "devDependencies": {
+    "astro": "^7.4.0",
+    "rustier": "workspace:*",
+    "vite": "^8.3.0"
+  }
+}

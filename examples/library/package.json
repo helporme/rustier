@@ -2,10 +2,12 @@
   "name": "library-example",
   "type": "module",
   "version": "0.1.2",
-  "private": true,
-  "description": "A simple example library built by tsdown",
+  "description": "A Rust greeting library distributed with native bindings for the recommended platforms.",
   "exports": {
-    ".": "./dist/index.mjs",
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -13,9 +15,14 @@
   ],
   "scripts": {
     "build": "tsdown",
+    "prepublishOnly": "npm run build && node ./npm/publish.mjs",
+    "start": "node --input-type=module -e \"import { greet } from 'library-example'; console.log(greet())\"",
     "dev": "tsdown --watch",
     "rebuild": "pnpm run rebuild:plugin && pnpm run build",
     "rebuild:plugin": "pnpm --filter rustier run build/dev"
+  },
+  "dependencies": {
+    "library-example-bindings-unknown-unknown-unknown": "0.1.2"
   },
   "devDependencies": {
     "rustier": "workspace:*",

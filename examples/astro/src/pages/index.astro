@@ -1,0 +1,15 @@
+---
+import { rs } from 'rustier';
+const serverGreeting = rs`String::from("Hello from server")`;
+---
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Rustier + Astro</title></head>
+  <body>
+    <h1>{serverGreeting}</h1>
+    <p id="client-greeting"></p>
+    <script>
+      import { rs } from 'rustier';
+      document.querySelector('#client-greeting')!.textContent = rs`String::from("hello from client")`;
+    </script>
+  </body>
+</html>

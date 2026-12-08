@@ -5,6 +5,7 @@ packages:
   - packages/site-compiler-service
   - crates/server
   - examples/*
+  - examples/library/npm/*
 # Use the bindings built alongside the plugin; its published manifests still
 # pin exact registry versions for consumers outside this workspace.
 linkWorkspacePackages: true

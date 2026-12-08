@@ -16,8 +16,14 @@ pub(super) fn render_transport_preamble_js(
 ) -> impl FragmentOnce {
     // Debug formatting escapes quotes, backslashes, and control characters.
     let path = format!("{bin_file_path:?}");
+    let path = if bin_file_path.starts_with("./") || bin_file_path.starts_with("../") {
+        frag!(__rustier_file_url_to_path(new URL({path}, import.meta.url))).print()
+    } else {
+        path
+    };
     frag!(
         import {{ createRequire as __rustier_create_require }} from "node:module";@
+        import {{ fileURLToPath as __rustier_file_url_to_path }} from "node:url";@
         const __rustier_exports = __rustier_create_require(import.meta.url)({path});@
     )
 }

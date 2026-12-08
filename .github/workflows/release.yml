@@ -131,7 +131,7 @@ jobs:
           smoke="$RUNNER_TEMP/consumer"
           mkdir -p "$smoke"
           npm pack --ignore-scripts --pack-destination "$smoke" . ./npm/unknown-unknown-unknown ./npm/darwin-arm64
-          cp -R ../../examples/library-example/{src,tsconfig.json,tsdown.config.ts} ../../rust-toolchain.toml "$smoke/"
+          cp -R ../../examples/library/{src,tsconfig.json} ../../rust-toolchain.toml "$smoke/"
           tsdown=$(node -p "require('./package.json').devDependencies.tsdown")
           tsc=$(node -p "require('./package.json').devDependencies.typescript")
           cd "$smoke"
@@ -144,9 +144,11 @@ jobs:
               jq -r '"[patch.crates-io]", (.packages[] | "\(.name) = { path = \(.manifest_path | rtrimstr("/Cargo.toml") | @json) }")' > .cargo/config.toml
           fi
           echo '{"name":"release-smoke","private":true,"type":"module","exports":"./dist/index.mjs"}' > package.json
+          # This consumer exercises the staged host bindings, not the example's cross-platform npm release.
+          printf "import rustier from 'rustier/tsdown';\nexport default { plugins: [rustier()] };\n" > tsdown.config.ts
           npm install --ignore-scripts --no-audit ./*.tgz "tsdown@$tsdown" "typescript@$tsc"
           npm exec -- tsdown
-          node dist/index.mjs
+          node --input-type=module -e "import { greet } from './dist/index.mjs'; import assert from 'node:assert/strict'; assert.equal(greet(), 'Hello, world!')"
 
   publish-npm:
     if: github.event_name == 'release'

@@ -1,0 +1,18 @@
+{
+  "name": "cli-example",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "bin": { "rustier-hello": "./dist/cli.mjs" },
+  "scripts": {
+    "build": "tsdown",
+    "check": "tsc --noEmit",
+    "start": "node dist/cli.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "rustier": "workspace:*",
+    "tsdown": "^0.22.0",
+    "typescript": "^6.0.2"
+  }
+}
