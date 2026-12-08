@@ -13,7 +13,7 @@ const words = rs`
 console.log(words) // 4
 ```
 
-[Try in the playground](https://rustier.dev/playground) without installing a toolchain.
+[Try in the playground](https://rustier.dev/playground)
 
 ## Use with vite
 
