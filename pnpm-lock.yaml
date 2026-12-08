@@ -66,7 +66,7 @@ importers:
         version: 3.3.1
       rustier-bindings-unknown-unknown-unknown:
         specifier: 0.1.2
-        version: link:npm/unknown-unknown-unknown
+        version: 0.1.2
     devDependencies:
       '@types/node':
         specifier: ^25.6.2
@@ -92,49 +92,6 @@ importers:
       vitest:
         specifier: ^4.1.7
         version: 4.1.12(@types/node@25.9.9)(vite@8.3.4(@types/node@25.9.9)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/rustier/npm/darwin-arm64: {}
-
-  packages/rustier/npm/darwin-x64: {}
-
-  packages/rustier/npm/linux-arm64-gnu: {}
-
-  packages/rustier/npm/linux-arm64-musl: {}
-
-  packages/rustier/npm/linux-x64-gnu: {}
-
-  packages/rustier/npm/linux-x64-musl: {}
-
-  packages/rustier/npm/unknown-unknown-unknown:
-    optionalDependencies:
-      rustier-bindings-darwin-arm64:
-        specifier: 0.1.2
-        version: link:../darwin-arm64
-      rustier-bindings-darwin-x64:
-        specifier: 0.1.2
-        version: link:../darwin-x64
-      rustier-bindings-linux-arm64-gnu:
-        specifier: 0.1.2
-        version: link:../linux-arm64-gnu
-      rustier-bindings-linux-arm64-musl:
-        specifier: 0.1.2
-        version: link:../linux-arm64-musl
-      rustier-bindings-linux-x64-gnu:
-        specifier: 0.1.2
-        version: link:../linux-x64-gnu
-      rustier-bindings-linux-x64-musl:
-        specifier: 0.1.2
-        version: link:../linux-x64-musl
-      rustier-bindings-win32-arm64-msvc:
-        specifier: 0.1.2
-        version: link:../win32-arm64-msvc
-      rustier-bindings-win32-x64-msvc:
-        specifier: 0.1.2
-        version: link:../win32-x64-msvc
-
-  packages/rustier/npm/win32-arm64-msvc: {}
-
-  packages/rustier/npm/win32-x64-msvc: {}
 
   packages/site:
     dependencies:
@@ -2621,6 +2578,53 @@ packages:
       '@sveltejs/kit':
         optional: true
 
+  rustier-bindings-darwin-arm64@0.1.2:
+    resolution: {integrity: sha512-CbopUOqe7LXjIwV7juIv4OFyXr46Mj95DzbwfLkR/eQfn7CeNd82HWg52O3jDtvzSSaaNkcrzI7/yP85bheHCw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  rustier-bindings-darwin-x64@0.1.2:
+    resolution: {integrity: sha512-DqK6rbxI31Vb8t3L8/xbtPv1NyV28kyEQ3oeLCdfbrKEP+q0fk6D3rDEj4wYC6kanPuCwzBLS6i73YH7Kr9i0g==}
+    cpu: [x64]
+    os: [darwin]
+
+  rustier-bindings-linux-arm64-gnu@0.1.2:
+    resolution: {integrity: sha512-gfZ1dCjs+eptmIv2R+8+uMciQ+zqnFN522rYYz/v+f5Pv5MhN8qJBLyglSu2CJWxTWEPDvFIyR0GTVqTBjbj9A==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  rustier-bindings-linux-arm64-musl@0.1.2:
+    resolution: {integrity: sha512-xMrhm8/oXmTtL/iDTD4ZPkg/rm+86dKNrAmLSpLSQsmcEjIhXYG8I6/USrpnWJlF2gc7kTJ1hfT5Ck5D36kaBA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  rustier-bindings-linux-x64-gnu@0.1.2:
+    resolution: {integrity: sha512-H0yx4pO7f1Wbmu4svRiA0vd5ue6cCIXlsB6/C3qw8ABug0/aBRUnjtq8A5z0WV738MYeMX5L0gzRDfAn6pwtpA==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  rustier-bindings-linux-x64-musl@0.1.2:
+    resolution: {integrity: sha512-pjwezqAqlNX3g0y50+H4btq4hVo9WdmVroOEnQyFkiddeK5mMjTuEEXHj5hIzj/WxyicNsfFSg3hSD6tN7IJHA==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  rustier-bindings-unknown-unknown-unknown@0.1.2:
+    resolution: {integrity: sha512-WHhqjQHDr7evj0odCLldDshJAEdsh/G6tq+T8CUp6sfdEhXqprrmAp8t03979pcxKSykfNSQPSt2alejr45ZDg==}
+
+  rustier-bindings-win32-arm64-msvc@0.1.2:
+    resolution: {integrity: sha512-xFOiM/fsht5gr+jidT+C8gvuKI2XhxqPyKIdbgdvGJZpvWwQnvYZXXZZjL3scKjq3SDEzddqRZWpVDCd+6wT3Q==}
+    cpu: [arm64]
+    os: [win32]
+
+  rustier-bindings-win32-x64-msvc@0.1.2:
+    resolution: {integrity: sha512-WTkvnDS/lgMG4qZChMabJi91P3cDmq6o+tBpj8Sck3oYZ+IWxR9ZpPtxFoGcUQtP1BVtFHa7tpOmUMBmqZ1EDQ==}
+    cpu: [x64]
+    os: [win32]
+
   rustier@0.0.0-bootstrap:
     resolution: {integrity: sha512-CTDywPmQaz8jsnC/bgKmWTl/flcjYjUxZWj7Ma3NnSN/udND99nPPMETV8TW7soPXzqGU3Dji0xoWoDvJI8Ytw==}
     peerDependencies:
@@ -5089,6 +5093,41 @@ snapshots:
       svelte: 5.57.2(@typescript-eslint/types@8.72.2)
     optionalDependencies:
       '@sveltejs/kit': 3.2.0(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.57.2(@typescript-eslint/types@8.72.2))(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)))(svelte@5.57.2(@typescript-eslint/types@8.72.2))(typescript@6.0.3)(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  rustier-bindings-darwin-arm64@0.1.2:
+    optional: true
+
+  rustier-bindings-darwin-x64@0.1.2:
+    optional: true
+
+  rustier-bindings-linux-arm64-gnu@0.1.2:
+    optional: true
+
+  rustier-bindings-linux-arm64-musl@0.1.2:
+    optional: true
+
+  rustier-bindings-linux-x64-gnu@0.1.2:
+    optional: true
+
+  rustier-bindings-linux-x64-musl@0.1.2:
+    optional: true
+
+  rustier-bindings-unknown-unknown-unknown@0.1.2:
+    optionalDependencies:
+      rustier-bindings-darwin-arm64: 0.1.2
+      rustier-bindings-darwin-x64: 0.1.2
+      rustier-bindings-linux-arm64-gnu: 0.1.2
+      rustier-bindings-linux-arm64-musl: 0.1.2
+      rustier-bindings-linux-x64-gnu: 0.1.2
+      rustier-bindings-linux-x64-musl: 0.1.2
+      rustier-bindings-win32-arm64-msvc: 0.1.2
+      rustier-bindings-win32-x64-msvc: 0.1.2
+
+  rustier-bindings-win32-arm64-msvc@0.1.2:
+    optional: true
+
+  rustier-bindings-win32-x64-msvc@0.1.2:
+    optional: true
 
   rustier@0.0.0-bootstrap(rolldown@1.2.13)(tsdown@0.21.10(publint@0.3.25)(typescript@6.0.3))(vite@8.3.4(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)):
     optionalDependencies:

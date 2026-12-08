@@ -73,10 +73,17 @@ export type Distribution = 'inline' | 'npm' | {
 }
 
 /**
- * Overrides used in watch mode. Omitted fields use the development defaults.
+ * Overrides used in development mode.
  * @example { target: 'wasm32-unknown-unknown', release: false }
  */
 export interface DevOptions {
+  /**
+   * Enable or disable development mode explicitly.
+   *
+   * Omit to follow `tsdown watch` mode.
+   * @example false
+   */
+  enabled?: boolean
   /**
    * The one target to build. A configured target inherits its settings.
    * `'host'` can be used even when the release target list does not include it.
@@ -141,15 +148,16 @@ export interface RustierOptions {
    */
   distribution?: Distribution
   /**
-   * Watch-mode (`tsdown watch`) overrides.
+   * Development mode uses the host target, inline distribution, and debug builds by default.
    *
-   * Defaults to the host target, inline distribution, and debug builds.
-   * Set `false` to use the regular-build configuration unchanged.
+   * It follows watch mode unless set explicitly with a boolean or `enabled`.
+   * When disabled, the regular build settings apply.
    *
    * @example { target: 'wasm32-unknown-unknown', distribution: 'inline' }
+   * @example true
    * @example false
    */
-  dev?: false | DevOptions
+  dev?: boolean | DevOptions
   /**
    * Project root.
    * @default process.cwd()
@@ -193,8 +201,9 @@ export function normalizeOptions(options: RustierOptions, watch: boolean, host: 
   const requested = options.targets === 'recommended' ? Object.keys(nativePlatforms) : options.targets ?? ['host']
   if (!requested.length) throw new Error('Rustier requires at least one target')
   const root = resolve(options.rootDir ?? process.cwd())
-  const development = watch && options.dev !== false
-  const dev = development ? options.dev || {} : undefined
+  const overrides = typeof options.dev === 'boolean' ? { enabled: options.dev } : options.dev
+  const development = overrides?.enabled ?? watch
+  const dev = development ? overrides ?? {} : undefined
   const configured: TargetOptions[] = requested.map(target => typeof target === 'string' ? { target } : target)
   const names = configured.map(target => target.target)
   if (new Set(names).size !== names.length) throw new Error('Duplicate Rustier targets')
