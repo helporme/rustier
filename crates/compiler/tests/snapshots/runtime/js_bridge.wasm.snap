@@ -1,0 +1,506 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+export const makePair = input => rs`
+    let value: u32 = ${input};
+    js!(return [@{value}, @{std::vec::Vec::<u32>::new()}]).unwrap()
+`;
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+export const makePair = input => __rustier_ffi.__rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd((input));
+```
+
+# Generated Rust
+
+```rust
+use ::rustier_runtime::transport::{
+    JsEnvHandle as __RustierEnvHandle, JsValueHandle as __RustierValueHandle,
+};
+type __RustierEnvRaw = u32;
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_drop_handle(
+    __rustier_env_raw: __RustierEnvRaw,
+    __rustier_raw_0: usize,
+) -> () {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_handle_0 = __rustier_raw_0;
+    let __rustier_output = {
+        unsafe {
+            ::rustier_runtime::rust_handles::RustHandle::drop_raw(__rustier_handle_0);
+        }
+    };
+    ()
+}
+fn import___rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331<
+    const N: usize,
+>(
+    _env: ::rustier_runtime::JsEnv,
+    args: [::rustier_runtime::JsValue; N],
+) -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {
+    #[link(wasm_import_module = "rustier:js")]
+    unsafe extern "C" {
+        fn call___rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
+            args: *const u32,
+            count: usize,
+            failed: *mut u32,
+        ) -> u32;
+    }
+    let handles = args.map(__RustierValueHandle::from);
+    let raw = handles.each_ref().map(__RustierValueHandle::as_raw);
+    let mut failed = 0;
+    let result = unsafe {
+        __RustierValueHandle::from_raw(
+            call___rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
+                raw.as_ptr(),
+                N,
+                &mut failed,
+            ),
+        )
+    };
+    if failed == 0 {
+        Ok(result.into())
+    } else {
+        Err(
+            ::rustier_runtime::JsCallError::from(
+                ::rustier_runtime::JsValue::from(result),
+            ),
+        )
+    }
+}
+fn import___rustier_new_handle<const N: usize>(
+    _env: ::rustier_runtime::JsEnv,
+    args: [::rustier_runtime::JsValue; N],
+) -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {
+    #[link(wasm_import_module = "rustier:js")]
+    unsafe extern "C" {
+        fn call___rustier_new_handle(
+            args: *const u32,
+            count: usize,
+            failed: *mut u32,
+        ) -> u32;
+    }
+    let handles = args.map(__RustierValueHandle::from);
+    let raw = handles.each_ref().map(__RustierValueHandle::as_raw);
+    let mut failed = 0;
+    let result = unsafe {
+        __RustierValueHandle::from_raw(
+            call___rustier_new_handle(raw.as_ptr(), N, &mut failed),
+        )
+    };
+    if failed == 0 {
+        Ok(result.into())
+    } else {
+        Err(
+            ::rustier_runtime::JsCallError::from(
+                ::rustier_runtime::JsValue::from(result),
+            ),
+        )
+    }
+}
+fn __rustier_input(
+    env: ::rustier_runtime::JsEnv,
+    input: ::rustier_runtime::js_call::Input,
+) -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {
+    let env_handle = __RustierEnvHandle::from(env);
+    match input.into_value(env_handle) {
+        Ok(value) => Ok(value),
+        Err(handle) => {
+            let pointer = env_handle.new_string(&handle.as_raw().to_string());
+            let value = import___rustier_new_handle(env, [pointer.into()])?;
+            handle.into_raw();
+            Ok(value)
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
+    env: ::rustier_runtime::JsEnv,
+    arg_0: ::rustier_runtime::js_call::Input,
+    arg_1: ::rustier_runtime::js_call::Input,
+) -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {
+    import___rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
+        env,
+        [__rustier_input(env, arg_0)?, __rustier_input(env, arg_1)?],
+    )
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd(
+    __rustier_env_raw: __RustierEnvRaw,
+    __rustier_raw_0: f64,
+) -> u32 {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_handle_0 = __rustier_raw_0;
+    let __rustier_output = {
+        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+        #[allow(unused_imports)]
+        use ::rustier::{
+            FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+            ToJs,
+        };
+        #[allow(unused_imports)]
+        use ::rustier_js_proc::__js_in_rs as js;
+        let __rustier_arg_0 = (__rustier_handle_0) as u32;
+        let __rustier_output = (|| -> ::rustier_runtime::JsValue {
+            let value: u32 = __rustier_arg_0;
+            js!(return [@ { value }, @ { std::vec::Vec::< u32 >::new() }]).unwrap()
+        })();
+        ::rustier_runtime::transport::JsValueHandle::from(__rustier_output)
+    };
+    __rustier_output.into_raw()
+}
+```
+
+# Generated runtime.mjs
+
+```js
+const __rustier_values =(() => {
+  const values = [];
+  let next = 0;
+  let memory;
+  let encoder;
+  let decoder;
+  let pendingError;
+
+  function __rustier_js_set_error(ptr, len) {
+    pendingError = new Error(stringFromMemory(ptr, len));
+    pendingError.name = "RustError";
+  }
+
+  function __rustier_js_check_error() {
+    if (pendingError !== undefined) {
+      const error = pendingError;
+      pendingError = undefined;
+      throw error;
+    }
+  }
+
+  function __rustier_js_init_memory(value) {
+    memory = value;
+  }
+
+  function memoryIndex(value) {
+    return typeof value === "bigint" ? Number(value) : value >>> 0;
+  }
+
+  function __rustier_js_insert(value) {
+    if (next === values.length) {
+      values.push(next + 1);
+    }
+    const index = next;
+    next = values[index];
+    values[index] = value;
+    return index;
+  }
+
+  function __rustier_js_new_number(value) {
+    return __rustier_js_insert(value);
+  }
+
+  function __rustier_js_new_u64(value) {
+    return __rustier_js_insert(BigInt.asUintN(64, value));
+  }
+
+  function __rustier_js_i64(handle, invalid) {
+    const value = values[handle >>> 0];
+    if (typeof value === "bigint" && BigInt.asIntN(64, value) === value) return value;
+    new DataView(memory.buffer).setUint8(memoryIndex(invalid), 1);
+    return 0n;
+  }
+
+  function __rustier_js_u64(handle, invalid) {
+    const value = values[handle >>> 0];
+    if (typeof value === "bigint" && BigInt.asUintN(64, value) === value) return value;
+    new DataView(memory.buffer).setUint8(memoryIndex(invalid), 1);
+    return 0n;
+  }
+
+  function __rustier_js_new_i128(low, high) {
+    return __rustier_js_insert((high << 64n) | BigInt.asUintN(64, low));
+  }
+
+  function __rustier_js_new_u128(low, high) {
+    return __rustier_js_insert((BigInt.asUintN(64, high) << 64n) | BigInt.asUintN(64, low));
+  }
+
+  function __rustier_js_bigint_two_words(handle, ptr) {
+    const value = values[handle >>> 0];
+    if (typeof value !== "bigint") return -1;
+    const negative = value < 0n;
+    const magnitude = negative ? -value : value;
+    if (magnitude >= (1n << 128n)) return -1;
+    const offset = memoryIndex(ptr);
+    const view = new DataView(memory.buffer);
+    view.setBigUint64(offset, magnitude, true);
+    view.setBigUint64(offset + 8, magnitude >> 64n, true);
+    return negative ? 1 : 0;
+  }
+
+  function stringFromMemory(ptr, len) {
+    decoder ??= new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
+    return decoder.decode(bytes);
+  }
+
+  function __rustier_js_new_string(ptr, len) {
+    return __rustier_js_insert(stringFromMemory(ptr, len));
+  }
+
+  function __rustier_js_new_boolean(value) {
+    return __rustier_js_insert(value !== 0);
+  }
+
+  function __rustier_js_new_symbol(ptr, len, hasDescription) {
+    return __rustier_js_insert(Symbol(hasDescription ? stringFromMemory(ptr, len) : undefined));
+  }
+
+  function __rustier_js_null() {
+    return __rustier_js_insert(null);
+  }
+
+  function __rustier_js_undefined() {
+    return __rustier_js_insert(undefined);
+  }
+
+  function __rustier_js_new_object() {
+    return __rustier_js_insert({});
+  }
+
+  function __rustier_js_type_of(handle) {
+    const value = values[handle >>> 0];
+    if (value === null)
+      return 6;
+    switch (typeof value) {
+      case "string":
+        return 0;
+      case "number":
+        return 1;
+      case "bigint":
+        return 2;
+      case "boolean":
+        return 3;
+      case "symbol":
+        return 4;
+      case "undefined":
+        return 5;
+      case "object":
+        return 7;
+      case "function":
+        return 8;
+    }
+  }
+
+  function __rustier_js_number(handle) {
+    return values[handle >>> 0];
+  }
+
+  function __rustier_js_boolean(handle) {
+    return values[handle >>> 0];
+  }
+
+  function __rustier_js_string_encode(handle) {
+    encoder ??= new TextEncoder();
+    return __rustier_js_insert(encoder.encode(values[handle >>> 0]));
+  }
+
+  function __rustier_js_buffer_length(handle) {
+    return values[handle >>> 0].length;
+  }
+
+  function __rustier_js_buffer_copy(handle, ptr, len) {
+    const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
+    bytes.set(values[handle >>> 0]);
+  }
+
+  function valueResult(failed, result, error) {
+    const rooted = __rustier_js_insert(result);
+    new DataView(memory.buffer).setUint32(memoryIndex(failed), error, true);
+    return rooted;
+  }
+
+  function argumentsFromMemory(ptr, len) {
+    const length = memoryIndex(len);
+    const handles = new Uint32Array(memory.buffer, memoryIndex(ptr), length);
+    const args = new Array(length);
+    for (let index = 0; index < length; index++) {
+      args[index] = values[handles[index]];
+    }
+    return args;
+  }
+
+  function __rustier_js_exception_message(handle) {
+    try {
+      return __rustier_js_insert(Reflect.get(values[handle >>> 0], "message"));
+    } catch {
+      return __rustier_js_insert(undefined);
+    }
+  }
+
+  function __rustier_js_clone_ref(handle) {
+    return __rustier_js_insert(values[handle >>> 0]);
+  }
+
+  function __rustier_js_take(handle) {
+    const value = values[handle >>> 0];
+    __rustier_js_drop_ref(handle);
+    return value;
+  }
+
+  function __rustier_js_drop_ref(handle) {
+    handle >>>= 0;
+    values[handle] = next;
+    next = handle;
+  }
+
+  return {
+    bindImport(fn) {
+      return (ptr, len, failed) => {
+        try {
+          return valueResult(failed, fn(...argumentsFromMemory(ptr, len)), 0);
+        } catch (error) {
+          return valueResult(failed, error, 1);
+        }
+      };
+    },
+    __rustier_js_set_error,
+    __rustier_js_check_error,
+    __rustier_js_init_memory,
+    __rustier_js_insert,
+    __rustier_js_new_number,
+    __rustier_js_new_i64: __rustier_js_insert,
+    __rustier_js_new_u64,
+    __rustier_js_i64,
+    __rustier_js_u64,
+    __rustier_js_new_i128,
+    __rustier_js_new_u128,
+    __rustier_js_bigint_two_words,
+    __rustier_js_new_string,
+    __rustier_js_new_boolean,
+    __rustier_js_new_symbol,
+    __rustier_js_null,
+    __rustier_js_undefined,
+    __rustier_js_new_object,
+    __rustier_js_type_of,
+    __rustier_js_number,
+    __rustier_js_boolean,
+    __rustier_js_string_encode,
+    __rustier_js_buffer_length,
+    __rustier_js_buffer_copy,
+    __rustier_js_exception_message,
+    __rustier_js_clone_ref,
+    __rustier_js_take,
+    __rustier_js_drop_ref,
+  };
+})()
+;
+const __rustier_imports ={
+	"./rustier-wasm-rt.mjs": __rustier_values, "rustier:js": {call___rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331: __rustier_values.bindImport(
+		__rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331
+	),
+	call___rustier_new_handle: __rustier_values.bindImport(
+		__rustier_new_handle
+	),
+	}
+};
+const{
+	instance: __rustier_instance
+}= await WebAssembly.instantiate(
+	await(
+		await fetch(
+			new URL(
+				"./bridge.wasm", import.meta.url
+			)
+		)
+	).arrayBuffer(), __rustier_imports
+);
+const __rustier_exports = __rustier_instance.exports;
+__rustier_values.__rustier_js_init_memory(
+	__rustier_exports.memory
+);
+function __rustier_drop_handle(
+	pointer
+){
+	let __rustier_drop_result;
+	{
+		const result = __rustier_exports.__rustier_drop_handle(
+			0, Number(
+				pointer
+			)
+		);
+		__rustier_drop_result=undefined;
+	}
+}
+const __rustier_handle_key = Symbol();
+const __rustier_handle_finalizer = new FinalizationRegistry(__rustier_drop_handle);
+const __rustier_handles = new WeakSet();
+const __rustier_has_handle = __rustier_handles.has.bind(__rustier_handles);
+const __rustier_register_handle = __rustier_handles.add.bind(__rustier_handles);
+const __rustier_define_pointer = Object.defineProperty;
+const __rustier_pointer_bigint = BigInt;
+
+function __rustier_new_handle(pointer) {
+  return new Rs(__rustier_pointer_bigint(pointer), __rustier_handle_key);
+}
+
+class Rs {
+  constructor(pointer, key) {
+    if (key !== __rustier_handle_key) {
+      throw new TypeError('Rust handles can only be created by Rust');
+    }
+
+    __rustier_define_pointer(this, ' __UNSAFE_ptr', { __proto__: null, value: pointer });
+    __rustier_register_handle(this);
+    __rustier_handle_finalizer.register(this, pointer);
+  }
+}
+function __rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f6b0fc0c08e7997d331(
+	__rustier_input_0,
+	__rustier_input_1
+){
+	return [(__rustier_input_0), (__rustier_input_1)]
+}
+
+export function __rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd(__rustier_arg_0){
+	if(
+		typeof __rustier_arg_0 !== "number"
+	){
+		throw new TypeError(
+			"Rustier input 0: expected number"
+		);
+	}
+	if(
+		!Number.isInteger(
+			__rustier_arg_0
+		)||__rustier_arg_0<0||__rustier_arg_0>4294967295
+	){
+		throw new TypeError(
+			"Rustier input 0: expected integer in u32 range"
+		);
+	}
+	let __rustier_result;
+	{
+		const result = __rustier_exports.__rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd(
+			0, __rustier_arg_0
+		);
+		__rustier_result=__rustier_values.__rustier_js_take(
+			result
+		);
+	}
+	return __rustier_result;
+}
+```

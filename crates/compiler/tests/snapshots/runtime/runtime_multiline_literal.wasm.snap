@@ -1,0 +1,65 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+export const multiline = () => rs`let _ = r#"first
+second"#;`;
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+export const multiline = () => __rustier_ffi.__rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c();
+```
+
+# Generated Rust
+
+```rust
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c(
+    __rustier_env_raw: __RustierEnvRaw,
+) -> () {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_output = {
+        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+        #[allow(unused_imports)]
+        use ::rustier::{
+            FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+            ToJs,
+        };
+        #[allow(unused_imports)]
+        use ::rustier_js_proc::__js_in_rs as js;
+        let __rustier_output = (|| -> () {
+            let _ = r#"first
+second"#;
+        })();
+        __rustier_output
+    };
+    ()
+}
+```
+
+# Generated runtime.mjs
+
+```js
+export function __rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c(){
+	let __rustier_result;
+	{
+		const result = __rustier_exports.__rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c(
+			0
+		);
+		__rustier_result=undefined;
+	}
+	return undefined;
+}
+```

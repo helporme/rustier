@@ -1,0 +1,134 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+export const push = (handle, input) => rs`
+    let value: &mut std::vec::Vec<u32> = ${handle};
+    value.push(${input});
+`;
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+export const push = (handle, input) => __rustier_ffi.__rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f((handle), (input));
+```
+
+# Generated Rust
+
+```rust
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f(
+    __rustier_env_raw: __RustierEnvRaw,
+    __rustier_raw_0: usize,
+    __rustier_raw_1: f64,
+) -> () {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_handle_0 = __rustier_raw_0;
+    let __rustier_handle_1 = __rustier_raw_1;
+    let __rustier_output = {
+        (|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError> {
+            let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+            #[allow(unused_imports)]
+            use ::rustier::{
+                FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+                ToJs,
+            };
+            #[allow(unused_imports)]
+            use ::rustier_js_proc::__js_in_rs as js;
+            let __rustier_owned_0 = unsafe {
+                ::rustier_runtime::rust_handles::RustHandle::clone_from_raw(
+                    __rustier_handle_0,
+                )
+            };
+            let mut __rustier_guard_0 = __rustier_owned_0
+                .borrow_mut::<_>()
+                .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(
+                    error.to_string(),
+                ))?;
+            let __rustier_arg_0 = &mut *__rustier_guard_0;
+            let __rustier_arg_1 = (__rustier_handle_1) as u32;
+            let __rustier_output = (|| -> () {
+                let value: &mut std::vec::Vec<u32> = __rustier_arg_0;
+                value.push(__rustier_arg_1);
+            })();
+            Ok(__rustier_output)
+        })()
+    };
+    let __rustier_output = match __rustier_output {
+        Ok(value) => value,
+        Err(error) => {
+            __rustier_env_handle.set_error(error);
+            return ::std::default::Default::default();
+        }
+    };
+    ()
+}
+```
+
+# Generated runtime.mjs
+
+```js
+export function __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f(__rustier_arg_0, __rustier_arg_1){
+	if(
+		!__rustier_has_handle(
+			__rustier_arg_0
+		)
+	){
+		throw new TypeError(
+			"Rustier input 0: expected Rust handle"
+		);
+	}
+	if(
+		typeof __rustier_arg_1 !== "number"
+	){
+		throw new TypeError(
+			"Rustier input 1: expected number"
+		);
+	}
+	if(
+		!Number.isInteger(
+			__rustier_arg_1
+		)||__rustier_arg_1<0||__rustier_arg_1>4294967295
+	){
+		throw new TypeError(
+			"Rustier input 1: expected integer in u32 range"
+		);
+	}
+	let __rustier_result;
+	try{
+		{
+			const result = __rustier_exports.__rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f(
+				0, Number(
+					__rustier_arg_0[" __UNSAFE_ptr"]
+				), __rustier_arg_1
+			);
+			__rustier_values.__rustier_js_check_error();
+			__rustier_result=undefined;
+		}
+	}catch(
+		error
+	){
+		if(
+			error instanceof Error && error.name === "RustError" && typeof
+			Error.captureStackTrace === "function"
+		){
+			Error.captureStackTrace(
+				error,__rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f
+			);
+		}
+		throw error;
+	}
+	return undefined;
+}
+```

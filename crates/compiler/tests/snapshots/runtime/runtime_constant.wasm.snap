@@ -1,0 +1,61 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+export const constant = () => rs`10.0f64`;
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+export const constant = () => __rustier_ffi.__rustier_591be893cec9f08423beec3b745059a87a5b2595c134411ea21fd2b0755023cf();
+```
+
+# Generated Rust
+
+```rust
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_591be893cec9f08423beec3b745059a87a5b2595c134411ea21fd2b0755023cf(
+    __rustier_env_raw: __RustierEnvRaw,
+) -> f64 {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_output = {
+        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+        #[allow(unused_imports)]
+        use ::rustier::{
+            FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+            ToJs,
+        };
+        #[allow(unused_imports)]
+        use ::rustier_js_proc::__js_in_rs as js;
+        let __rustier_output = (|| -> f64 { 10.0f64 })();
+        __rustier_output
+    };
+    __rustier_output
+}
+```
+
+# Generated runtime.mjs
+
+```js
+export function __rustier_591be893cec9f08423beec3b745059a87a5b2595c134411ea21fd2b0755023cf(){
+	let __rustier_result;
+	{
+		const result = __rustier_exports.__rustier_591be893cec9f08423beec3b745059a87a5b2595c134411ea21fd2b0755023cf(
+			0
+		);
+		__rustier_result=result;
+	}
+	return __rustier_result;
+}
+```

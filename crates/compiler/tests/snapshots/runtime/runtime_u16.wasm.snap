@@ -1,0 +1,83 @@
+---
+source: tests/runtime_snapshots.rs
+expression: output
+---
+# Input
+
+```js
+import { rs } from 'rustier';
+
+export const u16 = input => rs`let value: u16 = ${input}; value`;
+```
+
+# Transformed caller
+
+```js
+import * as __rustier_ffi from "./runtime.mjs";
+import { rs } from 'rustier';
+
+export const u16 = input => __rustier_ffi.__rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f1b8ca808bb8ffeb((input));
+```
+
+# Generated Rust
+
+```rust
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f1b8ca808bb8ffeb(
+    __rustier_env_raw: __RustierEnvRaw,
+    __rustier_raw_0: f64,
+) -> f64 {
+    let __rustier_env_handle = unsafe {
+        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
+    };
+    let __rustier_handle_0 = __rustier_raw_0;
+    let __rustier_output = {
+        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+        #[allow(unused_imports)]
+        use ::rustier::{
+            FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
+            ToJs,
+        };
+        #[allow(unused_imports)]
+        use ::rustier_js_proc::__js_in_rs as js;
+        let __rustier_arg_0 = (__rustier_handle_0) as u16;
+        let __rustier_output = (|| -> u16 {
+            let value: u16 = __rustier_arg_0;
+            value
+        })();
+        (__rustier_output) as f64
+    };
+    __rustier_output
+}
+```
+
+# Generated runtime.mjs
+
+```js
+export function __rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f1b8ca808bb8ffeb(__rustier_arg_0){
+	if(
+		typeof __rustier_arg_0 !== "number"
+	){
+		throw new TypeError(
+			"Rustier input 0: expected number"
+		);
+	}
+	if(
+		!Number.isInteger(
+			__rustier_arg_0
+		)||__rustier_arg_0<0||__rustier_arg_0>65535
+	){
+		throw new TypeError(
+			"Rustier input 0: expected integer in u16 range"
+		);
+	}
+	let __rustier_result;
+	{
+		const result = __rustier_exports.__rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f1b8ca808bb8ffeb(
+			0, __rustier_arg_0
+		);
+		__rustier_result=result;
+	}
+	return __rustier_result;
+}
+```

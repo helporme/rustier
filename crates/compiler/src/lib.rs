@@ -6,4 +6,7 @@ pub mod diag;
 pub mod ir;
 
 #[cfg(test)]
+extern crate self as rustier_compiler;
+
+#[cfg(test)]
 mod test_common;
