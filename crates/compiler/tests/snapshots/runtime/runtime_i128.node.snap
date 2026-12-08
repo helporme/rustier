@@ -63,7 +63,6 @@ unsafe extern "C" fn __rustier_a8a0db77f7bd009567fd70e7fbbb3ee1bdbedb162dd85c770
                 .as_i128()
                 .expect("Expected a validated bigint");
             let __rustier_output = {
-                let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
                 #[allow(unused_imports)]
                 use ::rustier::{
                     FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType,

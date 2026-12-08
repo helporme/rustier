@@ -205,6 +205,19 @@ export const takeLength = handle => rs`
 }
 
 #[test]
+fn explicit_env() {
+    snapshot(
+        "runtime_env",
+        r#"
+import { env } from 'rustier';
+
+export const makeNumber = () => rs`let env: JsEnv = ${env}; env.new_number(42.0)`;
+"#,
+        adapters,
+    );
+}
+
+#[test]
 fn vec_to_js() {
     snapshot(
         "runtime_vec_to_js",

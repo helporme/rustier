@@ -86,9 +86,6 @@ unsafe extern "C" fn __rustier_1d04fa7c78bfa6cb59efb896abbdfd0978abc3183bacc4edd
                     _,
                     ::rustier_runtime::transport::TransportError,
                 > {
-                    let __rustier_env = ::rustier_runtime::JsEnv::from(
-                        __rustier_env_handle,
-                    );
                     #[allow(unused_imports)]
                     use ::rustier::{
                         FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType,

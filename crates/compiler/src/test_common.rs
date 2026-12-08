@@ -29,6 +29,9 @@ const RUNTIME: &str = r#"
     pub mod js {
         pub struct JsValue;
         pub struct JsEnv;
+        impl JsEnv {
+            pub fn new_number(&self, _: f64) -> JsValue { loop {} }
+        }
         impl JsValue {
             pub fn clone(&self) -> Self { loop {} }
             pub fn discard(self) {}

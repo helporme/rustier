@@ -340,8 +340,12 @@ impl<'db> RsMacro<'db> {
                     }
                 });
 
+                let env = (self.body(db).iter().any(|part| matches!(part, RsPart::Env))
+                    || !self.js_macros(db).is_empty())
+                .then(|| frag!(let __rustier_env = ::rustier_runtime::JsEnv::from({env});@));
+
                 let body = frag!(
-                    let __rustier_env = ::rustier_runtime::JsEnv::from({env});@
+                    {env}
                     #[allow(unused_imports)]@
                     use ::rustier::{{FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}};@
                     #[allow(unused_imports)]@

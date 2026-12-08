@@ -28,15 +28,8 @@ export const makePair = input => __rustier_ffi.__rustier_cae57c1f6830cf2ef854110
 use ::rustier_runtime::transport::{
     JsEnvHandle as __RustierEnvHandle, JsValueHandle as __RustierValueHandle,
 };
-type __RustierEnvRaw = u32;
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __rustier_drop_handle(
-    __rustier_env_raw: __RustierEnvRaw,
-    __rustier_raw_0: usize,
-) -> () {
-    let __rustier_env_handle = unsafe {
-        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
-    };
+pub unsafe extern "C" fn __rustier_drop_handle(__rustier_raw_0: usize) -> () {
     let __rustier_handle_0 = __rustier_raw_0;
     let __rustier_output = {
         unsafe {
@@ -139,15 +132,13 @@ pub extern "Rust" fn __rustier_js_a7142a90af539a59436e0ad88a492350dafd0aad2a532f
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd(
-    __rustier_env_raw: __RustierEnvRaw,
     __rustier_raw_0: f64,
 ) -> u32 {
-    let __rustier_env_handle = unsafe {
-        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
-    };
     let __rustier_handle_0 = __rustier_raw_0;
     let __rustier_output = {
-        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
+        let __rustier_env = ::rustier_runtime::JsEnv::from(unsafe {
+            __RustierEnvHandle::from_raw(0)
+        });
         #[allow(unused_imports)]
         use ::rustier::{
             FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
@@ -438,7 +429,7 @@ function __rustier_drop_handle(
 	let __rustier_drop_result;
 	{
 		const result = __rustier_exports.__rustier_drop_handle(
-			0, Number(
+			Number(
 				pointer
 			)
 		);
@@ -495,7 +486,7 @@ export function __rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c32
 	let __rustier_result;
 	{
 		const result = __rustier_exports.__rustier_cae57c1f6830cf2ef85411045369e1c5dac40b896aa9bb96d12c324e710c87fd(
-			0, __rustier_arg_0
+			__rustier_arg_0
 		);
 		__rustier_result=__rustier_values.__rustier_js_take(
 			result

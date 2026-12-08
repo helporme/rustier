@@ -24,13 +24,9 @@ export const multipleInputs = (first, second) => __rustier_ffi.__rustier_7262fe9
 ```rust
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __rustier_7262fe9271267fd5312422569d50f08236ab31c7bdae24e125cf4fcfa45e17ed(
-    __rustier_env_raw: __RustierEnvRaw,
     __rustier_raw_0: u32,
     __rustier_raw_1: u32,
 ) -> u32 {
-    let __rustier_env_handle = unsafe {
-        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
-    };
     let __rustier_handle_0 = unsafe {
         __RustierValueHandle::clone_from_raw(__rustier_raw_0)
     };
@@ -38,7 +34,6 @@ pub unsafe extern "C" fn __rustier_7262fe9271267fd5312422569d50f08236ab31c7bdae2
         __RustierValueHandle::clone_from_raw(__rustier_raw_1)
     };
     let __rustier_output = {
-        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
         #[allow(unused_imports)]
         use ::rustier::{
             FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
@@ -79,7 +74,8 @@ export function __rustier_7262fe9271267fd5312422569d50f08236ab31c7bdae24e125cf4f
 				)
 			);
 			const result = __rustier_exports.__rustier_7262fe9271267fd5312422569d50f08236ab31c7bdae24e125cf4fcfa45e17ed(
-				0, handles[0], handles[1]
+				handles[0],
+				handles[1]
 			);
 			__rustier_result=__rustier_values.__rustier_js_take(
 				result

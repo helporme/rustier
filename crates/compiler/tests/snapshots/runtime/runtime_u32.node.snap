@@ -66,7 +66,6 @@ unsafe extern "C" fn __rustier_8662bd3e89eeb1ea3f9ff7c6e7952b754249672b1d2a04374
                 panic!("Expected a JavaScript number");
             }
             let __rustier_output = {
-                let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
                 #[allow(unused_imports)]
                 use ::rustier::{
                     FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType,

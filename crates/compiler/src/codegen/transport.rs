@@ -52,7 +52,7 @@ pub(super) fn render_transport_preamble_js(
 pub(super) fn render_transport_preamble_rs(backend: &TransportBackend) -> impl FragmentOnce {
     fragment(move |p| match backend {
         TransportBackend::Node(_) => node::render_transport_preamble_rs().apply(p),
-        TransportBackend::Wasm(backend) => wasm::render_transport_preamble_rs(backend).apply(p),
+        TransportBackend::Wasm(_) => wasm::render_transport_preamble_rs().apply(p),
     })
 }
 

@@ -27,16 +27,11 @@ export const length = handle => __rustier_ffi.__rustier_998165d5827fab4eb18b5ef0
 ```rust
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __rustier_998165d5827fab4eb18b5ef07e0830b7e222f6e3ea6a1d57fef1b5f11fbc26ab(
-    __rustier_env_raw: __RustierEnvRaw,
     __rustier_raw_0: usize,
 ) -> f64 {
-    let __rustier_env_handle = unsafe {
-        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
-    };
     let __rustier_handle_0 = __rustier_raw_0;
     let __rustier_output = {
         (|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError> {
-            let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
             #[allow(unused_imports)]
             use ::rustier::{
                 FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
@@ -65,7 +60,7 @@ pub unsafe extern "C" fn __rustier_998165d5827fab4eb18b5ef07e0830b7e222f6e3ea6a1
     let __rustier_output = match __rustier_output {
         Ok(value) => value,
         Err(error) => {
-            __rustier_env_handle.set_error(error);
+            unsafe { __RustierEnvHandle::from_raw(0) }.set_error(error);
             return ::std::default::Default::default();
         }
     };
@@ -90,7 +85,7 @@ export function __rustier_998165d5827fab4eb18b5ef07e0830b7e222f6e3ea6a1d57fef1b5
 	try{
 		{
 			const result = __rustier_exports.__rustier_998165d5827fab4eb18b5ef07e0830b7e222f6e3ea6a1d57fef1b5f11fbc26ab(
-				0, Number(
+				Number(
 					__rustier_arg_0[" __UNSAFE_ptr"]
 				)
 			);

@@ -24,15 +24,10 @@ export const usize = input => __rustier_ffi.__rustier_70340068d6ab466785cfa7bee8
 ```rust
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __rustier_70340068d6ab466785cfa7bee8e697cc9efdcdf3cdd3b4fd3c9d476246aa7778(
-    __rustier_env_raw: __RustierEnvRaw,
     __rustier_raw_0: usize,
 ) -> usize {
-    let __rustier_env_handle = unsafe {
-        __RustierEnvHandle::from_raw(__rustier_env_raw as usize)
-    };
     let __rustier_handle_0 = __rustier_raw_0;
     let __rustier_output = {
-        let __rustier_env = ::rustier_runtime::JsEnv::from(__rustier_env_handle);
         #[allow(unused_imports)]
         use ::rustier::{
             FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle,
@@ -74,7 +69,7 @@ export function __rustier_70340068d6ab466785cfa7bee8e697cc9efdcdf3cdd3b4fd3c9d47
 	let __rustier_result;
 	{
 		const result = __rustier_exports.__rustier_70340068d6ab466785cfa7bee8e697cc9efdcdf3cdd3b4fd3c9d476246aa7778(
-			0, Number(
+			Number(
 				__rustier_arg_0
 			)
 		);
