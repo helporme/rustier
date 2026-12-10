@@ -239,6 +239,35 @@ impl Server {
     }
 
     #[napi]
+    pub fn write_bridge(&mut self, profile: String) -> Result<String> {
+        let rs = self.prepare_analysis(&profile)?;
+        let profile = self.profile(&profile)?;
+        let runtime = Runtime::new(&self.db, profile.program, rs);
+        profile.write_bridge(&self.db, runtime)?;
+        Ok(profile.directory.to_string_lossy().into_owned())
+    }
+
+    #[napi]
+    pub fn render_module_abi(&mut self, profile: String, module_id: String) -> Result<String> {
+        let rs = self.prepare_analysis(&profile)?;
+        let profile = self.profile(&profile)?;
+        let file = profile
+            .program
+            .files(&self.db)
+            .iter()
+            .find(|file| file.module_id(&self.db) == &module_id)
+            .ok_or_else(|| Error::from_reason(format!("unknown module: {module_id}")))?;
+
+        Ok(ra_ap_hir::attach_db(&self.db, || {
+            Runtime::new(&self.db, profile.program, rs).render_module_rs_adapters(
+                &self.db,
+                &profile.backend,
+                file.module(&self.db),
+            )
+        }))
+    }
+
+    #[napi]
     pub fn check(&mut self, profile: String) -> Result<Vec<String>> {
         let rs = self.prepare_analysis(&profile)?;
         let program = self.profile(&profile)?.program;
@@ -251,6 +280,17 @@ impl Server {
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|error| Error::from_reason(error.to_string()))
         })
+    }
+
+    #[napi]
+    pub fn set_module(
+        &mut self,
+        profile: String,
+        module_id: String,
+        contents: String,
+    ) -> Result<()> {
+        let file = JsFile::new(&self.db, module_id, contents);
+        self.register_module(&profile, file).map(|_| ())
     }
 
     /// Adds or replaces a module in the profile and replaces its Rust snippet tags
@@ -267,23 +307,8 @@ impl Server {
         contents: String,
         ffi_js_mod_path: String,
     ) -> Result<TransformResult> {
-        let state = self.profile(&profile)?;
-        let program = state.program;
-        let revision = state.revision.clone();
-        let file = JsFile::new(&self.db, module_id.clone(), contents);
-        let mut files = program.files(&self.db).clone();
-        if !files.contains(&file) {
-            match files
-                .iter_mut()
-                .find(|entry| entry.module_id(&self.db) == &module_id)
-            {
-                Some(entry) => *entry = file,
-                None => files.push(file),
-            }
-            program.set_files(&mut self.db).to(files);
-            revision.fetch_add(1, Ordering::SeqCst);
-        }
-
+        let file = JsFile::new(&self.db, module_id, contents);
+        let program = self.register_module(&profile, file)?;
         let diagnostics = file.diagnostics(&self.db);
         if !diagnostics.is_empty() {
             let messages = diagnostics
@@ -403,6 +428,26 @@ impl Server {
 }
 
 impl Server {
+    fn register_module(&mut self, profile: &str, file: JsFile) -> Result<JsProgram> {
+        let state = self.profile(profile)?;
+        let program = state.program;
+        let revision = state.revision.clone();
+        let mut files = program.files(&self.db).clone();
+        if !files.contains(&file) {
+            match files
+                .iter_mut()
+                .find(|entry| entry.module_id(&self.db) == file.module_id(&self.db))
+            {
+                Some(entry) => *entry = file,
+                None => files.push(file),
+            }
+            program.set_files(&mut self.db).to(files);
+            revision.fetch_add(1, Ordering::SeqCst);
+        }
+
+        Ok(program)
+    }
+
     fn prepare_analysis(&mut self, name: &str) -> Result<RsProgram> {
         let profile = self.profile(name)?;
         let revision = profile.dependency_revision.load(Ordering::SeqCst);
@@ -560,6 +605,17 @@ impl Drop for Server {
 }
 
 impl Profile {
+    fn write_bridge<'db>(&self, db: &'db RootDatabase, runtime: Runtime<'db>) -> Result<()> {
+        fs::create_dir_all(&self.directory).map_err(|error| {
+            Error::from_reason(format!("cannot create bridge directory: {error}"))
+        })?;
+        let source = ra_ap_hir::attach_db(db, || runtime.render_rs_ffi(db, &self.backend));
+        let manifest = compiler::codegen::manifest::render_manifest(&self.crates);
+        write_if_changed(&self.directory.join("lib.rs"), source.as_bytes())
+            .and_then(|_| write_if_changed(&self.directory.join("Cargo.toml"), manifest.as_bytes()))
+            .map_err(|error| Error::from_reason(format!("cannot write bridge crate: {error}")))
+    }
+
     fn build(&mut self, db: &RootDatabase, rs: RsProgram) -> Result<BuildResult> {
         let revision = self.revision.load(Ordering::SeqCst);
         if let Some((built_revision, result)) = &self.built {
@@ -586,14 +642,7 @@ impl Profile {
         {
             return Ok(result);
         }
-        fs::create_dir_all(&self.directory).map_err(|error| {
-            Error::from_reason(format!("cannot create bridge directory: {error}"))
-        })?;
-        let source = ra_ap_hir::attach_db(db, || runtime.render_rs_ffi(db, &self.backend));
-        let manifest = compiler::codegen::manifest::render_manifest(&self.crates);
-        write_if_changed(&self.directory.join("lib.rs"), source.as_bytes())
-            .and_then(|_| write_if_changed(&self.directory.join("Cargo.toml"), manifest.as_bytes()))
-            .map_err(|error| Error::from_reason(format!("cannot write bridge crate: {error}")))?;
+        self.write_bridge(db, runtime)?;
 
         let target = match &self.backend {
             TransportBackend::Wasm(wasm) => Some(if wasm.mem64 {

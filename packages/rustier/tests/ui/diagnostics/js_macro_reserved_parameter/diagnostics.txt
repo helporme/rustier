@@ -1,0 +1,9 @@
+macro-error
+
+  × reserved js! parameter name
+   ╭─[diagnostics/js_macro_reserved_parameter.js:3:4]
+ 2 │ 
+ 3 │ rs`rustier::js!(return __rustier_input_0);`;
+   ·    ──────┬─────
+   ·          ╰── reserved js! parameter name
+   ╰────

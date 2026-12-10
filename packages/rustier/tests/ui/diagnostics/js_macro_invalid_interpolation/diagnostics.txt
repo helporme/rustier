@@ -1,0 +1,9 @@
+macro-error
+
+  × expected @{Rust expression}
+   ╭─[diagnostics/js_macro_invalid_interpolation.js:3:4]
+ 2 │ 
+ 3 │ rs`rustier::js!(return @value);`;
+   ·    ──────┬─────
+   ·          ╰── expected @{Rust expression}
+   ╰────

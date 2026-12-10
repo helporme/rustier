@@ -1,0 +1,8 @@
+import * as __rustier_ffi from "./runtime.rs";
+//@ platform: wasm, node
+//@ transformed
+//@ abi_target
+
+import { env, rs } from 'rustier';
+
+export const makeNumber = () => __rustier_ffi.__rustier_973d55c0b37dc3e01fa5ef7939408a46bd5ed0bc2121c43c39c809b6a57e8c8c();

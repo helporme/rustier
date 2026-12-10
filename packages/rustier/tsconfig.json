@@ -10,5 +10,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "tsdown.config.ts", "tests"]
+  "include": ["src", "tsdown.config.ts", "tests"],
+  "exclude": ["tests/ui"]
 }

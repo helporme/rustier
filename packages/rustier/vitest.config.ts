@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vitest/config'
 import { Server, type BackendOptions } from '../../crates/server/dist/rustier-server.js'
 
 const crates = {
-  'handy-crate': { path: fileURLToPath(new URL('./tests/handy-crate', import.meta.url)) },
+  'handy-crate': { path: fileURLToPath(new URL('./tests/e2e/handy-crate', import.meta.url)) },
 }
 
 const backends = {
@@ -61,14 +61,16 @@ export default defineConfig({
       test: {
         name,
         execArgv: backend.type === 'wasm' ? wasmExecArgv : [],
-        include: ['tests/*.test.ts'],
+        include: ['tests/e2e/*.test.ts'],
         exclude: [
-          'tests/js-macro-invalid.test.ts',
-          ...(backend.type === 'wasm' && !resizableWasmMemory ? ['tests/typed-arrays.test.ts'] : []),
+          'tests/e2e/js-macro-invalid.test.ts',
+          ...(backend.type === 'wasm' && !resizableWasmMemory ? ['tests/e2e/typed-arrays.test.ts'] : []),
         ],
       },
     })), {
-      test: { name: 'invalid-js', include: ['tests/js-macro-invalid.test.ts'] },
+      test: { name: 'invalid-js', include: ['tests/e2e/js-macro-invalid.test.ts'] },
+    }, {
+      test: { name: 'ui', include: ['tests/ui.test.ts'] },
     }],
   },
 })

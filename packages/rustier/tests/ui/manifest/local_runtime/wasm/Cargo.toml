@@ -1,0 +1,28 @@
+[dependencies.rustier]
+path = "<repo>/crates/compiler/../rustier"
+
+[dependencies.rustier_js_proc]
+path = "<repo>/crates/compiler/../js-proc"
+
+[dependencies.rustier_runtime]
+path = "<repo>/crates/compiler/../runtime"
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[package]
+edition = "2024"
+name = "rustier-macros"
+version = "0.0.0"
+
+[patch.crates-io.rustier]
+path = "<repo>/crates/compiler/../rustier"
+
+[patch.crates-io.rustier_js_proc]
+path = "<repo>/crates/compiler/../js-proc"
+
+[patch.crates-io.rustier_runtime]
+path = "<repo>/crates/compiler/../runtime"
+
+[workspace]

@@ -10,7 +10,16 @@ use salsa::Accumulator;
 
 #[salsa::tracked]
 fn check_program(db: &dyn Db, runtime: Runtime<'_>) {
-    for module in runtime.js_program(db).modules(db) {
+    for file in runtime.js_program(db).files(db) {
+        let diagnostics = file.diagnostics(db);
+        if !diagnostics.is_empty() {
+            for diagnostic in diagnostics {
+                diagnostic.clone().accumulate(db);
+            }
+            continue;
+        }
+
+        let module = file.module(db);
         for src in module.macros(db) {
             for diagnostic in runtime.source_diagnostics(db, *src) {
                 diagnostic.clone().accumulate(db);

@@ -1,0 +1,209 @@
+// Optimized MIR for Node.js host macro exports
+
+fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1: *mut napi_env__, _2: *mut napi_callback_info__) -> *mut napi_value__ {
+    debug env => _1;
+    debug info => _2;
+    let mut _0: *mut rustier_runtime::transport::napi_sys::napi_value__;
+    let _3: std::result::Result<*mut rustier_runtime::transport::napi_sys::napi_value__, std::boxed::Box<dyn std::any::Any + std::marker::Send>>;
+    let mut _4: std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>;
+    let mut _5: {closure@lib.rs:820:4: 820:6};
+    let mut _6: &*mut rustier_runtime::transport::napi_sys::napi_env__;
+    let mut _7: &*mut rustier_runtime::transport::napi_sys::napi_callback_info__;
+    let mut _8: isize;
+    let _9: i32;
+    let mut _10: *const i8;
+    let _11: &std::ffi::CStr;
+    scope 1 {
+        debug result => _3;
+        scope 2 {
+            debug value => _0;
+        }
+        scope 17 (inlined null::<i8>) {
+            scope 18 (inlined std::ptr::without_provenance::<()>) {
+                scope 19 (inlined without_provenance_mut::<()>) {
+                }
+            }
+            scope 20 (inlined std::ptr::from_raw_parts::<i8, ()>) {
+            }
+        }
+        scope 21 (inlined CStr::as_ptr) {
+            scope 22 (inlined core::slice::<impl [i8]>::as_ptr) {
+                let mut _28: *const [i8];
+            }
+        }
+        scope 23 (inlined null_mut::<napi_value__>) {
+            scope 24 (inlined without_provenance_mut::<()>) {
+            }
+            scope 25 (inlined std::ptr::from_raw_parts_mut::<napi_value__, ()>) {
+            }
+        }
+    }
+    scope 3 (inlined std::panic::catch_unwind::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut napi_value__>) {
+        scope 4 (inlined std::panicking::catch_unwind::<*mut napi_value__, AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>) {
+            let mut _12: std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
+            let mut _13: std::mem::ManuallyDrop<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>;
+            let mut _15: *mut std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
+            let mut _16: i32;
+            let mut _17: fn(*mut u8);
+            let mut _18: fn(*mut u8, *mut u8);
+            let mut _19: *mut rustier_runtime::transport::napi_sys::napi_value__;
+            let mut _20: std::mem::ManuallyDrop<*mut rustier_runtime::transport::napi_sys::napi_value__>;
+            let mut _21: std::boxed::Box<dyn std::any::Any + std::marker::Send>;
+            let mut _22: std::mem::ManuallyDrop<std::boxed::Box<dyn std::any::Any + std::marker::Send>>;
+            scope 5 {
+                let _14: *mut u8;
+                scope 6 {
+                    scope 9 (inlined ManuallyDrop::<*mut napi_value__>::into_inner) {
+                        let mut _24: *const *mut rustier_runtime::transport::napi_sys::napi_value__;
+                        let mut _25: *const std::mem::ManuallyDrop<*mut rustier_runtime::transport::napi_sys::napi_value__>;
+                        scope 10 (inlined std::ptr::const_ptr::<impl *const ManuallyDrop<*mut napi_value__>>::cast::<*mut napi_value__>) {
+                        }
+                        scope 11 (inlined #[track_caller] std::ptr::const_ptr::<impl *const *mut napi_value__>::read) {
+                            scope 12 (inlined #[track_caller] std::ptr::read::<*mut napi_value__>) {
+                            }
+                        }
+                    }
+                    scope 13 (inlined ManuallyDrop::<Box<dyn Any + Send>>::into_inner) {
+                        let mut _26: *const std::boxed::Box<dyn std::any::Any + std::marker::Send>;
+                        let mut _27: *const std::mem::ManuallyDrop<std::boxed::Box<dyn std::any::Any + std::marker::Send>>;
+                        scope 14 (inlined std::ptr::const_ptr::<impl *const ManuallyDrop<Box<dyn Any + Send>>>::cast::<Box<dyn Any + Send>>) {
+                        }
+                        scope 15 (inlined #[track_caller] std::ptr::const_ptr::<impl *const Box<dyn Any + Send>>::read) {
+                            scope 16 (inlined #[track_caller] std::ptr::read::<Box<dyn Any + Send>>) {
+                            }
+                        }
+                    }
+                }
+            }
+            scope 7 (inlined ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>::new) {
+                let mut _23: std::mem::MaybeDangling<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>;
+                scope 8 (inlined MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>::new) {
+                }
+            }
+        }
+    }
+
+    bb0: {
+        StorageLive(_3);
+        StorageLive(_4);
+        StorageLive(_5);
+        StorageLive(_6);
+        _6 = &_1;
+        StorageLive(_7);
+        _7 = &_2;
+        _5 = {closure@lib.rs:820:4: 820:6} { env: copy _6, info: copy _7 };
+        StorageDead(_7);
+        StorageDead(_6);
+        _4 = AssertUnwindSafe::<{closure@lib.rs:820:4: 820:6}>(move _5);
+        StorageDead(_5);
+        StorageLive(_14);
+        StorageLive(_21);
+        StorageLive(_12);
+        StorageLive(_13);
+        StorageLive(_23);
+        _23 = MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>(copy _4);
+        _13 = ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>> { value: move _23 };
+        StorageDead(_23);
+        _12 = std::panicking::catch_unwind::Data::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut napi_value__> { f: move _13 };
+        StorageDead(_13);
+        StorageLive(_15);
+        _15 = &raw mut _12;
+        _14 = copy _15 as *mut u8 (PtrToPtr);
+        StorageDead(_15);
+        StorageLive(_16);
+        StorageLive(_17);
+        _17 = std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        StorageLive(_18);
+        _18 = std::panicking::catch_unwind::do_catch::<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8, *mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        _16 = std::intrinsics::catch_unwind(move _17, move _14, move _18) -> [return: bb8, unwind unreachable];
+    }
+
+    bb1: {
+        unreachable;
+    }
+
+    bb2: {
+        StorageLive(_9);
+        StorageLive(_10);
+        _11 = const Slice { alloc_id: alloc1, meta: 20 }: &CStr;
+        StorageLive(_28);
+        _28 = &raw const ((*_11).0: [i8]);
+        _10 = copy _28 as *const i8 (PtrToPtr);
+        StorageDead(_28);
+        _9 = napi_throw_error(copy _1, const {0x0 as *const i8}, move _10) -> [return: bb4, unwind unreachable];
+    }
+
+    bb3: {
+        _0 = copy ((_3 as Ok).0: *mut rustier_runtime::transport::napi_sys::napi_value__);
+        goto -> bb5;
+    }
+
+    bb4: {
+        StorageDead(_10);
+        StorageDead(_9);
+        _0 = const {0x0 as *mut napi_value__};
+        goto -> bb5;
+    }
+
+    bb5: {
+        drop(_3) -> [return: bb6, unwind: bb7];
+    }
+
+    bb6: {
+        StorageDead(_3);
+        return;
+    }
+
+    bb7 (cleanup): {
+        terminate(abi);
+    }
+
+    bb8: {
+        StorageDead(_18);
+        StorageDead(_17);
+        switchInt(copy _16) -> [0: bb9, otherwise: bb10];
+    }
+
+    bb9: {
+        StorageDead(_16);
+        StorageLive(_19);
+        StorageLive(_20);
+        _20 = move (_12.1: std::mem::ManuallyDrop<*mut rustier_runtime::transport::napi_sys::napi_value__>);
+        StorageLive(_24);
+        StorageLive(_25);
+        _25 = &raw const _20;
+        _24 = copy _25 as *const *mut rustier_runtime::transport::napi_sys::napi_value__ (PtrToPtr);
+        StorageDead(_25);
+        _19 = copy (*_24);
+        StorageDead(_24);
+        StorageDead(_20);
+        _3 = Result::<*mut napi_value__, Box<dyn Any + Send>>::Ok(copy _19);
+        StorageDead(_19);
+        goto -> bb11;
+    }
+
+    bb10: {
+        StorageDead(_16);
+        StorageLive(_22);
+        _22 = move (_12.2: std::mem::ManuallyDrop<std::boxed::Box<dyn std::any::Any + std::marker::Send>>);
+        StorageLive(_26);
+        StorageLive(_27);
+        _27 = &raw const _22;
+        _26 = copy _27 as *const std::boxed::Box<dyn std::any::Any + std::marker::Send> (PtrToPtr);
+        StorageDead(_27);
+        _21 = copy (*_26);
+        StorageDead(_26);
+        StorageDead(_22);
+        _3 = Result::<*mut napi_value__, Box<dyn Any + Send>>::Err(copy _21);
+        goto -> bb11;
+    }
+
+    bb11: {
+        StorageDead(_12);
+        StorageDead(_21);
+        StorageDead(_14);
+        StorageDead(_4);
+        _8 = discriminant(_3);
+        switchInt(move _8) -> [0: bb3, 1: bb2, otherwise: bb1];
+    }
+}

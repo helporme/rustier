@@ -5,33 +5,21 @@ use ra_ap_syntax::Edition;
 use ra_ap_vfs::{AbsPathBuf, FileId, VfsPath, file_set::FileSet};
 use triomphe::Arc;
 
-use rustier_compiler::{db::RootDatabase, ir::rs::RsProgram};
+use crate::{db::RootDatabase, ir::rs::RsProgram};
 
 const RUNTIME: &str = r#"
     pub use js::{JsEnv, JsValue};
     pub struct JsCallError;
     pub trait JsMacro {}
     pub trait FromJs {}
-    pub trait ToJs {
-        fn to_js(self, env: JsEnv) -> std::result::Result<JsValue, JsCallError>;
-    }
-    impl ToJs for std::vec::Vec<u32> {
-        fn to_js(self, _: JsEnv) -> std::result::Result<JsValue, JsCallError> { loop {} }
-    }
-    pub fn call_js<A, B>(_: A, _: B) -> std::result::Result<JsValue, JsCallError> { loop {} }
+    pub trait ToJs {}
     pub enum JsValueType {}
     pub struct RsValueHandle<T>(T);
     #[macro_export]
-    macro_rules! __js_in_rs {
-        () => { () };
-        (return [@{$left:expr}, @{$right:expr}]) => { $crate::call_js($left, $right) };
-    }
+    macro_rules! __js_in_rs { () => { () }; }
     pub mod js {
         pub struct JsValue;
         pub struct JsEnv;
-        impl JsEnv {
-            pub fn new_number(&self, _: f64) -> JsValue { loop {} }
-        }
         impl JsValue {
             pub fn clone(&self) -> Self { loop {} }
             pub fn discard(self) {}
@@ -106,13 +94,6 @@ pub(super) fn programs<const N: usize>(dependencies: [&str; N]) -> (RootDatabase
         )
     });
 
-    graph
-        .add_dep(
-            aux,
-            DependencyBuilder::new(ra_ap_base_db::CrateName::new("std").unwrap(), std),
-        )
-        .unwrap();
-
     for (root, dep) in pairs {
         for crate_ in [root, dep] {
             graph
@@ -145,19 +126,8 @@ pub(super) fn programs<const N: usize>(dependencies: [&str; N]) -> (RootDatabase
         std_file,
         Some(
             "pub mod string { pub struct String; impl String { pub fn new() -> Self { loop {} } } }
-             pub mod result {
-                 pub enum Result<T, E> { Ok(T), Err(E) }
-                 impl<T, E> Result<T, E> { pub fn unwrap(self) -> T { loop {} } }
-             }
-             pub mod vec {
-                 pub struct Vec<T>(T);
-                 impl<T> Vec<T> {
-                     pub fn new() -> Self { loop {} }
-                     pub fn len(&self) -> usize { loop {} }
-                     pub fn push(&mut self, value: T) {}
-                 }
-             }"
-            .into(),
+             pub mod result { pub enum Result<T, E> { Ok(T), Err(E) } }"
+                .into(),
         ),
     );
 

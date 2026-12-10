@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::{
     codegen::{
         TransportBackend,
@@ -8,6 +10,7 @@ use crate::{
         },
     },
     db::Db,
+    ir::js::JsModule,
     ir::runtime::{BigIntType, HandleBorrow, JsMacro, JsType, RsMacro, RsPart, RsType, Runtime},
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -84,20 +87,17 @@ impl<'db> Runtime<'db> {
             for mac in self.js_macros(db) {
                 mac.render_rs_boundary(db).apply(p);
             }
-            for macro_ in self
+            let macros = self
                 .rs_macros(db)
                 .iter()
-                .filter(|macro_| macro_.is_compilable(db))
-            {
-                frag!(@{macro_.render_rs_ffi(db, backend)}@).apply(p);
-            }
+                .copied()
+                .filter(|macro_| macro_.is_compilable(db));
+            render_rs_adapters(db, backend, macros.clone()).apply(p);
             render_transport_registration_rs(
                 backend,
                 db,
                 registration,
-                self.rs_macros(db)
-                    .iter()
-                    .filter(|macro_| macro_.is_compilable(db))
+                macros
                     .map(|mac| TransportFunction::lower(db, mac.symbol(db), mac.signature(db)))
                     .chain(
                         self.uses_rust_handles(db)
@@ -107,6 +107,26 @@ impl<'db> Runtime<'db> {
             .apply(p);
         })
         .print()
+    }
+
+    pub fn render_module_rs_adapters(
+        self,
+        db: &'db dyn Db,
+        backend: &TransportBackend,
+        module: JsModule<'db>,
+    ) -> String {
+        let local: HashSet<_> = module
+            .macros(db)
+            .iter()
+            .map(|src| self.lower_rs(db, *src))
+            .collect();
+        let macros = self
+            .rs_macros(db)
+            .iter()
+            .copied()
+            .filter(|macro_| local.contains(macro_) && macro_.is_compilable(db));
+
+        render_rs_adapters(db, backend, macros).print()
     }
 
     fn render_js_input_conversion(self, db: &'db dyn Db) -> impl FragmentOnce {
@@ -178,6 +198,18 @@ impl<'db> Runtime<'db> {
             },
         )
     }
+}
+
+fn render_rs_adapters<'db>(
+    db: &'db dyn Db,
+    backend: &TransportBackend,
+    macros: impl Iterator<Item = RsMacro<'db>>,
+) -> impl FragmentOnce {
+    fragment(move |p| {
+        for macro_ in macros {
+            frag!(@{macro_.render_rs_ffi(db, backend)}@).apply(p);
+        }
+    })
 }
 
 impl<'db> JsMacro<'db> {

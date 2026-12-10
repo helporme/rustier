@@ -1,0 +1,10 @@
+rustier::unknown
+
+  × The macro has a type inference error
+   ╭─[diagnostics/inference_fallback.js:3:1]
+ 2 │ 
+ 3 │ rs`let _: MissingType;`;
+   · ───────────┬───────────
+   ·            ╰── The macro has a type inference error
+   ╰────
+  help: rust-analyzer did not provide a detailed diagnostic for this error

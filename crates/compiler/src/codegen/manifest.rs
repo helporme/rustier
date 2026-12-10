@@ -117,23 +117,37 @@ mod tests {
         .parse()
         .unwrap();
 
+        assert_eq!(
+            manifest["dependencies"]["example"]["path"].as_str(),
+            Some("<example-crate>")
+        );
+        assert_eq!(
+            manifest["dependencies"].as_table().unwrap().len(),
+            1 + BUILTIN_CRATES.len()
+        );
+        assert_eq!(manifest["package"]["name"].as_str(), Some("rustier-macros"));
+        assert_eq!(manifest["package"]["version"].as_str(), Some("0.0.0"));
+        assert_eq!(manifest["package"]["edition"].as_str(), Some("2024"));
+        assert_eq!(manifest["lib"]["path"].as_str(), Some("lib.rs"));
+        assert_eq!(
+            manifest["lib"]["crate-type"].as_array().unwrap().as_slice(),
+            [toml::Value::from("cdylib")]
+        );
+        assert!(manifest["workspace"].as_table().unwrap().is_empty());
+
         #[cfg(not(feature = "local-runtime"))]
-        let manifest = {
-            let mut manifest = manifest;
+        {
+            assert!(!manifest.contains_key("patch"));
             for (name, _) in BUILTIN_CRATES {
-                let version = &mut manifest["dependencies"][name]["version"];
                 assert_eq!(
-                    version.as_str(),
+                    manifest["dependencies"][name]["version"].as_str(),
                     Some(concat!("=", env!("CARGO_PKG_VERSION")))
                 );
-                *version = "=<compiler-version>".into();
             }
-            manifest
-        };
+        }
 
         #[cfg(feature = "local-runtime")]
-        let manifest = {
-            let mut manifest = manifest;
+        {
             for (name, directory) in BUILTIN_CRATES {
                 let path = manifest["dependencies"][name]["path"].as_str().unwrap();
                 assert_eq!(
@@ -143,19 +157,7 @@ mod tests {
                 let path = std::path::Path::new(path);
                 assert!(path.is_absolute() && path.join("Cargo.toml").is_file());
                 assert_eq!(path.file_name().unwrap(), directory);
-                let label = format!("<{directory}>");
-                manifest["dependencies"][name]["path"] = label.clone().into();
-                manifest["patch"]["crates-io"][name]["path"] = label.into();
             }
-            manifest
-        };
-
-        insta::with_settings!({
-            snapshot_path => "_snapshots/manifest",
-            prepend_module_to_snapshot => false,
-        }, {
-            let name = if cfg!(feature = "local-runtime") { "manifest" } else { "registry_manifest" };
-            insta::assert_snapshot!(name, format!("```toml\n{manifest}```\n"));
-        });
+        }
     }
 }
