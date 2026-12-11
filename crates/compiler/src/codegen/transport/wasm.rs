@@ -115,9 +115,15 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             }}
             const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
             const view = new type.constructor(backing, offset, count);@
-            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind }};@
+            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind, owned: false }};@
         }}@
         function __rustier_attach_wasm_buffer(kind, count, address) {{
+            const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
+            allocation.owned = true;@
+            __rustier_register_buffer(allocation.view, allocation);@
+            return allocation.view;@
+        }}@
+        function __rustier_attach_wasm_borrowed_buffer(kind, count, address) {{
             const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
             __rustier_register_buffer(allocation.view, allocation);@
             return allocation.view;@
@@ -131,9 +137,7 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             if (!address) throw new RangeError("Could not allocate Rustier buffer");@
 
             try {{
-                const allocation = __rustier_view_buffer(type, count, address);@
-                __rustier_register_buffer(allocation.view, allocation);@
-                return allocation.view;@
+                return __rustier_attach_wasm_buffer(type.kind, count, address);@
             }} catch (error) {{
                 __rustier_exports.__rustier_free_buffer_bytes(address, length);@
                 throw error;@
@@ -143,7 +147,9 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             const allocation = __rustier_get_buffer(buffer);@
             if (allocation === undefined) return;@
             __rustier_unregister_buffer(buffer);@
-            __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.length);@
+            if (allocation.owned) {{
+                __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.length);@
+            }}
         }}@
     )
 }
@@ -248,11 +254,12 @@ impl TransportBackendWasm {
         });
         let export = fragment(|p| match function.ret_type(db) {
             TransportTypeRs::String => {
-                frag!({ &env }.new_string(&__rustier_output).into_raw()).apply(p)
+                frag!(__RustierValueHandle::string({ &env }, &__rustier_output).into_raw()).apply(p)
             }
             TransportTypeRs::Void => frag!(()).apply(p),
             ty @ (TransportTypeRs::I128 | TransportTypeRs::U128) => {
-                frag!({&env}.new_{ty.rust_name()}(__rustier_output).into_raw()).apply(p)
+                frag!(__RustierValueHandle::{ty.rust_name()}({&env}, __rustier_output).into_raw())
+                    .apply(p)
             }
             TransportTypeRs::F64
             | TransportTypeRs::Bool

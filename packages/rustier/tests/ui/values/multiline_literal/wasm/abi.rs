@@ -26,11 +26,11 @@ third"#.to_owned()
 __rustier_output
 };
 
-unsafe{
-	__RustierEnvHandle::from_raw(
-		0
-	)
-}.new_string(
-	&__rustier_output
+__RustierValueHandle::string(
+	unsafe{
+		__RustierEnvHandle::from_raw(
+			0
+		)
+	}, &__rustier_output
 ).into_raw()
 }

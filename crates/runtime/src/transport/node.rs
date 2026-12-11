@@ -110,124 +110,6 @@ impl JsEnvHandle {
         self.0
     }
 
-    pub(crate) fn new_number(&self, value: f64) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_create_double(env, value, output)
-        })
-    }
-
-    pub(crate) fn new_i64(&self, value: i64) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_sys::napi_create_bigint_int64(env, value, output)
-        })
-    }
-
-    pub(crate) fn new_u64(&self, value: u64) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_sys::napi_create_bigint_uint64(env, value, output)
-        })
-    }
-
-    pub fn new_i128(&self, value: i128) -> JsValueHandle {
-        self.bigint_from_words(value.is_negative(), value.unsigned_abs())
-    }
-
-    pub fn new_u128(&self, value: u128) -> JsValueHandle {
-        self.bigint_from_words(false, value)
-    }
-
-    fn bigint_from_words(&self, negative: bool, magnitude: u128) -> JsValueHandle {
-        let words = [magnitude as u64, (magnitude >> 64) as u64];
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_sys::napi_create_bigint_words(
-                env,
-                negative.into(),
-                words.len(),
-                words.as_ptr(),
-                output,
-            )
-        })
-    }
-
-    pub fn new_string(&self, value: &str) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_create_string_utf8(env, value.as_ptr().cast(), value.len() as isize, output)
-        })
-    }
-
-    pub(crate) fn new_boolean(&self, value: bool) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_get_boolean(env, value, output)
-        })
-    }
-
-    pub(crate) fn new_symbol(&self, description: Option<&str>) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| {
-            let description = description.map_or(ptr::null_mut(), |text| {
-                call(|result| unsafe {
-                    napi_create_string_utf8(env, text.as_ptr().cast(), text.len() as isize, result)
-                })
-            });
-            unsafe { napi_sys::napi_create_symbol(env, description, output) }
-        })
-    }
-
-    pub(crate) fn null(&self) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_sys::napi_get_null(env, output)
-        })
-    }
-
-    pub(crate) fn undefined(&self) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_get_undefined(env, output)
-        })
-    }
-
-    pub(crate) fn new_object(&self) -> JsValueHandle {
-        JsValueHandle::new(*self, |env, output| unsafe {
-            napi_create_object(env, output)
-        })
-    }
-
-    pub fn new_buffer(
-        &self,
-        kind: JsBufferKind,
-        len: usize,
-    ) -> Result<JsBufferHandle, JsHandleError> {
-        let bytes = len
-            .checked_mul(kind.item_size())
-            .filter(|&bytes| bytes <= isize::MAX as usize)
-            .ok_or(JsHandleError::Message("buffer too long"))?;
-        let env = self.into_raw() as napi_env;
-        let _scope = HandleScope {
-            env,
-            raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
-        };
-        let mut data = ptr::null_mut();
-        let backing = checked(*self, |out| unsafe {
-            napi_sys::napi_create_arraybuffer(env, bytes, &mut data, out)
-        })?;
-        let view = checked(*self, |out| unsafe {
-            napi_sys::napi_create_typedarray(
-                env,
-                native_typed_array_kind(kind),
-                len,
-                backing,
-                0,
-                out,
-            )
-        })?;
-        checked(*self, |_: *mut ()| unsafe {
-            napi_sys::napi_type_tag_object(env, view, &buffer_brand())
-        })?;
-        let value = unsafe { JsValueHandle::from_napi_value(view as usize, *self) };
-        Ok(JsBufferHandle {
-            value,
-            data: BufferData::new(data.cast(), bytes, kind).unwrap(),
-        })
-    }
-
     pub fn throw_error(&self, error: super::TransportError) {
         let env = self.into_raw() as napi_env;
         let message = error.as_ref();
@@ -269,6 +151,73 @@ pub struct JsBufferHandle {
 }
 
 impl JsBufferHandle {
+    pub fn new(js: JsEnvHandle, kind: JsBufferKind, len: usize) -> Result<Self, JsHandleError> {
+        Self::with_backing(js, kind, len, |env, bytes| {
+            let mut data = ptr::null_mut();
+            let backing = checked(js, |out| unsafe {
+                napi_sys::napi_create_arraybuffer(env, bytes, &mut data, out)
+            })?;
+            Ok((backing, BufferData::new(data.cast(), bytes, kind).unwrap()))
+        })
+    }
+
+    pub(crate) unsafe fn from_raw_parts(
+        js: JsEnvHandle,
+        kind: JsBufferKind,
+        ptr: *mut u8,
+        len: usize,
+    ) -> Result<Self, JsHandleError> {
+        if len == 0 {
+            return Self::new(js, kind, 0);
+        }
+
+        Self::with_backing(js, kind, len, |env, bytes| {
+            let data = BufferData::new(ptr, bytes, kind)
+                .ok_or(JsHandleError::Message("invalid buffer pointer"))?;
+            let backing = checked(js, |out| unsafe {
+                napi_sys::napi_create_external_arraybuffer(
+                    env,
+                    ptr.cast(),
+                    bytes,
+                    None,
+                    ptr::null_mut(),
+                    out,
+                )
+            })?;
+            Ok((backing, data))
+        })
+    }
+
+    fn with_backing(
+        js: JsEnvHandle,
+        kind: JsBufferKind,
+        len: usize,
+        create: impl FnOnce(napi_env, usize) -> Result<(napi_value, BufferData), JsHandleError>,
+    ) -> Result<Self, JsHandleError> {
+        let bytes = kind.byte_len(len)?;
+        let env = js.into_raw() as napi_env;
+        let _scope = HandleScope {
+            env,
+            raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
+        };
+        let (backing, data) = create(env, bytes)?;
+        let view = checked(js, |out| unsafe {
+            napi_sys::napi_create_typedarray(
+                env,
+                native_typed_array_kind(kind),
+                len,
+                backing,
+                0,
+                out,
+            )
+        })?;
+        checked(js, |_: *mut ()| unsafe {
+            napi_sys::napi_type_tag_object(env, view, &buffer_brand())
+        })?;
+        let value = unsafe { JsValueHandle::from_napi_value(view as usize, js) };
+        Ok(Self { value, data })
+    }
+
     pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
         let data = value.with_value(|env, view| {
             let (native, len, data, _) = typed_array_info(env, view)?;
@@ -403,6 +352,82 @@ impl Drop for NodeFunction {
 }
 
 impl JsValueHandle {
+    pub(crate) fn number(js: JsEnvHandle, value: f64) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_create_double(env, value, output)
+        })
+    }
+
+    pub(crate) fn i64(js: JsEnvHandle, value: i64) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_sys::napi_create_bigint_int64(env, value, output)
+        })
+    }
+
+    pub(crate) fn u64(js: JsEnvHandle, value: u64) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_sys::napi_create_bigint_uint64(env, value, output)
+        })
+    }
+
+    pub fn i128(js: JsEnvHandle, value: i128) -> Self {
+        Self::bigint_from_words(js, value.is_negative(), value.unsigned_abs())
+    }
+
+    pub fn u128(js: JsEnvHandle, value: u128) -> Self {
+        Self::bigint_from_words(js, false, value)
+    }
+
+    fn bigint_from_words(js: JsEnvHandle, negative: bool, magnitude: u128) -> Self {
+        let words = [magnitude as u64, (magnitude >> 64) as u64];
+        Self::new(js, |env, output| unsafe {
+            napi_sys::napi_create_bigint_words(
+                env,
+                negative.into(),
+                words.len(),
+                words.as_ptr(),
+                output,
+            )
+        })
+    }
+
+    pub fn string(js: JsEnvHandle, value: &str) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_create_string_utf8(env, value.as_ptr().cast(), value.len() as isize, output)
+        })
+    }
+
+    pub(crate) fn boolean(js: JsEnvHandle, value: bool) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_get_boolean(env, value, output)
+        })
+    }
+
+    pub(crate) fn symbol(js: JsEnvHandle, description: Option<&str>) -> Self {
+        Self::new(js, |env, output| {
+            let description = description.map_or(ptr::null_mut(), |text| {
+                call(|result| unsafe {
+                    napi_create_string_utf8(env, text.as_ptr().cast(), text.len() as isize, result)
+                })
+            });
+            unsafe { napi_sys::napi_create_symbol(env, description, output) }
+        })
+    }
+
+    pub(crate) fn null(js: JsEnvHandle) -> Self {
+        Self::new(js, |env, output| unsafe {
+            napi_sys::napi_get_null(env, output)
+        })
+    }
+
+    pub(crate) fn undefined(js: JsEnvHandle) -> Self {
+        Self::new(js, |env, output| unsafe { napi_get_undefined(env, output) })
+    }
+
+    pub(crate) fn object(js: JsEnvHandle) -> Self {
+        Self::new(js, |env, output| unsafe { napi_create_object(env, output) })
+    }
+
     fn new(js: JsEnvHandle, create: impl FnOnce(napi_env, *mut napi_value) -> napi_status) -> Self {
         let env = js.into_raw() as napi_env;
         let _scope = HandleScope {
@@ -704,6 +729,10 @@ fn checked<T: Default>(
         let exception = call(|result| unsafe { napi_get_and_clear_last_exception(env, result) });
 
         return Err(unsafe { JsValueHandle::from_napi_value(exception as usize, js) });
+    }
+
+    if status == Status::napi_no_external_buffers_allowed {
+        return Err(property_error(js, "external buffers are not supported"));
     }
 
     Err(property_error(

@@ -94,6 +94,12 @@ impl JsBufferKind {
             Self::I64 | Self::U64 | Self::F64 => 8,
         }
     }
+
+    fn byte_len(self, len: usize) -> Result<usize, JsHandleError> {
+        len.checked_mul(self.item_size())
+            .filter(|&bytes| bytes <= isize::MAX as usize)
+            .ok_or(JsHandleError::Message("buffer too long"))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -110,8 +116,10 @@ impl BufferData {
         }
         let data = if byte_len == 0 {
             NonNull::<u64>::dangling().cast()
-        } else {
+        } else if data.addr() % kind.item_size() == 0 {
             NonNull::new(data)?
+        } else {
+            return None;
         };
 
         Some(Self {

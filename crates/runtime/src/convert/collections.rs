@@ -236,7 +236,7 @@ fn write_record<K: AsRef<str>, V: ToJs>(
     entries: impl IntoIterator<Item = (K, V)>,
     env: JsEnv,
 ) -> Result<JsValue> {
-    let object = env.new_object();
+    let object = JsValue::object(env);
     for (key, value) in entries {
         put(&object, key.as_ref(), value.to_js(env)?)?;
     }

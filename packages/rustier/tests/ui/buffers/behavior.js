@@ -3,7 +3,7 @@
 //@ requires_resizable_wasm_memory
 
 import { expect, test } from 'vitest'
-import { buffer, free, rs } from 'rustier'
+import { buffer, env, free, rs } from 'rustier'
 
 const isWasm = rs`cfg!(target_family = "wasm")`
 
@@ -35,6 +35,48 @@ test('JavaScript and Rust read and write the same bytes', () => {
     expect([...bytes]).toEqual([14, 49, 28, 35])
   } finally {
     free(bytes)
+  }
+})
+
+test.each(['JavaScript', 'Rust'])('%s can release a view without freeing the borrowed memory', release => {
+  const releaseInJs = release === 'JavaScript'
+  let seen
+  const visit = view => {
+    seen = [view instanceof Uint32Array, ...view]
+    view[1] = 42
+    if (releaseInJs) free(view)
+  }
+
+  expect(rs`
+    let env: JsEnv = ${env};
+    let visit: JsValue = ${visit};
+    let release_in_js: bool = ${releaseInJs};
+    let mut backing = [10u32, 20];
+    let ptr = backing.as_mut_ptr();
+    let buffer = unsafe { rustier::JsBuffer::from_raw_parts(env, ptr, backing.len())? };
+    let value = buffer.to_js(env)?;
+    let imported = value.as_buffer::<u32>().unwrap();
+    let same_ptr = imported.as_ptr() == ptr;
+
+    js!(@{visit}(@{value.clone()}))?;
+    if !release_in_js {
+      unsafe { imported.free()? };
+    }
+
+    Ok::<bool, JsCallError>(same_ptr && value.as_buffer::<u32>().is_none() && backing == [10, 42])
+  `).toBe(true)
+  expect(seen).toEqual([true, 10, 20])
+})
+
+test('exposes an empty raw-parts buffer without requiring a pointer', () => {
+  const empty = rs`
+    let env: JsEnv = ${env};
+    unsafe { rustier::JsBuffer::<u16>::from_raw_parts(env, std::ptr::null_mut(), 0)? }.to_js(env)
+  `
+  try {
+    expect(empty).toStrictEqual(new Uint16Array(0))
+  } finally {
+    free(empty)
   }
 })
 

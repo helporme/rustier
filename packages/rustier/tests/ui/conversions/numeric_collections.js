@@ -4,12 +4,10 @@
 import { expect, test } from 'vitest'
 import { env, free, rs } from 'rustier'
 
-test('Rust fills registered buffers for every supported numeric kind', () => {
+test('Rust constructs initialized buffers for every supported numeric kind', () => {
   const arrays = rs`
     fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsValue, JsCallError> {
-      let mut buffer = env.new_buffer::<T>(1)?;
-      (unsafe { buffer.as_mut_slice() })[0] = item;
-      buffer.to_js(env)
+      rustier::JsBuffer::new_from_slice(env, &[item])?.to_js(env)
     }
 
     let env: JsEnv = ${env};
@@ -62,11 +60,11 @@ test('round-trips numeric vectors as plain arrays and enforces each element type
 test('Rust releases empty buffers and rejects the wrong registered element type', () => {
   expect(rs`
     let env: JsEnv = ${env};
-    let local = env.new_buffer::<u32>(0)?;
+    let local = rustier::JsBuffer::<u32>::new(env, 0)?;
     let empty = local.is_empty();
     unsafe { local.free()? };
 
-    let value = env.new_buffer::<u32>(0)?.to_js(env)?;
+    let value = rustier::JsBuffer::<u32>::new(env, 0)?.to_js(env)?;
     let wrong = value.as_buffer::<i32>().is_none();
     let borrowed = value.as_buffer::<u32>().is_some_and(|buffer| buffer.is_empty());
     let buffer = rustier::JsBuffer::<u32>::from_js(value)?;

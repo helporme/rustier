@@ -7,7 +7,7 @@ import * as __rustier_ffi from "./runtime.rs";
 import { expect, test } from 'vitest';
 import { env, rs } from 'rustier';
 
-export const makeNumber = () => __rustier_ffi.__rustier_973d55c0b37dc3e01fa5ef7939408a46bd5ed0bc2121c43c39c809b6a57e8c8c();
+export const makeNumber = () => __rustier_ffi.__rustier_b37986d85421c4a48ce103eefa91049770b5eb191baab3c2c76fc650760f3256();
 
 test('creates a number in the current JavaScript environment', () => {
     expect(makeNumber()).toBe(42);

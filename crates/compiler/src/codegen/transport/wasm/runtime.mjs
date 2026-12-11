@@ -164,8 +164,16 @@
     }
   }
 
-  function __rustier_js_unregister_buffer(handle) {
-    return __rustier_unregister_buffer(values[handle >>> 0]);
+  function __rustier_js_attach_borrowed_buffer(kind, count, address, failed) {
+    try {
+      return __rustier_js_insert(__rustier_attach_wasm_borrowed_buffer(kind, count, address));
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
+  function __rustier_js_free_buffer(handle) {
+    __rustier_free_buffer(values[handle >>> 0]);
   }
 
   function __rustier_js_read_buffer(handle, ptr) {
@@ -255,7 +263,8 @@
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
     __rustier_js_attach_buffer,
-    __rustier_js_unregister_buffer,
+    __rustier_js_attach_borrowed_buffer,
+    __rustier_js_free_buffer,
     __rustier_js_read_buffer,
     __rustier_js_exception_message,
     __rustier_js_clone_ref,

@@ -131,7 +131,7 @@ impl TransportBackendNode {
             frag!((|| {{
                 let kind = ::rustier_runtime::JsBufferKind::from_raw({kind}~as u32)
                     .ok_or(::rustier_runtime::transport::TransportError::Static("invalid buffer kind"))?;@
-                let mut buffer = {env}.new_buffer(kind, {count}~as usize)
+                let mut buffer = ::rustier_runtime::transport::JsBufferHandle::new({env}, kind, {count}~as usize)
                     .map_err(::rustier_runtime::JsCallError::from)
                     .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
                 buffer.as_js_handle({env})
@@ -238,8 +238,7 @@ impl TransportBackendNode {
             match function.ret_type(db) {
             TransportTypeRs::String => frag!(unsafe {
                 {
-                    __rustier_env_handle
-                        .new_string(&__rustier_output)
+                    __RustierValueHandle::string(__rustier_env_handle, &__rustier_output)
                         .into_napi_value() as __rustier_napi::napi_value
                 }
             })
@@ -267,7 +266,7 @@ impl TransportBackendNode {
                 undefined
             }}).apply(p),
             kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => frag!(
-                unsafe {{ __rustier_env_handle.new_{kind.rust_name()}(__rustier_output).into_napi_value() as __rustier_napi::napi_value }}
+                unsafe {{ __RustierValueHandle::{kind.rust_name()}(__rustier_env_handle, __rustier_output).into_napi_value() as __rustier_napi::napi_value }}
             ).apply(p),
             kind @ (TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64) => {
                 let (suffix, raw) = if kind == TransportTypeRs::I64 { ("int64", "i64") } else { ("uint64", "u64") };

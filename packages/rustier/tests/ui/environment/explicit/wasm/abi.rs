@@ -2,7 +2,7 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_973d55c0b37dc3e01fa5ef7939408a46bd5ed0bc2121c43c39c809b6a57e8c8c(
+pub unsafe extern "C" fn __rustier_b37986d85421c4a48ce103eefa91049770b5eb191baab3c2c76fc650760f3256(
 
 )->u32 {
 let __rustier_output ={
@@ -25,7 +25,7 @@ use ::rustier::{
 use ::rustier_js_proc::__js_in_rs as js;
 
 let __rustier_output =(|| -> ::rustier_runtime::JsValue {
-let env: JsEnv = __rustier_env; env.new_number(42.0)
+let env: JsEnv = __rustier_env; JsValue::number(env, 42)
 })();
 ::rustier_runtime::transport::JsValueHandle::from(
 	__rustier_output

@@ -47,8 +47,8 @@ third"#.to_owned()
 				__rustier_output
 				};
 				unsafe{
-					__rustier_env_handle.new_string(
-						&__rustier_output
+					__RustierValueHandle::string(
+						__rustier_env_handle, &__rustier_output
 					).into_napi_value()as __rustier_napi::napi_value
 				}
 			}

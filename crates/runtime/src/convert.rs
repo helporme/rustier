@@ -5,7 +5,7 @@ mod collections;
 #[doc(hidden)]
 pub use crate::js_call::write_handle;
 use crate::{
-    JsCallError, JsEnv, JsValue, RsValueHandle, js, js::JsValueType, transport::JsEnvHandle,
+    JsCallError, JsEnv, JsValue, RsValueHandle, js, js::JsValueType, transport::JsValueHandle,
 };
 pub use collections::{array, check_length};
 
@@ -61,7 +61,7 @@ impl FromJs for u8 {
 
 impl ToJs for i8 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 
@@ -76,7 +76,7 @@ impl FromJs for i8 {
 
 impl ToJs for u16 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 
@@ -89,7 +89,7 @@ impl FromJs for u16 {
 }
 impl ToJs for i16 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 impl FromJs for i16 {
@@ -101,7 +101,7 @@ impl FromJs for i16 {
 }
 impl ToJs for u32 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 impl FromJs for u32 {
@@ -113,7 +113,7 @@ impl FromJs for u32 {
 }
 impl ToJs for i32 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 impl FromJs for i32 {
@@ -125,7 +125,7 @@ impl FromJs for i32 {
 }
 impl ToJs for f32 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self.into()))
+        Ok(JsValue::number(env, self))
     }
 }
 impl FromJs for f32 {
@@ -142,7 +142,7 @@ impl FromJs for f32 {
 }
 impl ToJs for f64 {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_number(self))
+        Ok(JsValue::number(env, self))
     }
 }
 impl FromJs for f64 {
@@ -156,7 +156,7 @@ macro_rules! bigint_conversions {
     ($($ty:ty => $new:ident($wire:ty), |$v:ident| $read:expr;)+) => {$(
         impl ToJs for $ty {
             fn to_js(self, env: JsEnv) -> Result<JsValue> {
-                Ok(JsEnvHandle::from(env).$new(self as $wire).into())
+                Ok(JsValueHandle::$new(env.into(), self as $wire).into())
             }
         }
         impl FromJs for $ty {
@@ -167,16 +167,16 @@ macro_rules! bigint_conversions {
     )+};
 }
 bigint_conversions! {
-    u64 => new_u64(u64), |v| v.as_u64();
-    i64 => new_i64(i64), |v| v.as_i64();
-    u128 => new_u128(u128), |v| v.as_u128();
-    i128 => new_i128(i128), |v| v.as_i128();
-    usize => new_u64(u64), |v| v.as_usize();
-    isize => new_i64(i64), |v| v.as_i64().and_then(|n| isize::try_from(n).ok());
+    u64 => u64(u64), |v| v.as_u64();
+    i64 => i64(i64), |v| v.as_i64();
+    u128 => u128(u128), |v| v.as_u128();
+    i128 => i128(i128), |v| v.as_i128();
+    usize => u64(u64), |v| v.as_usize();
+    isize => i64(i64), |v| v.as_i64().and_then(|n| isize::try_from(n).ok());
 }
 impl ToJs for bool {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_boolean(self))
+        Ok(JsValue::boolean(env, self))
     }
 }
 impl FromJs for bool {
@@ -188,7 +188,7 @@ impl FromJs for bool {
 }
 impl ToJs for String {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_string(self))
+        Ok(JsValue::string(env, self))
     }
 }
 impl FromJs for String {
@@ -200,7 +200,7 @@ impl FromJs for String {
 }
 impl ToJs for char {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_string(self.encode_utf8(&mut [0; 4])))
+        Ok(JsValue::string(env, self.encode_utf8(&mut [0; 4])))
     }
 }
 impl FromJs for char {
@@ -213,7 +213,7 @@ impl FromJs for char {
 }
 impl ToJs for () {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.undefined())
+        Ok(JsValue::undefined(env))
     }
 }
 impl FromJs for () {
@@ -226,7 +226,7 @@ impl FromJs for () {
 
 impl ToJs for &str {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(env.new_string(self))
+        Ok(JsValue::string(env, self))
     }
 }
 
@@ -249,7 +249,7 @@ impl<T: ToJs> ToJs for Option<T> {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
         match self {
             Some(value) => value.to_js(env),
-            None => Ok(env.undefined()),
+            None => Ok(JsValue::undefined(env)),
         }
     }
 }

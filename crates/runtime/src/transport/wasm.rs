@@ -35,7 +35,13 @@ unsafe extern "C" {
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
     fn __rustier_js_read_buffer(handle: u32, fields: *mut [u64; 3]) -> bool;
     fn __rustier_js_attach_buffer(kind: u32, len: usize, address: usize, failed: *mut u32) -> u32;
-    fn __rustier_js_unregister_buffer(handle: u32) -> bool;
+    fn __rustier_js_attach_borrowed_buffer(
+        kind: u32,
+        len: usize,
+        address: usize,
+        failed: *mut u32,
+    ) -> u32;
+    fn __rustier_js_free_buffer(handle: u32);
     fn __rustier_js_exception_message(handle: u32) -> u32;
     fn __rustier_js_clone_ref(handle: u32) -> u32;
     fn __rustier_js_drop_ref(handle: u32);
@@ -56,73 +62,6 @@ impl JsEnvHandle {
         0
     }
 
-    pub(crate) fn new_number(&self, value: f64) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_new_number(value) }, PhantomData)
-    }
-
-    pub(crate) fn new_i64(&self, value: i64) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_new_i64(value) }, PhantomData)
-    }
-
-    pub(crate) fn new_u64(&self, value: u64) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_new_u64(value) }, PhantomData)
-    }
-
-    pub fn new_i128(&self, value: i128) -> JsValueHandle {
-        let raw = unsafe { __rustier_js_new_i128(value as u64, (value >> 64) as i64) };
-        JsValueHandle(raw, PhantomData)
-    }
-
-    pub fn new_u128(&self, value: u128) -> JsValueHandle {
-        let raw = unsafe { __rustier_js_new_u128(value as u64, (value >> 64) as u64) };
-        JsValueHandle(raw, PhantomData)
-    }
-
-    pub fn new_string(&self, value: &str) -> JsValueHandle {
-        JsValueHandle(
-            unsafe { __rustier_js_new_string(value.as_ptr(), value.len()) },
-            PhantomData,
-        )
-    }
-
-    pub(crate) fn new_boolean(&self, value: bool) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_new_boolean(value) }, PhantomData)
-    }
-
-    pub(crate) fn new_symbol(&self, description: Option<&str>) -> JsValueHandle {
-        let text = description.unwrap_or_default();
-        JsValueHandle(
-            unsafe { __rustier_js_new_symbol(text.as_ptr(), text.len(), description.is_some()) },
-            PhantomData,
-        )
-    }
-
-    pub(crate) fn null(&self) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_null() }, PhantomData)
-    }
-
-    pub(crate) fn undefined(&self) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_undefined() }, PhantomData)
-    }
-
-    pub(crate) fn new_object(&self) -> JsValueHandle {
-        JsValueHandle(unsafe { __rustier_js_new_object() }, PhantomData)
-    }
-
-    pub fn new_buffer(
-        &self,
-        kind: JsBufferKind,
-        len: usize,
-    ) -> Result<JsBufferHandle, JsHandleError> {
-        let bytes = len
-            .checked_mul(kind.item_size())
-            .filter(|&bytes| bytes <= isize::MAX as usize)
-            .ok_or(JsHandleError::Message("buffer too long"))?;
-        let data = BufferData::new(allocate_buffer_bytes(bytes), bytes, kind)
-            .ok_or(JsHandleError::Message("could not allocate buffer"))?;
-        Ok(JsBufferHandle { data, value: None })
-    }
-
     pub fn set_error(&self, error: super::TransportError) {
         let message = error.as_ref();
 
@@ -133,13 +72,99 @@ impl JsEnvHandle {
 #[derive(Debug)]
 pub struct JsValueHandle(u32, PhantomData<Rc<()>>);
 
+impl JsValueHandle {
+    pub(crate) fn number(_env: JsEnvHandle, value: f64) -> Self {
+        Self(unsafe { __rustier_js_new_number(value) }, PhantomData)
+    }
+
+    pub(crate) fn i64(_env: JsEnvHandle, value: i64) -> Self {
+        Self(unsafe { __rustier_js_new_i64(value) }, PhantomData)
+    }
+
+    pub(crate) fn u64(_env: JsEnvHandle, value: u64) -> Self {
+        Self(unsafe { __rustier_js_new_u64(value) }, PhantomData)
+    }
+
+    pub fn i128(_env: JsEnvHandle, value: i128) -> Self {
+        let raw = unsafe { __rustier_js_new_i128(value as u64, (value >> 64) as i64) };
+        Self(raw, PhantomData)
+    }
+
+    pub fn u128(_env: JsEnvHandle, value: u128) -> Self {
+        let raw = unsafe { __rustier_js_new_u128(value as u64, (value >> 64) as u64) };
+        Self(raw, PhantomData)
+    }
+
+    pub fn string(_env: JsEnvHandle, value: &str) -> Self {
+        Self(
+            unsafe { __rustier_js_new_string(value.as_ptr(), value.len()) },
+            PhantomData,
+        )
+    }
+
+    pub(crate) fn boolean(_env: JsEnvHandle, value: bool) -> Self {
+        Self(unsafe { __rustier_js_new_boolean(value) }, PhantomData)
+    }
+
+    pub(crate) fn symbol(_env: JsEnvHandle, description: Option<&str>) -> Self {
+        let text = description.unwrap_or_default();
+        Self(
+            unsafe { __rustier_js_new_symbol(text.as_ptr(), text.len(), description.is_some()) },
+            PhantomData,
+        )
+    }
+
+    pub(crate) fn null(_env: JsEnvHandle) -> Self {
+        Self(unsafe { __rustier_js_null() }, PhantomData)
+    }
+
+    pub(crate) fn undefined(_env: JsEnvHandle) -> Self {
+        Self(unsafe { __rustier_js_undefined() }, PhantomData)
+    }
+
+    pub(crate) fn object(_env: JsEnvHandle) -> Self {
+        Self(unsafe { __rustier_js_new_object() }, PhantomData)
+    }
+}
+
 #[derive(Debug)]
 pub struct JsBufferHandle {
     data: BufferData,
-    value: Option<JsValueHandle>,
+    state: BufferState,
+}
+
+#[derive(Debug)]
+enum BufferState {
+    Owned,
+    Borrowed,
+    Exposed(JsValueHandle),
 }
 
 impl JsBufferHandle {
+    pub fn new(_env: JsEnvHandle, kind: JsBufferKind, len: usize) -> Result<Self, JsHandleError> {
+        let bytes = kind.byte_len(len)?;
+        let data = BufferData::new(allocate_buffer_bytes(bytes), bytes, kind)
+            .ok_or(JsHandleError::Message("could not allocate buffer"))?;
+        Ok(Self {
+            data,
+            state: BufferState::Owned,
+        })
+    }
+
+    pub(crate) unsafe fn from_raw_parts(
+        _env: JsEnvHandle,
+        kind: JsBufferKind,
+        ptr: *mut u8,
+        len: usize,
+    ) -> Result<Self, JsHandleError> {
+        let data = BufferData::new(ptr, kind.byte_len(len)?, kind)
+            .ok_or(JsHandleError::Message("invalid buffer pointer"))?;
+        Ok(Self {
+            data,
+            state: BufferState::Borrowed,
+        })
+    }
+
     pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
         let mut fields = [0u64; 3];
         if !unsafe { __rustier_js_read_buffer(value.0, &mut fields) } {
@@ -152,7 +177,7 @@ impl JsBufferHandle {
         let data = BufferData::new(data, usize::try_from(byte_len).ok()?, kind)?;
         Some(Self {
             data,
-            value: Some(value),
+            state: BufferState::Exposed(value),
         })
     }
 
@@ -177,31 +202,29 @@ impl JsBufferHandle {
     }
 
     pub fn as_js_handle(&mut self, _env: JsEnvHandle) -> Result<JsValueHandle, JsHandleError> {
-        if let Some(value) = &self.value {
-            return Ok(value.clone());
-        }
+        let attach = match &self.state {
+            BufferState::Owned => __rustier_js_attach_buffer,
+            BufferState::Borrowed => __rustier_js_attach_borrowed_buffer,
+            BufferState::Exposed(value) => return Ok(value.clone()),
+        };
 
         let mut failed = 0;
         let address = self.data.data.as_ptr().expose_provenance();
-        let raw = unsafe {
-            __rustier_js_attach_buffer(self.kind() as u32, self.len(), address, &mut failed)
-        };
+        let raw = unsafe { attach(self.kind() as u32, self.len(), address, &mut failed) };
         let value = JsValueHandle(raw, PhantomData);
         if failed != 0 {
             return Err(value.into());
         }
 
-        self.value = Some(value.clone());
+        self.state = BufferState::Exposed(value.clone());
         Ok(value)
     }
 
     /// # Safety
     /// No Rust or JavaScript view of this storage may be used afterward.
     pub unsafe fn free(self) -> Result<(), JsHandleError> {
-        if let Some(value) = &self.value
-            && unsafe { __rustier_js_unregister_buffer(value.0) }
-        {
-            unsafe { free_buffer_bytes(self.data.data.as_ptr(), self.data.byte_len) };
+        if let BufferState::Exposed(value) = &self.state {
+            unsafe { __rustier_js_free_buffer(value.0) };
         }
         Ok(())
     }
@@ -209,7 +232,7 @@ impl JsBufferHandle {
 
 impl Drop for JsBufferHandle {
     fn drop(&mut self) {
-        if self.value.is_none() {
+        if matches!(self.state, BufferState::Owned) {
             unsafe { free_buffer_bytes(self.data.data.as_ptr(), self.data.byte_len) };
         }
     }

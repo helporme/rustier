@@ -185,7 +185,7 @@ impl<'a> Product<'a> {
         let init = if self.positional {
             quote!(#rt::__convert::array(env)?)
         } else {
-            quote!(env.new_object())
+            quote!(#rt::JsValue::object(env))
         };
         let writes = self.fields.iter().filter_map(
             |Field {
@@ -206,14 +206,14 @@ impl<'a> Product<'a> {
         let wrap = self.positional.then(|| {
             quote!(
                 let values = out;
-                let out = env.new_object();
+                let out = #rt::JsValue::object(env);
                 #rt::__convert::put(&out, "values", values)?;
             )
         });
         let tagged = tag.map(|(key, name)| {
             quote!(
                 #wrap
-                #rt::__convert::put(&out, #key, env.new_string(#name))?;
+                #rt::__convert::put(&out, #key, #rt::JsValue::string(env, #name))?;
             )
         });
         quote!({
@@ -368,7 +368,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 let product = Product::parse(&v.fields, &case, tagged.then_some(tag))?;
                 product.add_bounds(&ident, &mut generics, dir, &rt);
                 arms.push(match (dir, tagged) {
-                    (Direction::Write, false) => quote!(#ctor => Ok(env.new_string(#name))),
+                    (Direction::Write, false) => quote!(#ctor => Ok(#rt::JsValue::string(env, #name))),
                     (Direction::Read, false) => quote!(#name => Ok(#ctor)),
                     (Direction::Write, true) => {
                         let pat = product.pattern(&ctor);

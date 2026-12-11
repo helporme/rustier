@@ -133,8 +133,8 @@ impl<'db> Runtime<'db> {
             if self.has_js_handle_inputs(db) {
                 frag!(
                     Err(handle) => {{
-                        let pointer = env_handle.new_string(&handle.as_raw().to_string());@
-                        let value = import___rustier_new_handle(env, [pointer.into()])?;@
+                        let pointer = ::rustier_runtime::JsValue::string(env, handle.as_raw().to_string());@
+                        let value = import___rustier_new_handle(env, [pointer])?;@
                         handle.into_raw();@
                         Ok(value)
                     }}

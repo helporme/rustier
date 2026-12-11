@@ -40,51 +40,6 @@ buffer_elements!(
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]
 pub struct JsEnv(JsEnvHandle);
 
-impl JsEnv {
-    /// Creates a JavaScript number.
-    pub fn new_number(&self, value: f64) -> JsValue {
-        self.0.new_number(value).into()
-    }
-
-    /// Creates a JavaScript string containing `value`.
-    pub fn new_string(&self, value: impl AsRef<str>) -> JsValue {
-        self.0.new_string(value.as_ref()).into()
-    }
-
-    /// Creates a unique JavaScript symbol with an optional description.
-    pub fn new_symbol(&self, description: Option<&str>) -> JsValue {
-        self.0.new_symbol(description).into()
-    }
-
-    /// Creates a JavaScript boolean.
-    pub fn new_boolean(&self, value: bool) -> JsValue {
-        self.0.new_boolean(value).into()
-    }
-
-    /// Returns the JavaScript `null` value.
-    pub fn null(&self) -> JsValue {
-        self.0.null().into()
-    }
-
-    /// Returns the JavaScript `undefined` value.
-    pub fn undefined(&self) -> JsValue {
-        self.0.undefined().into()
-    }
-
-    /// Creates an empty JavaScript object.
-    pub fn new_object(&self) -> JsValue {
-        self.0.new_object().into()
-    }
-
-    /// Allocates a zero-initialized buffer without executing JavaScript.
-    pub fn new_buffer<T: JsBufferElement>(&self, len: usize) -> Result<JsBuffer<T>, JsCallError> {
-        Ok(JsBuffer {
-            handle: self.0.new_buffer(T::KIND, len)?,
-            marker: PhantomData,
-        })
-    }
-}
-
 impl From<JsEnvHandle> for JsEnv {
     fn from(handle: JsEnvHandle) -> Self {
         Self(handle)
@@ -107,6 +62,41 @@ pub struct JsValue {
 }
 
 impl JsValue {
+    /// Creates a JavaScript number.
+    pub fn number(env: JsEnv, value: impl Into<f64>) -> Self {
+        JsValueHandle::number(env.into(), value.into()).into()
+    }
+
+    /// Creates a JavaScript string containing `value`.
+    pub fn string(env: JsEnv, value: impl AsRef<str>) -> Self {
+        JsValueHandle::string(env.into(), value.as_ref()).into()
+    }
+
+    /// Creates a unique JavaScript symbol with an optional description.
+    pub fn symbol(env: JsEnv, description: Option<&str>) -> Self {
+        JsValueHandle::symbol(env.into(), description).into()
+    }
+
+    /// Creates a JavaScript boolean.
+    pub fn boolean(env: JsEnv, value: bool) -> Self {
+        JsValueHandle::boolean(env.into(), value).into()
+    }
+
+    /// Returns the JavaScript `null` value.
+    pub fn null(env: JsEnv) -> Self {
+        JsValueHandle::null(env.into()).into()
+    }
+
+    /// Returns the JavaScript `undefined` value.
+    pub fn undefined(env: JsEnv) -> Self {
+        JsValueHandle::undefined(env.into()).into()
+    }
+
+    /// Creates an empty JavaScript object.
+    pub fn object(env: JsEnv) -> Self {
+        JsValueHandle::object(env.into()).into()
+    }
+
     /// The environment this value belongs to.
     pub fn env(&self) -> JsEnv {
         self.handle.env().into()
@@ -230,6 +220,45 @@ pub struct JsBuffer<T: JsBufferElement> {
 }
 
 impl<T: JsBufferElement> JsBuffer<T> {
+    /// Allocates a zero-initialized buffer without executing JavaScript.
+    pub fn new(env: JsEnv, len: usize) -> Result<Self, JsCallError> {
+        Ok(Self {
+            handle: JsBufferHandle::new(env.into(), T::KIND, len)?,
+            marker: PhantomData,
+        })
+    }
+
+    /// Allocates a Rustier buffer and copies the slice into it.
+    pub fn new_from_slice(env: JsEnv, values: &[T]) -> Result<Self, JsCallError> {
+        let mut buffer = Self::new(env, values.len())?;
+        // The new buffer is still private to Rust.
+        unsafe { buffer.as_mut_slice() }.copy_from_slice(values);
+        Ok(buffer)
+    }
+
+    /// Creates a zero-copy view of caller-owned memory.
+    ///
+    /// The length is in elements. Rustier never deallocates this memory.
+    ///
+    /// # Safety
+    ///
+    /// For nonzero `len`, `ptr` must be aligned and point to `len` initialized,
+    /// readable and writable elements in one allocation. The caller must keep
+    /// the region live and at a stable address until neither Rust nor JavaScript
+    /// can access it, including through derived views of the backing memory.
+    /// Dropping the Rust handle does not invalidate JavaScript aliases. Access
+    /// through the buffer must not race or conflict with other memory accesses
+    /// or Rust references. On Node, the memory must not already back another
+    /// live `ArrayBuffer`.
+    pub unsafe fn from_raw_parts(env: JsEnv, ptr: *mut T, len: usize) -> Result<Self, JsCallError> {
+        Ok(Self {
+            handle: unsafe {
+                JsBufferHandle::from_raw_parts(env.into(), T::KIND, ptr.cast(), len)?
+            },
+            marker: PhantomData,
+        })
+    }
+
     /// Returns the number of elements when this view was obtained.
     pub fn len(&self) -> usize {
         self.handle.len()
@@ -267,7 +296,7 @@ impl<T: JsBufferElement> JsBuffer<T> {
         unsafe { std::slice::from_raw_parts_mut(self.as_mut_ptr(), self.len()) }
     }
 
-    /// Releases the backing storage.
+    /// Releases the buffer. For caller-owned memory, this does not deallocate it.
     ///
     /// # Safety
     /// No Rust borrow or JavaScript view of this storage may be used afterward.

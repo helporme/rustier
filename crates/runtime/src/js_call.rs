@@ -144,14 +144,14 @@ impl Input {
     /// object; it does not mean JavaScript threw an exception.
     pub fn into_value(self, env: JsEnvHandle) -> Result<JsValue, RustHandle> {
         match self {
-            Self::Number(n) => Ok(env.new_number(n).into()),
-            Self::I64(n) => Ok(env.new_i64(n).into()),
-            Self::U64(n) => Ok(env.new_u64(n).into()),
-            Self::I128(n) => Ok(env.new_i128(n).into()),
-            Self::U128(n) => Ok(env.new_u128(n).into()),
-            Self::Boolean(b) => Ok(env.new_boolean(b).into()),
-            Self::Undefined => Ok(env.undefined().into()),
-            Self::String(s) => Ok(env.new_string(&s).into()),
+            Self::Number(n) => Ok(JsValueHandle::number(env, n).into()),
+            Self::I64(n) => Ok(JsValueHandle::i64(env, n).into()),
+            Self::U64(n) => Ok(JsValueHandle::u64(env, n).into()),
+            Self::I128(n) => Ok(JsValueHandle::i128(env, n).into()),
+            Self::U128(n) => Ok(JsValueHandle::u128(env, n).into()),
+            Self::Boolean(b) => Ok(JsValueHandle::boolean(env, b).into()),
+            Self::Undefined => Ok(JsValueHandle::undefined(env).into()),
+            Self::String(s) => Ok(JsValueHandle::string(env, &s).into()),
             Self::Value(v) => Ok(v),
             Self::Rust(handle) => Err(handle),
         }

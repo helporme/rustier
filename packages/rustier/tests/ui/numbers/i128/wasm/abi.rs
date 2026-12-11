@@ -32,11 +32,11 @@ let value: i128 = __rustier_arg_0; value
 __rustier_output
 };
 
-unsafe{
-	__RustierEnvHandle::from_raw(
-		0
-	)
-}.new_i128(
-	__rustier_output
+__RustierValueHandle::i128(
+	unsafe{
+		__RustierEnvHandle::from_raw(
+			0
+		)
+	}, __rustier_output
 ).into_raw()
 }
