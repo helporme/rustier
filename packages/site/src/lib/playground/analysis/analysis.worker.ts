@@ -9,8 +9,9 @@ self.onmessage = ({ data }: MessageEvent<AnalysisRequest>) => {
 	try {
 		const result = rs`
 			let workspace: &mut rustier_site::Workspace = ${workspace};
-			let code: String = ${data.code};
-			workspace.analyze(code)
+			let typescript: String = ${data.typescript};
+			let rust: String = ${data.rust ?? ''};
+			workspace.analyze(typescript, rust)
 		`;
 		const transformed = rs`
 			let result: &rustier_site::Analysis = ${result};

@@ -1,6 +1,7 @@
 import { untrack } from 'svelte';
 import { dev } from '$app/env';
 import AnalysisWorker from './analysis.worker?worker';
+import type { BuildInput } from '../compilation/schema';
 import type { Analysis, AnalysisRequest, AnalysisResponse } from './protocol';
 
 export class Analyzer {
@@ -14,11 +15,11 @@ export class Analyzer {
 	#latest?: AnalysisRequest;
 	#timer?: ReturnType<typeof setTimeout>;
 
-	constructor(getSource: () => string) {
+	constructor(getSource: () => BuildInput) {
 		$effect(() => {
-			const code = getSource();
+			const { typescript, rust } = getSource();
 			untrack(() => {
-				this.#latest = { id: ++this.#request, code };
+				this.#latest = { id: ++this.#request, typescript, rust };
 				this.output = undefined;
 				if (this.error) return;
 				this.pending = true;

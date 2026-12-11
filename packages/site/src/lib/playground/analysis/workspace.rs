@@ -22,6 +22,8 @@ use triomphe::Arc;
 
 include!(concat!(env!("OUT_DIR"), "/sources.rs"));
 
+const PLAYGROUND_FILE: FileId = FileId::from_raw(1);
+
 pub struct Workspace {
     db: RootDatabase,
     program: JsProgram,
@@ -74,9 +76,13 @@ impl Workspace {
         let mut graph = CrateGraphBuilder::default();
         let mut roots = Vec::new();
 
-        for (index, (path, text)) in std::iter::once(("/playground/lib.rs", ""))
-            .chain(SOURCES.iter().copied())
-            .enumerate()
+        for (index, (path, text)) in [
+            ("/rustier_macros/src/lib.rs", ""),
+            ("/playground/playground.rs", ""),
+        ]
+        .into_iter()
+        .chain(SOURCES.iter().copied())
+        .enumerate()
         {
             let file = FileId::from_raw(index as u32);
             files.insert(file, VfsPath::new_virtual_path(path.into()));
@@ -84,7 +90,7 @@ impl Workspace {
             if let Some(name) = path
                 .strip_suffix("/src/lib.rs")
                 .map(|name| &name[1..])
-                .or_else(|| (index == 0).then_some("playground"))
+                .or_else(|| (file == PLAYGROUND_FILE).then_some("playground"))
             {
                 let origin = match name {
                     "core" | "alloc" | "std" => CrateOrigin::Lang(name.into()),
@@ -121,14 +127,16 @@ impl Workspace {
                             "rustier",
                             "core" | "std" | "rustier_runtime" | "rustier_js_proc"
                         )
+                        | ("playground", "core" | "alloc" | "std" | "rustier")
                         | (
-                            "playground",
+                            "rustier_macros",
                             "core"
                                 | "alloc"
                                 | "std"
                                 | "rustier"
                                 | "rustier_runtime"
                                 | "rustier_js_proc"
+                                | "playground"
                         )
                 ) {
                     graph
@@ -154,8 +162,12 @@ impl Workspace {
         }
     }
 
-    pub fn analyze(&mut self, code: String) -> Analysis {
-        let file = JsFile::new(&self.db, "/playground/index.ts", code);
+    pub fn analyze(&mut self, typescript: String, rust: String) -> Analysis {
+        let mut change = FileChange::default();
+        change.change_file(PLAYGROUND_FILE, Some(rust));
+        change.apply(&mut self.db);
+
+        let file = JsFile::new(&self.db, "/playground/index.ts", typescript);
         self.program.set_files(&mut self.db).to(vec![file]);
         let db = &self.db;
 

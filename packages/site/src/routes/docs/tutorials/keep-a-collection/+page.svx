@@ -4,7 +4,7 @@ order: 2
 
 # Keep a collection between calls
 
-You’ll keep a Rust vector in a JavaScript variable, append a number to it, and add up the result. Edit the first snippet as you go, or open it in the [playground](/playground/borrowing-and-moving).
+You’ll keep a Rust vector in a JavaScript variable, append a number to it, and add up the result. Run each step here, or open the full example in the [playground](/playground/borrowing-and-moving).
 
 ## Make a vector
 
@@ -20,9 +20,15 @@ Run the program. It prints `3`. `values` isn’t a JavaScript array: it’s a ha
 
 ## Append an item
 
-Add these lines after the first `console.log`:
+This version adds a mutable borrow after the first `console.log`:
 
-```ts
+```ts title="index.ts" playground
+import { rs } from 'rustier'
+
+const values = rs`vec![1u32, 2, 3]`
+const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
+console.log(length())
+
 rs`let v: &mut Vec<u32> = ${values}; v.push(4);`
 console.log(length())
 ```
@@ -31,9 +37,18 @@ Run again. After `3`, you now see `4`. Nothing was assigned back to `values`; th
 
 ## Consume the vector
 
-Append one more call:
+The last call takes the vector by value:
 
-```ts
+```ts title="index.ts" playground
+import { rs } from 'rustier'
+
+const values = rs`vec![1u32, 2, 3]`
+const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
+console.log(length())
+
+rs`let v: &mut Vec<u32> = ${values}; v.push(4);`
+console.log(length())
+
 const sum = rs`let v: Vec<u32> = ${values}; v.into_iter().sum::<u32>()`
 console.log(sum)
 ```

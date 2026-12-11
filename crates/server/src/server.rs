@@ -100,7 +100,7 @@ struct Profile {
     crates: BTreeMap<String, Dependency>,
     revision: Arc<AtomicU64>,
     dependency_revision: Arc<AtomicU64>,
-    analysis: Option<(u64, Arc<analysis::Snapshot>)>,
+    analysis: Option<(u64, analysis::Snapshot)>,
     built: Option<(u64, BuildResult)>,
 }
 
@@ -304,6 +304,24 @@ impl Server {
         self.register_module(&profile, file).map(|_| ())
     }
 
+    /// Updates a Rust file already in the profile's workspace, on disk and in analysis.
+    /// Changed source invalidates the profile's cached build.
+    #[napi]
+    pub fn set_rust_file(&mut self, profile: String, path: String, contents: String) -> Result<()> {
+        self.prepare_analysis(&profile)?;
+        let state = self.profiles.get_mut(&profile).unwrap();
+        let (_, snapshot) = state.analysis.as_mut().unwrap();
+
+        if snapshot
+            .set_file(&mut self.db, Path::new(&path), contents)
+            .map_err(|error| Error::from_reason(format!("cannot update Rust source: {error}")))?
+        {
+            state.revision.fetch_add(1, Ordering::SeqCst);
+        }
+
+        Ok(())
+    }
+
     /// Adds or replaces a module in the profile and replaces its Rust snippet tags
     /// with calls imported from `ffi_js_mod_path`.
     ///
@@ -470,7 +488,10 @@ impl Server {
     }
 
     fn prepare_analysis(&mut self, name: &str) -> Result<RsProgram> {
-        let profile = self.profile(name)?;
+        let profile = self
+            .profiles
+            .get_mut(name)
+            .ok_or_else(|| Error::from_reason(format!("unknown profile: {name}")))?;
         let revision = profile.dependency_revision.load(Ordering::SeqCst);
         if let Some((active, version, rs)) = &self.analysis_profile
             && active == name
@@ -478,9 +499,9 @@ impl Server {
         {
             return Ok(*rs);
         }
-        let snapshot = match &profile.analysis {
-            Some((version, snapshot)) if *version == revision => snapshot.clone(),
-            _ => {
+        let snapshot = match &mut profile.analysis {
+            Some((version, snapshot)) if *version == revision => snapshot,
+            slot => {
                 let manifest = compiler::codegen::manifest::render_manifest(&profile.crates);
                 let target = match &profile.backend {
                     TransportBackend::Node(_) => None,
@@ -501,14 +522,16 @@ impl Server {
                     .unwrap()
                     .join("analysis")
                     .join(name);
-                Arc::new(
-                    analysis::load(&directory, &manifest, target, profile.proc_macros)
-                        .map_err(Error::from_reason)?,
-                )
+                &mut slot
+                    .insert((
+                        revision,
+                        analysis::load(&directory, &manifest, target, profile.proc_macros)
+                            .map_err(Error::from_reason)?,
+                    ))
+                    .1
             }
         };
         let template = snapshot.apply(&mut self.db);
-        self.profiles.get_mut(name).unwrap().analysis = Some((revision, snapshot));
         let rs = RsProgram::new(&self.db, template);
         self.analysis_profile = Some((name.to_owned(), revision, rs));
         Ok(rs)

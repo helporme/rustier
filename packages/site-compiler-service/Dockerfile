@@ -33,7 +33,7 @@ COPY packages/site-compiler-service/package.json ./packages/site-compiler-servic
 RUN pnpm install --frozen-lockfile --ignore-scripts
 RUN cargo fetch --locked --manifest-path crates/server/Cargo.toml
 ENV CARGO_NET_OFFLINE=true
-RUN pnpm --filter rustier-server build:release
+RUN pnpm --filter rustier-server build:release --features compiler/local-runtime
 COPY packages/site-compiler-service/dist ./packages/site-compiler-service/dist
 RUN pnpm pm deploy --filter site-compiler-service --prod --legacy /compiler
 RUN CARGO_NET_OFFLINE=false PLAYGROUND_ROOT=/work/project node packages/site-compiler-service/dist/index.mjs seed \

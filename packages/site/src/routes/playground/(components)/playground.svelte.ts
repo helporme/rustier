@@ -1,10 +1,15 @@
 import { examples } from './examples/examples';
 import { SvelteURL } from 'svelte/reactivity';
-import { Compilation } from '#lib/playground/compilation';
+import { Compilation, type BuildInput } from '#lib/playground/compilation';
 import { Analyzer } from '#lib/playground/analysis';
 import { Terminal } from './terminal/terminal.svelte';
 import { untrack } from 'svelte';
-import { createShareUrl, sharedId, type SharedSnippet } from '#lib/playground/share';
+import {
+	createShareUrl,
+	sharedId,
+	type PlaygroundFile,
+	type SharedSnippet
+} from '#lib/playground/share';
 import { SavedSnippets } from './snippets/saved-snippets.svelte';
 
 export type PlaygroundSelection = {
@@ -21,14 +26,17 @@ export class Playground {
 	copied = $state(false);
 
 	selected = $state<string>(examples[0].id);
-	drafts = $state(
+	drafts = $state<Record<string, BuildInput & { selectedFile: PlaygroundFile }>>(
 		Object.fromEntries(
-			examples.map((example) => [example.id, { typescript: String(example.typescript) }])
+			examples.map((example) => [
+				example.id,
+				{ typescript: example.typescript, selectedFile: 'index.ts' }
+			])
 		)
 	);
 
 	compilation = new Compilation();
-	analyzer = new Analyzer(() => this.source.typescript);
+	analyzer = new Analyzer(() => this.source);
 	terminal = new Terminal();
 	outputTab = $state('results');
 
@@ -53,7 +61,9 @@ export class Playground {
 		if (shared) {
 			if (!this.drafts[id]) {
 				this.drafts[id] = {
-					typescript: shared.source.typescript
+					typescript: shared.source.typescript,
+					rust: shared.source.rust,
+					selectedFile: shared.source.initialFile ?? 'index.ts'
 				};
 			}
 			this.saved.remember(shared);
@@ -78,7 +88,9 @@ export class Playground {
 		try {
 			const source = {
 				title: title.trim(),
-				typescript: this.source.typescript
+				typescript: this.source.typescript,
+				rust: this.source.rust,
+				initialFile: this.source.selectedFile
 			};
 			const link = createShareUrl(url, source).then((href) => {
 				const code = new SvelteURL(href).searchParams.get('code')!;
@@ -114,10 +126,15 @@ export class Playground {
 		}
 	};
 
+	addRustFile = () => {
+		this.source.rust = '';
+		this.source.selectedFile = 'playground.rs';
+	};
+
 	run = () => {
 		this.outputTab = 'results';
 		this.terminal.show();
-		return this.compilation.run(this.source.typescript);
+		return this.compilation.run(this.source);
 	};
 
 	get source() {

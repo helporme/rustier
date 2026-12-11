@@ -3,11 +3,12 @@ import { isHttpError } from '@sveltejs/kit';
 import { build } from './build.remote';
 import ExecutionWorker from './execution.worker?worker';
 import type { ExecutionMessage } from './execution-protocol';
+import type { BuildInput } from './schema';
 
 export class Compilation {
 	status = $state<'idle' | 'compiling' | 'running' | 'done' | 'failed'>('idle');
 	output = $state('');
-	source = $state<string>();
+	source = $state.raw<BuildInput>();
 	pending = $derived(this.status === 'compiling' || this.status === 'running');
 	#worker?: Worker;
 	#run = 0;
@@ -25,15 +26,16 @@ export class Compilation {
 		this.source = undefined;
 	};
 
-	run = async (typescript: string) => {
+	run = async ({ typescript, rust }: BuildInput) => {
 		if (this.pending) return;
 		this.clear();
-		this.source = typescript;
+		const source = { typescript, rust };
+		this.source = source;
 		const run = this.#run;
 		this.status = 'compiling';
 
 		try {
-			const result = await build({ typescript });
+			const result = await build(source);
 			if (run !== this.#run) return;
 			if (result.type === 'err') {
 				this.#fail(result.message);

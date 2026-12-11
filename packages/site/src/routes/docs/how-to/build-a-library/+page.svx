@@ -28,16 +28,17 @@ export default defineConfig({
 
 ## Export the JavaScript function
 
-```ts
-// src/index.ts
+```ts title="src/index.ts" playground
 import { rs } from 'rustier'
 
 export function square(value: number): number {
   return rs`let value: f64 = ${value}; value * value`
 }
+
+console.log(square(12)) // 144
 ```
 
-The type annotation describes your public TypeScript API; the Rust annotation determines how the runtime reads the argument.
+The type annotation describes your public TypeScript API; the Rust annotation determines how the runtime reads the argument. The final line exercises the function in the playground. Leave it out of your library entry point.
 
 ## Test the output, not the source
 

@@ -1,7 +1,8 @@
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { rolldown, RolldownMagicString } from "rolldown";
 import { Server } from "rustier-server";
+import packageJson from "../../package.json" with { type: "json" };
 import { EXECUTION_CONSOLE } from "../../../site/src/lib/playground/compilation/execution-protocol.ts";
 import type {
   BuildInput,
@@ -10,6 +11,8 @@ import type {
 
 const root = path.resolve(process.env.PLAYGROUND_ROOT ?? "/work/project");
 const entryId = path.join(root, "index.ts");
+const crateDir = path.join(root, "playground");
+const rustFile = path.join(crateDir, "playground.rs");
 const runtimeId = "playground:runtime";
 const wasmModuleId = "playground:wasm";
 const profile = "playground";
@@ -17,21 +20,38 @@ let server: Server | undefined;
 
 export async function compile({
   typescript,
+  rust,
 }: BuildInput): Promise<CompilerResult> {
   const started = performance.now();
   let bundle: Awaited<ReturnType<typeof rolldown>> | undefined;
 
   try {
-    await mkdir(root, { recursive: true });
-    server ??= new Server({
-      rootDir: root,
-      profiles: {
-        [profile]: {
-          backend: { type: "wasm", loading: "fetch" },
-          release: false,
+    if (!server) {
+      await mkdir(crateDir, { recursive: true });
+      await writeFile(path.join(crateDir, "Cargo.toml"), `[package]
+name = "playground"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+path = "playground.rs"
+
+[dependencies]
+rustier = "=${packageJson.version}"
+`);
+      await writeFile(rustFile, "");
+      server = new Server({
+        rootDir: root,
+        profiles: {
+          [profile]: {
+            backend: { type: "wasm", loading: "fetch" },
+            crates: { playground: { path: crateDir } },
+            release: false,
+          },
         },
-      },
-    });
+      });
+    }
+    server.setRustFile(profile, rustFile, rust ?? "");
 
     const transformed = server.transformModule(
       profile,

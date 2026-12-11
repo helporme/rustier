@@ -1,10 +1,14 @@
+import type { BuildInput } from './compilation/schema';
+
 export const MAX_SHARE_URL_LENGTH = 8_000;
 const MAX_SOURCE_BYTES = 256 * 1024;
 export const MAX_TITLE_LENGTH = 100;
 
-export type SharedSource = {
+export type PlaygroundFile = 'index.ts' | 'playground.rs';
+
+export type SharedSource = BuildInput & {
 	title: string;
-	typescript: string;
+	initialFile?: PlaygroundFile;
 };
 
 export type SharedSnippet = {
@@ -37,6 +41,13 @@ export function isSharedSource(source: unknown): source is SharedSource {
 		source.title.length <= MAX_TITLE_LENGTH &&
 		'typescript' in source &&
 		typeof source.typescript === 'string' &&
+		(!('rust' in source) || source.rust === undefined || typeof source.rust === 'string') &&
+		(!('initialFile' in source) ||
+			source.initialFile === undefined ||
+			source.initialFile === 'index.ts' ||
+			(source.initialFile === 'playground.rs' &&
+				'rust' in source &&
+				typeof source.rust === 'string')) &&
 		new TextEncoder().encode(JSON.stringify(source)).length <= MAX_SOURCE_BYTES
 	);
 }
@@ -109,5 +120,6 @@ export async function decodeSharedSource(code: string): Promise<SharedSource> {
 	if (!isSharedSource(source)) {
 		throw new Error('Invalid shared code.');
 	}
-	return { title: source.title, typescript: source.typescript };
+	const { title, typescript, rust, initialFile } = source;
+	return { title, typescript, rust, initialFile };
 }

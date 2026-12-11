@@ -12,14 +12,14 @@
 </script>
 
 {#snippet source()}
-	<EditorWorkspace {playground} bind:typescript={playground.source.typescript} />
+	<EditorWorkspace {playground} />
 {/snippet}
 
 {#snippet output()}
 	<OutputPane
 		compilation={playground.compilation}
 		analyzer={playground.analyzer}
-		source={playground.source.typescript}
+		source={playground.source}
 		bind:selected={playground.outputTab}
 	/>
 {/snippet}

@@ -1,3 +1,5 @@
+import type { BuildInput } from '../compilation/schema';
+
 export type Analysis = {
 	transformedJs: string;
 	rustGlue: string;
@@ -5,7 +7,7 @@ export type Analysis = {
 	diagnostics: string;
 };
 
-export type AnalysisRequest = { id: number; code: string };
+export type AnalysisRequest = BuildInput & { id: number };
 export type AnalysisResponse =
 	| { type: 'ready' }
 	| { type: 'result'; id: number; analysis: Analysis }

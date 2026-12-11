@@ -4,7 +4,8 @@ import { MAX_INPUT_BYTES } from './limits.ts';
 const sourceSchema = v.pipe(v.string(), v.maxLength(MAX_INPUT_BYTES));
 
 export const buildInputSchema = v.object({
-	typescript: sourceSchema
+	typescript: sourceSchema,
+	rust: v.optional(sourceSchema)
 });
 
 export const compilationRequestSchema = v.object({

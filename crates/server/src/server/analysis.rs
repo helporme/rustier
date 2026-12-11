@@ -1,6 +1,6 @@
-//! Cargo and filesystem boundary for the compiler's immutable analysis snapshot.
+//! Cargo and filesystem boundary for the compiler's analysis snapshot.
 
-use std::{path::Path, sync::Arc};
+use std::{io, path::Path, sync::Arc};
 
 use compiler::db::RootDatabase;
 use ra_ap_base_db::{
@@ -43,6 +43,43 @@ impl Snapshot {
         ra_ap_hir::db::set_expand_proc_attr_macros(db, self.expand_proc_attr_macros);
 
         crates[&self.template]
+    }
+
+    pub(super) fn set_file(
+        &mut self,
+        db: &mut RootDatabase,
+        path: &Path,
+        contents: String,
+    ) -> io::Result<bool> {
+        let path = path.canonicalize()?;
+        let vfs_path = VfsPath::from(AbsPathBuf::assert_utf8(path.clone()));
+        let file_id = self
+            .source_roots
+            .iter()
+            .find_map(|root| root.file_for_path(&vfs_path))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "file is not in the analysis workspace",
+                )
+            })?;
+        let (_, previous) = self
+            .sources
+            .iter_mut()
+            .find(|(file, _)| file == file_id)
+            .unwrap();
+
+        if **previous == contents {
+            return Ok(false);
+        }
+
+        std::fs::write(path, &contents)?;
+        *previous = Arc::from(contents.as_str());
+
+        let mut change = FileChange::default();
+        change.change_file(*file_id, Some(contents));
+        change.apply(db);
+        Ok(true)
     }
 }
 

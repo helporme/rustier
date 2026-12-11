@@ -21,7 +21,7 @@
 	import * as Tabs from '#lib/ui/components/tabs';
 	import { CodeEditor } from '#lib/ui/components/code-editor';
 	import ExecutionOutput from '#lib/playground/execution-output.svelte';
-	import type { Compilation } from '#lib/playground/compilation';
+	import type { BuildInput, Compilation } from '#lib/playground/compilation';
 	import type { Analyzer } from '#lib/playground/analysis';
 	import { Button } from '#lib/ui/components/button';
 
@@ -33,7 +33,7 @@
 	}: {
 		compilation: Compilation;
 		analyzer: Analyzer;
-		source: string;
+		source: BuildInput;
 		selected: string;
 	} = $props();
 </script>
@@ -69,7 +69,7 @@
 				Diagnostics
 			</Tabs.Trigger>
 		</Tabs.List>
-		{#if selected === 'results' && compilation.source !== undefined && compilation.source !== source}
+		{#if selected === 'results' && compilation.source && (compilation.source.typescript !== source.typescript || compilation.source.rust !== source.rust)}
 			<p role="status" class="shrink-0 border-b border-ink-outline px-4 py-2 text-ui">
 				Source changed. Run again to update these results.
 			</p>
