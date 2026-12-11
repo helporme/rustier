@@ -1,10 +1,17 @@
 import{
 	createRequire as __rustier_create_require
 }from "node:module";
+import{
+	fileURLToPath as __rustier_file_url_to_path
+}from "node:url";
 const __rustier_exports = __rustier_create_require(
 	import.meta.url
 )(
-	"./bridge.node"
+	__rustier_file_url_to_path(
+		new URL(
+			"./bridge.node", import.meta.url
+		)
+	)
 );
 function __rustier_drop_handle(
 	pointer
@@ -34,6 +41,12 @@ class Rs {
     __rustier_register_handle(this);
     __rustier_handle_finalizer.register(this, pointer);
   }
+}
+const __rustier_get_typed_array =()=> undefined;
+function __rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+	__rustier_input_0
+){
+	return __rustier_get_typed_array((__rustier_input_0))
 }
 function __rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2(
 	__rustier_input_0,
@@ -117,6 +130,7 @@ if(
 	);
 }else{
 	__rustier_exports.__rustier_bind(
+		__rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf,
 		__rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2,
 		__rustier_js_222680cf8d893d77ab0512240ea108dc94fc3ec792d5c00c0a25ff431288acd3,
 		__rustier_js_6d03d1da6761bbca5cabfcb5e319c511f5bd38e1f973967f799e49aaab099855,

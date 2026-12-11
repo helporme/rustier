@@ -18,7 +18,46 @@ unsafe{
 };
 
 ()
-}fn import___rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2<const N: usize>(
+}fn import___rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf<const N: usize>(
+	_env: ::rustier_runtime::JsEnv, args:[::rustier_runtime::JsValue; N]
+)-> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError>{
+	#[link(
+		wasm_import_module = "rustier:js"
+	)]
+	unsafe extern "C"{
+		fn call___rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+			args: *const u32, count: usize, failed: *mut u32
+		)-> u32;
+	}
+	let handles = args.map(
+		__RustierValueHandle::from
+	);
+	let raw = handles.each_ref().map(
+		__RustierValueHandle::as_raw
+	);
+	let mut failed = 0;
+	let result = unsafe{
+		__RustierValueHandle::from_raw(
+			call___rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+				raw.as_ptr(), N, &mut failed
+			)
+		)
+	};
+	if failed == 0{
+		Ok(
+			result.into()
+		)
+	}else{
+		Err(
+			::rustier_runtime::JsCallError::from(
+				::rustier_runtime::JsValue::from(
+					result
+				)
+			)
+		)
+	}
+}
+fn import___rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2<const N: usize>(
 	_env: ::rustier_runtime::JsEnv, args:[::rustier_runtime::JsValue; N]
 )-> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError>{
 	#[link(
@@ -554,6 +593,18 @@ fn __rustier_input(
 			)
 		}
 	}
+}
+#[unsafe(
+	no_mangle
+)]
+pub extern "Rust" fn __rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+	env: ::rustier_runtime::JsEnv, arg_0: ::rustier_runtime::js_call::Input
+)-> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError>{
+	import___rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+		env,[__rustier_input(
+			env, arg_0
+		)?]
+	)
 }
 #[unsafe(
 	no_mangle

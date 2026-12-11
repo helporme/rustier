@@ -5,8 +5,8 @@ fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1
     debug info => _2;
     let mut _0: *mut rustier_runtime::transport::napi_sys::napi_value__;
     let _3: std::result::Result<*mut rustier_runtime::transport::napi_sys::napi_value__, std::boxed::Box<dyn std::any::Any + std::marker::Send>>;
-    let mut _4: std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>;
-    let mut _5: {closure@lib.rs:820:4: 820:6};
+    let mut _4: std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>;
+    let mut _5: {closure@lib.rs:865:4: 865:6};
     let mut _6: &*mut rustier_runtime::transport::napi_sys::napi_env__;
     let mut _7: &*mut rustier_runtime::transport::napi_sys::napi_callback_info__;
     let mut _8: isize;
@@ -38,11 +38,11 @@ fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1
             }
         }
     }
-    scope 3 (inlined std::panic::catch_unwind::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut napi_value__>) {
-        scope 4 (inlined std::panicking::catch_unwind::<*mut napi_value__, AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>) {
-            let mut _12: std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
-            let mut _13: std::mem::ManuallyDrop<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>;
-            let mut _15: *mut std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
+    scope 3 (inlined std::panic::catch_unwind::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut napi_value__>) {
+        scope 4 (inlined std::panicking::catch_unwind::<*mut napi_value__, AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>) {
+            let mut _12: std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
+            let mut _13: std::mem::ManuallyDrop<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>;
+            let mut _15: *mut std::panicking::catch_unwind::Data<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__>;
             let mut _16: i32;
             let mut _17: fn(*mut u8);
             let mut _18: fn(*mut u8, *mut u8);
@@ -75,9 +75,9 @@ fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1
                     }
                 }
             }
-            scope 7 (inlined ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>::new) {
-                let mut _23: std::mem::MaybeDangling<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>;
-                scope 8 (inlined MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>::new) {
+            scope 7 (inlined ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>::new) {
+                let mut _23: std::mem::MaybeDangling<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>;
+                scope 8 (inlined MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>::new) {
                 }
             }
         }
@@ -91,20 +91,20 @@ fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1
         _6 = &_1;
         StorageLive(_7);
         _7 = &_2;
-        _5 = {closure@lib.rs:820:4: 820:6} { env: copy _6, info: copy _7 };
+        _5 = {closure@lib.rs:865:4: 865:6} { env: copy _6, info: copy _7 };
         StorageDead(_7);
         StorageDead(_6);
-        _4 = AssertUnwindSafe::<{closure@lib.rs:820:4: 820:6}>(move _5);
+        _4 = AssertUnwindSafe::<{closure@lib.rs:865:4: 865:6}>(move _5);
         StorageDead(_5);
         StorageLive(_14);
         StorageLive(_21);
         StorageLive(_12);
         StorageLive(_13);
         StorageLive(_23);
-        _23 = MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>>(copy _4);
-        _13 = ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>> { value: move _23 };
+        _23 = MaybeDangling::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>>(copy _4);
+        _13 = ManuallyDrop::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>> { value: move _23 };
         StorageDead(_23);
-        _12 = std::panicking::catch_unwind::Data::<AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut napi_value__> { f: move _13 };
+        _12 = std::panicking::catch_unwind::Data::<AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut napi_value__> { f: move _13 };
         StorageDead(_13);
         StorageLive(_15);
         _15 = &raw mut _12;
@@ -112,9 +112,9 @@ fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952c9da38c5e080aaa(_1
         StorageDead(_15);
         StorageLive(_16);
         StorageLive(_17);
-        _17 = std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        _17 = std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
         StorageLive(_18);
-        _18 = std::panicking::catch_unwind::do_catch::<std::panic::AssertUnwindSafe<{closure@lib.rs:820:4: 820:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8, *mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        _18 = std::panicking::catch_unwind::do_catch::<std::panic::AssertUnwindSafe<{closure@lib.rs:865:4: 865:6}>, *mut rustier_runtime::transport::napi_sys::napi_value__> as fn(*mut u8, *mut u8) (PointerCoercion(ReifyFnPointer(Safe), Implicit));
         _16 = std::intrinsics::catch_unwind(move _17, move _14, move _18) -> [return: bb8, unwind unreachable];
     }
 

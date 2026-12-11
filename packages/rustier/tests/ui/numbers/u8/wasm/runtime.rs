@@ -156,6 +156,15 @@ const __rustier_values =(() => {
     bytes.set(values[handle >>> 0]);
   }
 
+  function __rustier_js_read_typed_array(handle, ptr) {
+    const allocation = values[handle >>> 0];
+    const offset = memoryIndex(ptr);
+    const view = new DataView(memory.buffer);
+    view.setBigUint64(offset, BigInt(allocation.offset), true);
+    view.setBigUint64(offset + 8, BigInt(allocation.bytes), true);
+    view.setBigUint64(offset + 16, BigInt(allocation.kind), true);
+  }
+
   function valueResult(failed, result, error) {
     const rooted = __rustier_js_insert(result);
     new DataView(memory.buffer).setUint32(memoryIndex(failed), error, true);
@@ -230,6 +239,7 @@ const __rustier_values =(() => {
     __rustier_js_string_encode,
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
+    __rustier_js_read_typed_array,
     __rustier_js_exception_message,
     __rustier_js_clone_ref,
     __rustier_js_take,
@@ -238,7 +248,10 @@ const __rustier_values =(() => {
 })()
 ;
 const __rustier_imports ={
-	"./rustier-wasm-rt.mjs": __rustier_values, "rustier:js": {call___rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2: __rustier_values.bindImport(
+	"./rustier-wasm-rt.mjs": __rustier_values, "rustier:js": {call___rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf: __rustier_values.bindImport(
+		__rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf
+	),
+	call___rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2: __rustier_values.bindImport(
 		__rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2
 	),
 	call___rustier_js_222680cf8d893d77ab0512240ea108dc94fc3ec792d5c00c0a25ff431288acd3: __rustier_values.bindImport(
@@ -330,6 +343,12 @@ class Rs {
     __rustier_register_handle(this);
     __rustier_handle_finalizer.register(this, pointer);
   }
+}
+const __rustier_get_typed_array =()=> undefined;
+function __rustier_js_1ea269574deead5951c9c818e256b178b4541c68060bcb519d377b4673320bbf(
+	__rustier_input_0
+){
+	return __rustier_get_typed_array((__rustier_input_0))
 }
 function __rustier_js_204b7632da865c1aabb4dc4dca85e1487df880b0e950337a1d741bfcc17588f2(
 	__rustier_input_0,
