@@ -251,12 +251,7 @@ impl Server {
     pub fn render_module_abi(&mut self, profile: String, module_id: String) -> Result<String> {
         let rs = self.prepare_analysis(&profile)?;
         let profile = self.profile(&profile)?;
-        let file = profile
-            .program
-            .files(&self.db)
-            .iter()
-            .find(|file| file.module_id(&self.db) == &module_id)
-            .ok_or_else(|| Error::from_reason(format!("unknown module: {module_id}")))?;
+        let file = self.module_file(profile, &module_id)?;
 
         Ok(ra_ap_hir::attach_db(&self.db, || {
             Runtime::new(&self.db, profile.program, rs).render_module_rs_adapters(
@@ -265,6 +260,22 @@ impl Server {
                 file.module(&self.db),
             )
         }))
+    }
+
+    #[napi]
+    pub fn check_module(&mut self, profile: String, module_id: String) -> Result<Vec<String>> {
+        let rs = self.prepare_analysis(&profile)?;
+        let profile = self.profile(&profile)?;
+        let file = self.module_file(profile, &module_id)?;
+
+        ra_ap_hir::attach_db(&self.db, || {
+            Runtime::new(&self.db, profile.program, rs)
+                .module_diagnostics(&self.db, file)
+                .iter()
+                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|error| Error::from_reason(error.to_string()))
+        })
     }
 
     #[napi]
@@ -428,6 +439,16 @@ impl Server {
 }
 
 impl Server {
+    fn module_file(&self, profile: &Profile, module_id: &str) -> Result<JsFile> {
+        profile
+            .program
+            .files(&self.db)
+            .iter()
+            .copied()
+            .find(|file| file.module_id(&self.db) == module_id)
+            .ok_or_else(|| Error::from_reason(format!("unknown module: {module_id}")))
+    }
+
     fn register_module(&mut self, profile: &str, file: JsFile) -> Result<JsProgram> {
         let state = self.profile(profile)?;
         let program = state.program;

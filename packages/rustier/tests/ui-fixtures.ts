@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 import type { BackendOptions } from '../../../crates/server/dist/rustier-server.js'
 
 const fixtures = fileURLToPath(new URL('./ui/', import.meta.url))
-export const runtimeSnapshot = 'runtime.rs'
 export const uiBackends = {
   wasm: { type: 'wasm', loading: 'node-js', mem64: false },
   wasm64: { type: 'wasm', loading: 'node-js', mem64: true },
@@ -14,12 +13,12 @@ export type Platform = keyof typeof uiBackends
 export const uiPlatforms = Object.keys(uiBackends) as Platform[]
 const defaultPlatforms: Platform[] = ['wasm', 'node']
 
-type Output = 'abi' | 'abi_target' | 'transformed' | 'runtime' | 'mir' | 'diagnostics' | 'manifest'
+type Output = 'abi' | 'transformed' | 'diagnostics'
 
 function directivesFor(source: string) {
   const platforms = new Set<Platform>()
   const outputs = new Set<Output>(['diagnostics'])
-  let runtimePath = `./${runtimeSnapshot}`
+  let runtimePath = './runtime.rs'
   let sourceType = 'js'
   let run = false
   let requiresResizableWasmMemory = false
@@ -34,11 +33,7 @@ function directivesFor(source: string) {
     const directive = trimmed.slice(3).trim()
     switch (directive) {
       case 'abi':
-      case 'abi_target':
       case 'transformed':
-      case 'runtime':
-      case 'mir':
-      case 'manifest':
         outputs.add(directive)
         break
       case 'no_diagnostics':

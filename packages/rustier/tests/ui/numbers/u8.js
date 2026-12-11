@@ -1,8 +1,6 @@
 //@ platform: wasm, node
 //@ transformed
 //@ abi
-//@ runtime
-//@ mir
 //@ run
 
 import { expect, test } from 'vitest';

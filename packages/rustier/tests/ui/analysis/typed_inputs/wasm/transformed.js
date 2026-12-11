@@ -1,6 +1,6 @@
 import * as __rustier_ffi from "./runtime.rs";
 //@ transformed
-//@ abi_target
+//@ abi
 //@ run
 
 import { expect, test } from 'vitest';

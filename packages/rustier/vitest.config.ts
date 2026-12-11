@@ -2,6 +2,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { normalizePath } from 'vite'
 import { defineConfig, type Plugin } from 'vitest/config'
 import { Server, type BackendOptions, type ProfileOptions } from '../../crates/server/dist/rustier-server.js'
+import { applyEdits } from './src/edits.ts'
 import { uiBackends, uiFixtures, uiPlatforms } from './tests/ui-fixtures.ts'
 
 const crates = {
@@ -46,9 +47,49 @@ function rustierTests(profile: string, options: ProfileOptions, include: (id: st
     load(id) {
       if (id.startsWith(diags)) return `export const rustierDiags = ${JSON.stringify(server.check(profile))}`
       if (!id.startsWith('\0' + runtime)) return
-      const { binFfiPath, diagnostics } = server.build(profile)
-      if (!binFfiPath) this.error(diagnostics.join('\n') || 'No Rustier test binary')
-      return server.renderJsFfi(profile, options.backend.type === 'node' ? binFfiPath : pathToFileURL(binFfiPath).href)
+      return renderTestRuntime(server, profile, options.backend)
+    },
+  }
+}
+
+function renderTestRuntime(server: Server, profile: string, backend: BackendOptions) {
+  const { binFfiPath, diagnostics } = server.build(profile)
+  if (!binFfiPath) throw new Error(diagnostics.join('\n') || 'No Rustier test binary')
+  return server.renderJsFfi(profile, backend.type === 'node' ? binFfiPath : pathToFileURL(binFfiPath).href)
+}
+
+function uiRuntime(profile: string, backend: BackendOptions, fixtures: ReturnType<typeof uiFixtures>): Plugin {
+  const runtime = `rustier:tests/${profile}`
+  const paths = new Map(fixtures.map(({ path, file, source }) => [normalizePath(path), { file, source }]))
+  let server: Server | undefined
+  let revision = 0
+
+  return {
+    name: `rustier-tests-${profile}`,
+    enforce: 'pre',
+    transform(code, id) {
+      const fixture = paths.get(normalizePath(id))
+      if (!fixture) return
+      if (!server) {
+        server = new Server({ rootDir: process.cwd(), profiles: { [profile]: { backend, procMacros: true } } })
+        for (const { file, source } of paths.values()) {
+          server.setModule(profile, file, source)
+        }
+      }
+
+      code = code.replaceAll('\r\n', '\n')
+      if (code !== fixture.source) {
+        fixture.source = code
+        revision++
+      }
+      const { edits } = server.transformModule(profile, fixture.file, code, `${runtime}/${revision}`)
+      return applyEdits(code, id, edits.map(({ start, end, text }) => [start, end, text]))
+    },
+    resolveId(id) {
+      if (id.startsWith(`${runtime}/`)) return '\0' + id
+    },
+    load(id) {
+      if (server && id.startsWith(`\0${runtime}/`)) return renderTestRuntime(server, profile, backend)
     },
   }
 }
@@ -62,11 +103,10 @@ const runtimeProjects = uiPlatforms.flatMap(platform => {
   if (!selected.length) return []
 
   const name = `ui-${platform}`
-  const paths = new Set(selected.map(fixture => normalizePath(fixture.path)))
   return [{
     logLevel: 'error' as const,
     resolve: { alias: [{ find: /^rustier$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
-    plugins: [rustierTests(name, { backend }, id => paths.has(normalizePath(id)))],
+    plugins: [uiRuntime(name, backend, selected)],
     test: {
       name,
       execArgv: wasm ? wasmExecArgv : [],

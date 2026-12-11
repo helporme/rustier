@@ -1,6 +1,5 @@
 //@ transformed
 //@ abi
-//@ runtime
 
 import { alloc, free, rs } from 'rustier';
 

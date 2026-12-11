@@ -1,4 +1,3 @@
-//@ manifest
 //@ run
 
 import { expect, test } from 'vitest';

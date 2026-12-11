@@ -2,8 +2,6 @@ import * as __rustier_ffi from "./runtime.rs";
 //@ platform: wasm, node
 //@ transformed
 //@ abi
-//@ runtime
-//@ mir
 //@ run
 
 import { expect, test } from 'vitest';

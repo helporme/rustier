@@ -2,7 +2,7 @@ use super::{CompileError, Runtime};
 use crate::{
     db::Db,
     diag::Diag,
-    ir::js::{JsPart, RsMacroSrc},
+    ir::js::{JsFile, JsPart, RsMacroSrc},
 };
 use miette::{Diagnostic, LabeledSpan, NamedSource};
 use ra_ap_syntax::TextRange;
@@ -11,19 +11,8 @@ use salsa::Accumulator;
 #[salsa::tracked]
 fn check_program(db: &dyn Db, runtime: Runtime<'_>) {
     for file in runtime.js_program(db).files(db) {
-        let diagnostics = file.diagnostics(db);
-        if !diagnostics.is_empty() {
-            for diagnostic in diagnostics {
-                diagnostic.clone().accumulate(db);
-            }
-            continue;
-        }
-
-        let module = file.module(db);
-        for src in module.macros(db) {
-            for diagnostic in runtime.source_diagnostics(db, *src) {
-                diagnostic.clone().accumulate(db);
-            }
+        for diagnostic in runtime.module_diagnostics(db, *file) {
+            diagnostic.clone().accumulate(db);
         }
     }
 }
@@ -34,6 +23,21 @@ impl<'db> Runtime<'db> {
     pub fn check(self, db: &dyn Db) -> Vec<Diag> {
         check_program::accumulated::<Diag>(db, self)
             .into_iter()
+            .cloned()
+            .collect()
+    }
+
+    #[salsa::tracked(returns(ref))]
+    pub fn module_diagnostics(self, db: &'db dyn Db, file: JsFile) -> Vec<Diag> {
+        let diagnostics = file.diagnostics(db);
+        if !diagnostics.is_empty() {
+            return diagnostics.into_iter().cloned().collect();
+        }
+
+        file.module(db)
+            .macros(db)
+            .iter()
+            .flat_map(|src| self.source_diagnostics(db, *src))
             .cloned()
             .collect()
     }

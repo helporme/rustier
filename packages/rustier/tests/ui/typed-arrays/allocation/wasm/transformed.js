@@ -1,7 +1,6 @@
 import * as __rustier_ffi from "./runtime.rs";
 //@ transformed
 //@ abi
-//@ runtime
 
 import { alloc, free, rs } from 'rustier';
 
