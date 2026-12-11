@@ -22,13 +22,14 @@ impl<'db> Runtime<'db> {
         imports: &[&str],
     ) -> impl FragmentOnce {
         fragment(move |p| {
+            if imports.is_empty() {
+                return;
+            }
             for mac in self.js_macros(db) {
                 mac.render_js_callback(db).apply(p);
             }
             if matches!(backend, TransportBackend::Node(_)) {
-                let imports = comma_list(
-                    std::iter::once("__rustier_read_owned_field").chain(imports.iter().copied()),
-                );
+                let imports = comma_list(imports);
                 let exports = comma_list(
                     self.rs_macros(db)
                         .iter()
@@ -83,7 +84,7 @@ impl<'db> Runtime<'db> {
             ).apply(p);
         }
 
-        if matches!(backend, TransportBackend::Wasm(_)) {
+        if imports.is_empty() || matches!(backend, TransportBackend::Wasm(_)) {
             return None;
         }
         let fields = comma_list(
@@ -99,12 +100,11 @@ impl<'db> Runtime<'db> {
         let bind = TransportFunction::new(
             db,
             "__rustier_bind",
-            vec![TransportTypeRs::JsValueHandle; imports.len() + 1],
+            vec![TransportTypeRs::JsValueHandle; imports.len()],
             TransportTypeRs::Void,
             true,
         );
         bind.render_rs_adapter_with_body(db, backend, |env, args, p| {
-            let (own_field, args) = args.split_first().unwrap();
             let fields = comma_list(imports.iter().zip(args).map(
                 |(name, arg)| frag!({name}: ::rustier_runtime::transport::NodeFunction::bind({arg})?),
             ));
@@ -113,7 +113,6 @@ impl<'db> Runtime<'db> {
                     ::rustier_runtime::transport::TransportError::Static("Missing Rustier static data")
                 )?;@
                 if state.get().is_none() {{
-                    {env}.bind_own_field({own_field})?;@
                     let imports = __RustierImports {{ {fields} }};@
                     let _ = state.set(imports);@
                 }}@

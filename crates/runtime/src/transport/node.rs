@@ -2,7 +2,6 @@
 
 use std::{
     any::TypeId,
-    cell::OnceCell,
     cmp::Ordering,
     ffi::c_void,
     hash::{Hash, Hasher},
@@ -21,7 +20,7 @@ use napi_sys::{
     napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
-use super::{BufferData, JsBufferKind, JsHandleError, JsValueType, TransportError};
+use super::{BufferData, JsBufferKind, JsHandleError, JsValueType};
 
 static BUFFER_BRAND: u8 = 0;
 
@@ -59,14 +58,8 @@ impl Hash for JsEnvHandle {
 }
 
 #[repr(C)]
-struct CallbackDataHeader {
-    kind: TypeId,
-    own_field: OnceCell<NodeFunction>,
-}
-
-#[repr(C)]
 struct CallbackData<T> {
-    header: CallbackDataHeader,
+    kind: TypeId,
     state: T,
 }
 
@@ -84,10 +77,7 @@ impl JsEnvHandle {
         }
 
         let data = Box::into_raw(Box::new(CallbackData {
-            header: CallbackDataHeader {
-                kind: TypeId::of::<T>(),
-                own_field: OnceCell::new(),
-            },
+            kind: TypeId::of::<T>(),
             state,
         }))
         .cast();
@@ -104,23 +94,8 @@ impl JsEnvHandle {
     /// # Safety
     /// The borrow must end before Node starts cleaning up this environment.
     pub unsafe fn static_data<T: 'static>(&self) -> Option<&T> {
-        let header = self.callback_header()?;
-        (header.kind == TypeId::of::<T>())
-            .then(|| unsafe { &(*self.1.cast::<CallbackData<T>>()).state })
-    }
-
-    fn callback_header(&self) -> Option<&CallbackDataHeader> {
-        unsafe { self.1.cast::<CallbackDataHeader>().as_ref() }
-    }
-
-    pub fn bind_own_field(&self, function: JsValueHandle) -> Result<(), TransportError> {
-        let header = self
-            .callback_header()
-            .ok_or(TransportError::Static("Missing Rustier static data"))?;
-        if header.own_field.get().is_none() {
-            let _ = header.own_field.set(NodeFunction::bind(function)?);
-        }
-        Ok(())
+        let kind = unsafe { self.1.cast::<TypeId>().as_ref()? };
+        (*kind == TypeId::of::<T>()).then(|| unsafe { &(*self.1.cast::<CallbackData<T>>()).state })
     }
 
     /// # Safety
@@ -465,75 +440,6 @@ impl JsValueHandle {
 
     pub fn env(&self) -> JsEnvHandle {
         self.env
-    }
-
-    pub(crate) fn own_field(&self, key: &str) -> Result<Option<Self>, JsHandleError> {
-        let function = self
-            .env
-            .callback_header()
-            .and_then(|header| header.own_field.get())
-            .ok_or(JsHandleError::Message(
-                "Rustier imports have not been bound for this environment",
-            ))?;
-        let result = function.call([self.clone(), self.env.new_string(key)])?;
-        Ok(result.decode_optional_array_element())
-    }
-
-    fn decode_optional_array_element(self) -> Option<Self> {
-        self.with_value(|env, result| {
-            let ty = call(|out| unsafe { napi_typeof(env, result, out) });
-            if ty == ValueType::napi_undefined {
-                return None;
-            }
-
-            let field = call(|out| unsafe { napi_sys::napi_get_element(env, result, 0, out) });
-            Some(unsafe { Self::from_napi_value(field as usize, self.env) })
-        })
-    }
-
-    pub(crate) fn define_field(&self, key: &str, value: &Self) -> Result<(), JsHandleError> {
-        use napi_sys::PropertyAttributes as Attr;
-
-        if self.env != value.env {
-            return Err(JsHandleError::Message(
-                "JsValue belongs to another JavaScript environment",
-            ));
-        }
-
-        self.with_value(|env, object| {
-            let name = call(|out| unsafe {
-                napi_create_string_utf8(env, key.as_ptr().cast(), key.len() as isize, out)
-            });
-            let property = napi_sys::napi_property_descriptor {
-                utf8name: ptr::null(),
-                name,
-                method: None,
-                getter: None,
-                setter: None,
-                value: value.value(env),
-                attributes: Attr::writable | Attr::enumerable | Attr::configurable,
-                data: ptr::null_mut(),
-            };
-            checked(self.env, |_: *mut ()| unsafe {
-                napi_sys::napi_define_properties(env, object, 1, &property)
-            })
-            .map_err(Into::into)
-        })
-    }
-
-    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsHandleError> {
-        if self.env != value.env {
-            return Err(JsHandleError::Message(
-                "JsValue belongs to another JavaScript environment",
-            ));
-        }
-
-        self.with_value(|env, array| {
-            checked(self.env, |_: *mut ()| unsafe {
-                napi_sys::napi_set_element(env, array, index, value.value(env))
-            })
-            .map_err(Into::into)
-        })
     }
 
     fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {

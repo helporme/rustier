@@ -27,15 +27,6 @@ unsafe extern "C" {
     fn __rustier_js_null() -> u32;
     fn __rustier_js_undefined() -> u32;
     fn __rustier_js_new_object() -> u32;
-    fn __rustier_js_own_field(handle: u32, key: *const u8, len: usize, failed: *mut u32) -> f64;
-    fn __rustier_js_define_field(
-        handle: u32,
-        key: *const u8,
-        len: usize,
-        value: u32,
-        failed: *mut u32,
-    ) -> u32;
-    fn __rustier_js_set_array_index(handle: u32, index: u32, value: u32, failed: *mut u32) -> u32;
     fn __rustier_js_type_of(handle: u32) -> JsValueType;
     fn __rustier_js_number(handle: u32) -> f64;
     fn __rustier_js_boolean(handle: u32) -> bool;
@@ -246,43 +237,6 @@ pub unsafe fn free_buffer_bytes(data: *mut u8, len: usize) {
 }
 
 impl JsValueHandle {
-    pub(crate) fn own_field(&self, key: &str) -> Result<Option<Self>, JsHandleError> {
-        let mut failed = 0;
-        let raw = unsafe { __rustier_js_own_field(self.0, key.as_ptr(), key.len(), &mut failed) };
-        if raw == -1.0 {
-            return Ok(None);
-        }
-
-        let result = Self(raw as u32, PhantomData);
-        if failed != 0 {
-            Err(result.into())
-        } else {
-            Ok(Some(result))
-        }
-    }
-
-    pub(crate) fn define_field(&self, key: &str, value: &Self) -> Result<(), JsHandleError> {
-        let mut failed = 0;
-        let raw = unsafe {
-            __rustier_js_define_field(self.0, key.as_ptr(), key.len(), value.0, &mut failed)
-        };
-        if failed != 0 {
-            Err(Self(raw, PhantomData).into())
-        } else {
-            Ok(())
-        }
-    }
-
-    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsHandleError> {
-        let mut failed = 0;
-        let raw = unsafe { __rustier_js_set_array_index(self.0, index, value.0, &mut failed) };
-        if failed != 0 {
-            Err(Self(raw, PhantomData).into())
-        } else {
-            Ok(())
-        }
-    }
-
     /// Borrows the value's slot in this Wasm instance without transferring it
     /// to JavaScript. The handle must stay alive while the slot is in use.
     pub fn as_raw(&self) -> u32 {

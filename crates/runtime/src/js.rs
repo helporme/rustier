@@ -206,23 +206,6 @@ impl JsValue {
     pub fn to_string(&self) -> Option<String> {
         self.handle.to_string()
     }
-
-    /// Reads an own property, invoking its getter if present. An inherited
-    /// property is absent, and an own `undefined` value is still present.
-    pub fn own_field(&self, key: &str) -> Result<Option<Self>, JsCallError> {
-        Ok(self.handle.own_field(key)?.map(Into::into))
-    }
-
-    /// Defines a writable, enumerable, configurable own data property
-    /// without invoking an inherited setter.
-    pub fn define_field(&self, key: &str, value: &Self) -> Result<(), JsCallError> {
-        Ok(self.handle.define_field(key, &value.handle)?)
-    }
-
-    // todo: DELME
-    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsCallError> {
-        Ok(self.handle.set_array_index(index, &value.handle)?)
-    }
 }
 
 impl From<JsValueHandle> for JsValue {

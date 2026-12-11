@@ -75,7 +75,6 @@ pub(super) fn render_transport_preamble_js(
     // The import-module key must match the #[link] name in rustier/src/transport/wasm.rs.
     frag!(
         const __rustier_values = {values};@
-        const __rustier_can_read_own_directly = () => false;@
         const __rustier_imports = {{ "./rustier-wasm-rt.mjs": __rustier_values{macros} }};@
         {loading}
         const __rustier_exports = __rustier_instance.exports;@
@@ -116,7 +115,7 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             }}
             const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
             const view = new type.constructor(backing, offset, count);@
-            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind, type, count }};@
+            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind }};@
         }}@
         function __rustier_attach_wasm_buffer(kind, count, address) {{
             const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
@@ -139,14 +138,6 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
                 __rustier_exports.__rustier_free_buffer_bytes(address, length);@
                 throw error;@
             }}
-        }}@
-        function __rustier_current_buffer_view(buffer) {{
-            const allocation = __rustier_get_buffer(buffer);@
-            const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
-            if (allocation.view.buffer !== backing) {{
-                allocation.view = new allocation.type.constructor(backing, allocation.offset, allocation.count);@
-            }}@
-            return allocation.view;@
         }}@
         function __rustier_free_buffer(buffer) {{
             const allocation = __rustier_get_buffer(buffer);@

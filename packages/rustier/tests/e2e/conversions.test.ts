@@ -50,7 +50,7 @@ test('handle fields wrap even strings and move the original value exactly once',
   const ticket = () => rs`handy_crate::conversions::Ticket { payload: String::from("Fluffy"), count: 1 }.to_js(${env})`
   const read = (value: unknown) => rs`handy_crate::conversions::Ticket::<String>::from_js(${value}).map(|t| t.payload)`
   const value = ticket()
-  expect(rs`let value: JsValue = ${value.token}; value.as_rust_value::<String>().is_some()`).toBe(true)
+  expect(rs`let value: JsValue = ${value.token}; value.as_rust_handle::<String>().is_some()`).toBe(true)
   expect(read(value)).toBe('Fluffy')
   expect(() => read(value)).toThrow('moved')
   expect(() => read({ token: 'Fluffy', count: 1 })).toThrow('expected Rust handle')

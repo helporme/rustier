@@ -76,7 +76,7 @@ test('Rust releases empty buffers and rejects the wrong registered element type'
   `).toBe(true)
 })
 
-test('bulk conversion survives Wasm memory growth from a reentrant getter', () => {
+test('vector conversion survives Wasm memory growth from a reentrant getter', () => {
   const input = [10, 20]
   Object.defineProperty(input, '1', { get() {
     expect(rs`

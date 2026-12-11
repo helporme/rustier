@@ -45,12 +45,6 @@ impl<'db> Runtime<'db> {
         fragment(|p| {
             let imports = self.js_imports(db);
             render_transport_preamble_js(backend, bin_file_path, &imports).apply(p);
-            frag!(
-                const __rustier_set_prototype = Object.setPrototypeOf;@
-                const __rustier_array_prototype = Object.getPrototypeOf([]);@
-            )
-            .apply(p);
-            include_str!("runtime/own_fields.mjs").apply(p);
             if self.uses_rust_handles(db) {
                 self.render_runtime_handles_preamble_js(db, backend)
                     .apply(p);

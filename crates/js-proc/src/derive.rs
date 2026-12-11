@@ -200,20 +200,20 @@ impl<'a> Product<'a> {
                     Mode::Handle => quote!(#rt::__convert::write_handle(#binding, env)?),
                     Mode::Convert => quote!(<#ty as #rt::ToJs>::to_js(#binding, env)?),
                 };
-                Some(quote!(out.define_field(#key, &(#value))?;))
+                Some(quote!(#rt::__convert::put(&out, #key, #value)?;))
             },
         );
         let wrap = self.positional.then(|| {
             quote!(
                 let values = out;
                 let out = env.new_object();
-                out.define_field("values", &values)?;
+                #rt::__convert::put(&out, "values", values)?;
             )
         });
         let tagged = tag.map(|(key, name)| {
             quote!(
                 #wrap
-                out.define_field(#key, &env.new_string(#name))?;
+                #rt::__convert::put(&out, #key, env.new_string(#name))?;
             )
         });
         quote!({
@@ -262,7 +262,7 @@ impl<'a> Product<'a> {
                     Mode::Skip => quote!(::core::default::Default::default()),
                     Mode::Handle => quote!(#rt::__convert::read_handle::<#ty>(&value, #key)?),
                     Mode::Convert if self.positional => quote!(<#ty as #rt::FromJs>::from_js(
-                    value.own_field(#key)?.ok_or_else(||
+                    #rt::__convert::own_field(&value, #key)?.ok_or_else(||
                         #rt::JsCallError::new(concat!("missing array element ", #key))
                     )?
                 )?),
@@ -377,7 +377,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                     }
                     (Direction::Read, true) => {
                         let payload = product.positional.then(|| quote!(
-                            let value = value.own_field("values")?
+                            let value = #rt::__convert::own_field(&value, "values")?
                                 .ok_or_else(|| #rt::JsCallError::new("missing tuple variant payload"))?;
                         ));
                         let read = product.read(&ctor, &rt);
@@ -389,7 +389,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 Direction::Write => quote!(match self { #(#arms,)* }),
                 Direction::Read => {
                     let discriminant = if tagged {
-                        quote!(value.own_field(#tag)?.and_then(|v| v.to_string()))
+                        quote!(#rt::__convert::own_field(&value, #tag)?.and_then(|v| v.to_string()))
                     } else {
                         quote!(value.to_string())
                     };

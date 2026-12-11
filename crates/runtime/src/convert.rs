@@ -281,7 +281,7 @@ impl<T> MissingField for Option<T> {
 
 #[doc(hidden)]
 pub fn read_field<T: FromJs>(object: &JsValue, key: &str) -> Result<T> {
-    match object.own_field(key)? {
+    match own_field(object, key)? {
         Some(value) => T::from_js(value),
         None => T::missing(key),
     }
@@ -289,8 +289,7 @@ pub fn read_field<T: FromJs>(object: &JsValue, key: &str) -> Result<T> {
 
 #[doc(hidden)]
 pub fn read_handle<T: 'static>(object: &JsValue, key: &str) -> Result<T> {
-    let field = object
-        .own_field(key)?
+    let field = own_field(object, key)?
         .ok_or_else(|| JsCallError::new(format!("missing required field `{key}`")))?;
     let handle = RsValueHandle::<T>::from_js(field).map_err(|_| {
         JsCallError::new(format!(
@@ -309,4 +308,30 @@ pub fn check_object(value: &JsValue) -> Result<()> {
         return Err(JsCallError::new("expected an object"));
     }
     Ok(())
+}
+
+#[doc(hidden)]
+pub fn own_field(object: &JsValue, key: &str) -> Result<Option<JsValue>> {
+    let descriptor =
+        js!(return Object.getOwnPropertyDescriptor(@{object.clone()}, @{key.to_owned()}))
+            .at(object.env())?;
+    if descriptor.type_of() == JsValueType::Undefined {
+        return Ok(None);
+    }
+
+    let value = js!(
+        const d = @{descriptor};
+        return Object.hasOwn(d, "value") ? d.value
+            : d.get === undefined ? undefined : Reflect.apply(d.get, @{object.clone()}, []);
+    )
+    .at(object.env())?;
+    Ok(Some(value))
+}
+
+#[doc(hidden)]
+pub fn put(object: &JsValue, key: &str, value: JsValue) -> Result<()> {
+    js!(Object.defineProperty(@{object.clone()}, @{key.to_owned()}, {
+        __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
+    }))
+    .at(object.env())
 }

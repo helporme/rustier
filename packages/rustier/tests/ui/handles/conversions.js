@@ -17,7 +17,7 @@ test('re-exporting a typed handle shares its Rust allocation', () => {
   expect(rs`let items: Vec<u32> = ${original}; items.into_iter().sum::<u32>()`).toBe(42)
   expect(rs`
     let value: JsValue = ${exported};
-    value.as_rust_value::<Vec<u32>>().is_some_and(|handle| handle.borrow().is_none())
+    value.as_rust_handle::<Vec<u32>>().is_some_and(|handle| handle.borrow().is_none())
   `).toBe(true)
 })
 

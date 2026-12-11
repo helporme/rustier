@@ -21,7 +21,7 @@ const convertRecord = input => rs`
   Record::from_js(value)?.to_js(${env})
 `
 
-test('converts an array across chunk boundaries and rejects invalid or inherited elements', () => {
+test('converts a large array and rejects invalid or inherited elements', () => {
   const input = Array.from({ length: 4097 }, (_, index) => index)
   input[4096] = 0xffffffff
   expect(convertArray(input)).toStrictEqual(input)
@@ -89,22 +89,9 @@ test('uses the captured descriptor and writes __proto__ as an own data field', (
   expect(convertRecord(record)).toStrictEqual({ count: 3, ['__proto__']: 'plain' })
 })
 
-test('public property methods distinguish absent fields and define own data without using setters', () => {
-  const prototype = {
-    inherited: 2,
-    set count(_) { throw new Error('inherited setter should not run') },
-  }
-  const input = Object.create(prototype)
-  input.explicit = undefined
-  const correct = rs`
-    let value: JsValue = ${input};
-    let absent = value.own_field("inherited")?.is_none();
-    let present = matches!(value.own_field("explicit")?, Some(v) if v.type_of() == JsValueType::Undefined);
-    value.define_field("count", &value.env().new_number(42.0))?;
-    Ok::<bool, JsCallError>(absent && present)
-  `
-  expect(correct).toBe(true)
-  expect(Object.getOwnPropertyDescriptor(input, 'count')).toStrictEqual({
-    value: 42, enumerable: true, writable: true, configurable: true,
-  })
+test('record conversion distinguishes missing fields from own undefined fields', () => {
+  const input = Object.setPrototypeOf({ ['__proto__']: 'plain' }, { count: 2 })
+  expect(() => convertRecord(input)).toThrow('missing required field `count`')
+  input.count = undefined
+  expect(() => convertRecord(input)).toThrow('expected u32')
 })

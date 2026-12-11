@@ -1,5 +1,4 @@
 (() => {
-  const missingOwnField = Symbol();
   const values = [];
   let next = 0;
   let memory;
@@ -109,36 +108,6 @@
 
   function __rustier_js_new_object() {
     return __rustier_js_insert({});
-  }
-
-  function __rustier_js_own_field(handle, ptr, len, failed) {
-    try {
-      const object = values[handle >>> 0];
-      const value = __rustier_get_owned_field(object, stringFromMemory(ptr, len), missingOwnField);
-      return value === missingOwnField ? -1 : __rustier_js_insert(value);
-    } catch (error) {
-      return valueResult(failed, error, 1);
-    }
-  }
-
-  function __rustier_js_define_field(handle, ptr, len, value, failed) {
-    try {
-      Object.defineProperty(values[handle >>> 0], stringFromMemory(ptr, len), {
-        __proto__: null, value: values[value >>> 0], writable: true, enumerable: true, configurable: true
-      });
-      return 0;
-    } catch (error) {
-      return valueResult(failed, error, 1);
-    }
-  }
-
-  function __rustier_js_set_array_index(handle, index, value, failed) {
-    try {
-      values[handle >>> 0][index >>> 0] = values[value >>> 0];
-      return 0;
-    } catch (error) {
-      return valueResult(failed, error, 1);
-    }
   }
 
   function __rustier_js_type_of(handle) {
@@ -279,9 +248,6 @@
     __rustier_js_null,
     __rustier_js_undefined,
     __rustier_js_new_object,
-    __rustier_js_own_field,
-    __rustier_js_define_field,
-    __rustier_js_set_array_index,
     __rustier_js_type_of,
     __rustier_js_number,
     __rustier_js_boolean,
