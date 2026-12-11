@@ -1,7 +1,8 @@
 use ra_ap_base_db::Crate;
 use ra_ap_hir::{InFile, ModuleDef, ScopeDef, Semantics};
 use ra_ap_hir_def::{
-    DefWithBodyId, MacroId, ModuleDefId, expr_store::ExpressionStore, nameres::crate_def_map,
+    AssocItemId, DefWithBodyId, MacroId, ModuleDefId, expr_store::ExpressionStore,
+    nameres::crate_def_map,
 };
 use ra_ap_hir_ty::{InferenceResult, next_solver::Ty};
 use ra_ap_syntax::{
@@ -38,28 +39,43 @@ impl RsProgram {
         let sema = Semantics::new_dyn(db);
         let modules = crate_def_map(db, probe);
         let mut sites = Vec::new();
-        for item in modules.modules[modules.root].scope.declarations() {
-            let ModuleDefId::FunctionId(id) = item else {
-                continue;
-            };
-            let function: ra_ap_hir::Function = id.into();
-            let source = sema.source(function).unwrap();
+        let mut functions: Vec<_> = modules.modules[modules.root]
+            .scope
+            .declarations()
+            .filter_map(|item| match item {
+                ModuleDefId::FunctionId(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        while let Some(id) = functions.pop() {
+            let source = sema.source(ra_ap_hir::Function::from(id)).unwrap();
             let owner = DefWithBodyId::FunctionId(id);
-            let (_, map) = ExpressionStore::with_source_map(db, owner.into());
-            for call in source
-                .value
-                .syntax()
-                .descendants()
-                .filter_map(ast::MacroCall::cast)
-            {
-                let ptr = InFile::new(source.file_id, AstPtr::new(&call));
-                if let Some(expansion) = map.expansion(InFile::new(source.file_id, &call))
+            let (store, map) = ExpressionStore::with_source_map(db, owner.into());
+            for (_, block) in store.blocks(db) {
+                let scope = &block.modules[block.root].scope;
+                functions.extend(scope.declarations().filter_map(|item| match item {
+                    ModuleDefId::FunctionId(id) => Some(id),
+                    _ => None,
+                }));
+                for id in scope.impls() {
+                    functions.extend(id.impl_items(db).items.iter().filter_map(|&(_, item)| {
+                        match item {
+                            AssocItemId::FunctionId(id) => Some(id),
+                            _ => None,
+                        }
+                    }));
+                }
+            }
+
+            for (ptr, expansion) in map.macro_calls() {
+                if ptr.file_id == source.file_id
                     && definitions.contains(&Some(expansion.loc(db).def))
                 {
                     sites.push(JsMacroSrc::new(db, ptr, owner));
                 }
             }
         }
+        sites.sort_by_key(|site| site.call(db).value.text_range().start());
         sites
     }
 }

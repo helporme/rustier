@@ -58,7 +58,7 @@ function renderTestRuntime(server: Server, profile: string, backend: BackendOpti
   return server.renderJsFfi(profile, backend.type === 'node' ? binFfiPath : pathToFileURL(binFfiPath).href)
 }
 
-function uiRuntime(profile: string, backend: BackendOptions, fixtures: ReturnType<typeof uiFixtures>): Plugin {
+function uiRuntime(profile: string, options: ProfileOptions, fixtures: ReturnType<typeof uiFixtures>): Plugin {
   const runtime = `rustier:tests/${profile}`
   const paths = new Map(fixtures.map(({ path, file, source }) => [normalizePath(path), { file, source }]))
   let server: Server | undefined
@@ -71,7 +71,7 @@ function uiRuntime(profile: string, backend: BackendOptions, fixtures: ReturnTyp
       const fixture = paths.get(normalizePath(id))
       if (!fixture) return
       if (!server) {
-        server = new Server({ rootDir: process.cwd(), profiles: { [profile]: { backend, procMacros: true } } })
+        server = new Server({ rootDir: process.cwd(), profiles: { [profile]: { ...options, procMacros: true } } })
         for (const { file, source } of paths.values()) {
           server.setModule(profile, file, source)
         }
@@ -89,49 +89,58 @@ function uiRuntime(profile: string, backend: BackendOptions, fixtures: ReturnTyp
       if (id.startsWith(`${runtime}/`)) return '\0' + id
     },
     load(id) {
-      if (server && id.startsWith(`\0${runtime}/`)) return renderTestRuntime(server, profile, backend)
+      if (server && id.startsWith(`\0${runtime}/`)) return renderTestRuntime(server, profile, options.backend)
     },
   }
 }
 
-const runnableFixtures = uiFixtures().filter(fixture => fixture.run)
-const runtimeProjects = uiPlatforms.flatMap(platform => {
-  const backend = uiBackends[platform]
-  const wasm = backend.type === 'wasm'
-  const selected = runnableFixtures.filter(fixture => fixture.platforms.includes(platform)
-    && (!wasm || !fixture.requiresResizableWasmMemory || resizableWasmMemory))
-  if (!selected.length) return []
+function uiProjects(isBenchmark: boolean) {
+  const fixtures = uiFixtures().filter(fixture => fixture.file.startsWith('benchmark/') === isBenchmark
+    && (isBenchmark || fixture.run))
+  return uiPlatforms.flatMap(platform => {
+    const backend = uiBackends[platform]
+    const wasm = backend.type === 'wasm'
+    const selected = fixtures.filter(fixture => fixture.platforms.includes(platform)
+      && (!wasm || !fixture.requiresResizableWasmMemory || resizableWasmMemory))
+    const include = selected.filter(fixture => fixture.run).map(fixture => `tests/ui/${fixture.file}`)
+    if (!include.length) return []
 
-  const name = `ui-${platform}`
-  return [{
-    logLevel: 'error' as const,
-    resolve: { alias: [{ find: /^rustier$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
-    plugins: [uiRuntime(name, backend, selected)],
-    test: {
-      name,
-      execArgv: wasm ? wasmExecArgv : [],
-      include: selected.map(fixture => `tests/ui/${fixture.file}`),
-    },
-  }]
-})
-
-export default defineConfig({
-  test: {
-    maxWorkers: 1,
-    fileParallelism: false,
-    projects: [...Object.entries(backends).map(([name, backend]) => ({
+    const name = `ui-${platform}`
+    return [{
       logLevel: 'error' as const,
-      plugins: [rustierTests(name, { backend, crates }, id => id.endsWith('.test.ts'))],
+      resolve: { alias: [{ find: /^rustier$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
+      plugins: [uiRuntime(isBenchmark ? `bench-${platform}` : name, { backend, release: isBenchmark }, selected)],
       test: {
         name,
-        execArgv: backend.type === 'wasm' ? wasmExecArgv : [],
-        include: ['tests/e2e/*.test.ts'],
-        exclude: ['tests/e2e/js-macro-invalid.test.ts'],
+        execArgv: wasm ? wasmExecArgv : [],
+        include: isBenchmark ? [] : include,
+        benchmark: { include: isBenchmark ? include : [] },
       },
-    })), {
-      test: { name: 'invalid-js', include: ['tests/e2e/js-macro-invalid.test.ts'] },
-    }, {
-      test: { name: 'ui', include: ['tests/ui.test.ts'] },
-    }, ...runtimeProjects],
-  },
+    }]
+  })
+}
+
+export default defineConfig(({ mode }) => {
+  const isBenchmark = mode === 'benchmark'
+  const runtimeProjects = uiProjects(isBenchmark)
+  return {
+    test: {
+      maxWorkers: 1,
+      fileParallelism: false,
+      projects: isBenchmark ? runtimeProjects : [...Object.entries(backends).map(([name, backend]) => ({
+        logLevel: 'error' as const,
+        plugins: [rustierTests(name, { backend, crates }, id => id.endsWith('.test.ts'))],
+        test: {
+          name,
+          execArgv: backend.type === 'wasm' ? wasmExecArgv : [],
+          include: ['tests/e2e/*.test.ts'],
+          exclude: ['tests/e2e/js-macro-invalid.test.ts'],
+        },
+      })), {
+        test: { name: 'invalid-js', include: ['tests/e2e/js-macro-invalid.test.ts'] },
+      }, {
+        test: { name: 'ui', include: ['tests/ui.test.ts'] },
+      }, ...runtimeProjects],
+    },
+  }
 })
