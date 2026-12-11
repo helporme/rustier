@@ -1,8 +1,8 @@
 //! Public Rust API for Rustier.
 
 pub use rustier_runtime::{
-    FromJs, JsBuffer, JsBufferElement, JsBufferKind, JsCallError, JsEnv, JsMacro, JsValue,
-    RsValueHandle, ToJs, js, js::JsValueType,
+    Allocation, FromJs, JsBuffer, JsBufferElement, JsBufferKind, JsCallError, JsEnv, JsMacro,
+    JsValue, RsValueHandle, ToJs, js, js::JsValueType,
 };
 
 #[doc(hidden)]

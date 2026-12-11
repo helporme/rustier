@@ -21,6 +21,7 @@ use napi_sys::{
 };
 
 use super::{BufferData, JsBufferKind, JsHandleError, JsValueType};
+use crate::{Allocation, JsBufferElement, allocation::Storage};
 
 static BUFFER_BRAND: u8 = 0;
 
@@ -161,28 +162,46 @@ impl JsBufferHandle {
         })
     }
 
-    pub(crate) unsafe fn from_raw_parts(
+    pub(crate) fn from_allocation<T: JsBufferElement>(
         js: JsEnvHandle,
-        kind: JsBufferKind,
-        ptr: *mut u8,
-        len: usize,
+        allocation: Allocation<T>,
     ) -> Result<Self, JsHandleError> {
-        if len == 0 {
-            return Self::new(js, kind, 0);
+        unsafe extern "C" fn finalize(_: napi_env, _: *mut c_void, hint: *mut c_void) {
+            drop(unsafe { Box::from_raw(hint.cast::<Storage>()) });
         }
 
-        Self::with_backing(js, kind, len, |env, bytes| {
-            let data = BufferData::new(ptr, bytes, kind)
+        if allocation.capacity() == 0 {
+            return Self::new(js, T::KIND, 0);
+        }
+
+        Self::with_backing(js, T::KIND, allocation.len(), |env, bytes| {
+            let ptr = allocation.storage.ptr.as_ptr();
+            let data = BufferData::new(ptr, bytes, T::KIND)
                 .ok_or(JsHandleError::Message("invalid buffer pointer"))?;
-            let backing = checked(js, |out| unsafe {
-                napi_sys::napi_create_external_arraybuffer(
-                    env,
-                    ptr.cast(),
-                    bytes,
-                    None,
-                    ptr::null_mut(),
-                    out,
-                )
+            let hint = Box::into_raw(Box::new(allocation.storage));
+            let backing = checked(js, |out| {
+                let status = unsafe {
+                    napi_sys::napi_create_external_arraybuffer(
+                        env,
+                        ptr.cast(),
+                        bytes,
+                        Some(finalize),
+                        hint.cast(),
+                        out,
+                    )
+                };
+                // Node may invoke the finalizer even on a failed allocation.
+                // Reclaim the owner here only for rejections before handoff.
+                if matches!(
+                    status,
+                    Status::napi_no_external_buffers_allowed
+                        | Status::napi_pending_exception
+                        | Status::napi_cannot_run_js
+                        | Status::napi_invalid_arg
+                ) {
+                    drop(unsafe { Box::from_raw(hint) });
+                }
+                status
             })?;
             Ok((backing, data))
         })

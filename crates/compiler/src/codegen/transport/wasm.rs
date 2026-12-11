@@ -106,40 +106,30 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
         const __rustier_resizable_buffer = typeof __rustier_buffer_memory.toResizableBuffer === "function"
             ? __rustier_buffer_memory.toResizableBuffer.bind(__rustier_buffer_memory) : undefined;@
         let __rustier_buffer_backing;@
-        function __rustier_view_buffer(type, count, address) {{
+        function __rustier_attach_wasm_buffer(kind, count, address, capacityBytes, align) {{
+            const type = __rustier_buffer_types_by_kind[kind];@
             const bytes = count * type.size;@
-            const length = {encode_len};@
             const offset = {decode_address};@
             if (__rustier_resizable_buffer !== undefined) {{
                 __rustier_buffer_backing ??= __rustier_resizable_buffer();@
             }}
             const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
             const view = new type.constructor(backing, offset, count);@
-            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind, owned: false }};@
-        }}@
-        function __rustier_attach_wasm_buffer(kind, count, address) {{
-            const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
-            allocation.owned = true;@
-            __rustier_register_buffer(allocation.view, allocation);@
-            return allocation.view;@
-        }}@
-        function __rustier_attach_wasm_borrowed_buffer(kind, count, address) {{
-            const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
-            __rustier_register_buffer(allocation.view, allocation);@
-            return allocation.view;@
+            __rustier_register_buffer(view, {{ address: {encode_address}, capacityBytes, align, offset, bytes, kind }});@
+            return view;@
         }}@
         function __rustier_alloc_buffer(type, count) {{
             const bytes = count * type.size;@
             if (bytes > {max_bytes}) throw new RangeError("Buffer is too large for Wasm");@
 
             const length = {encode_len};@
-            const address = __rustier_exports.__rustier_alloc_buffer_bytes(length);@
+            const address = __rustier_exports.__rustier_alloc_buffer_bytes(length, type.size);@
             if (!address) throw new RangeError("Could not allocate Rustier buffer");@
 
             try {{
-                return __rustier_attach_wasm_buffer(type.kind, count, address);@
+                return __rustier_attach_wasm_buffer(type.kind, count, address, length, type.size);@
             }} catch (error) {{
-                __rustier_exports.__rustier_free_buffer_bytes(address, length);@
+                __rustier_exports.__rustier_free_buffer_bytes(address, length, type.size);@
                 throw error;@
             }}
         }}@
@@ -147,8 +137,8 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             const allocation = __rustier_get_buffer(buffer);@
             if (allocation === undefined) return;@
             __rustier_unregister_buffer(buffer);@
-            if (allocation.owned) {{
-                __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.length);@
+            if (allocation.capacityBytes) {{
+                __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.capacityBytes, allocation.align);@
             }}
         }}@
     )
@@ -157,14 +147,14 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
 pub(super) fn render_buffers_rs() -> impl FragmentOnce {
     frag!(
         #[unsafe(no_mangle)]@
-        pub extern "C" fn __rustier_alloc_buffer_bytes(len: usize) -> usize {{
-            ::rustier_runtime::transport::wasm::allocate_buffer_bytes(len).expose_provenance()@
+        pub extern "C" fn __rustier_alloc_buffer_bytes(len: usize, align: u32) -> usize {{
+            ::rustier_runtime::transport::wasm::allocate_buffer_bytes(len, align).expose_provenance()@
         }}@
         #[unsafe(no_mangle)]@
-        pub unsafe extern "C" fn __rustier_free_buffer_bytes(address: usize, len: usize) {{
+        pub unsafe extern "C" fn __rustier_free_buffer_bytes(address: usize, capacity_bytes: usize, align: u32) {{
             unsafe {{
                 ::rustier_runtime::transport::wasm::free_buffer_bytes(
-                    ::std::ptr::with_exposed_provenance_mut(address), len
+                    ::std::ptr::with_exposed_provenance_mut(address), capacity_bytes, align
                 )
             }}@
         }}@

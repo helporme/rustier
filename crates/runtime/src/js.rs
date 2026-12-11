@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 
 use crate::{
-    JsCallError,
+    Allocation, JsCallError,
     js_call::expose_handle,
     rust_handles::{HandleMut, HandleRef, RustHandle},
     transport::{JsBufferHandle, JsEnvHandle, JsValueHandle},
@@ -228,35 +228,21 @@ impl<T: JsBufferElement> JsBuffer<T> {
         })
     }
 
+    /// Transfers the allocation to a buffer without copying its elements.
+    /// Only initialized elements are visible to JavaScript.
+    pub fn from_allocation(env: JsEnv, allocation: Allocation<T>) -> Result<Self, JsCallError> {
+        Ok(Self {
+            handle: JsBufferHandle::from_allocation(env.into(), allocation)?,
+            marker: PhantomData,
+        })
+    }
+
     /// Allocates a Rustier buffer and copies the slice into it.
     pub fn new_from_slice(env: JsEnv, values: &[T]) -> Result<Self, JsCallError> {
         let mut buffer = Self::new(env, values.len())?;
         // The new buffer is still private to Rust.
         unsafe { buffer.as_mut_slice() }.copy_from_slice(values);
         Ok(buffer)
-    }
-
-    /// Creates a zero-copy view of caller-owned memory.
-    ///
-    /// The length is in elements. Rustier never deallocates this memory.
-    ///
-    /// # Safety
-    ///
-    /// For nonzero `len`, `ptr` must be aligned and point to `len` initialized,
-    /// readable and writable elements in one allocation. The caller must keep
-    /// the region live and at a stable address until neither Rust nor JavaScript
-    /// can access it, including through derived views of the backing memory.
-    /// Dropping the Rust handle does not invalidate JavaScript aliases. Access
-    /// through the buffer must not race or conflict with other memory accesses
-    /// or Rust references. On Node, the memory must not already back another
-    /// live `ArrayBuffer`.
-    pub unsafe fn from_raw_parts(env: JsEnv, ptr: *mut T, len: usize) -> Result<Self, JsCallError> {
-        Ok(Self {
-            handle: unsafe {
-                JsBufferHandle::from_raw_parts(env.into(), T::KIND, ptr.cast(), len)?
-            },
-            marker: PhantomData,
-        })
     }
 
     /// Returns the number of elements when this view was obtained.
@@ -296,7 +282,7 @@ impl<T: JsBufferElement> JsBuffer<T> {
         unsafe { std::slice::from_raw_parts_mut(self.as_mut_ptr(), self.len()) }
     }
 
-    /// Releases the buffer. For caller-owned memory, this does not deallocate it.
+    /// Releases the buffer and its backing storage.
     ///
     /// # Safety
     /// No Rust borrow or JavaScript view of this storage may be used afterward.

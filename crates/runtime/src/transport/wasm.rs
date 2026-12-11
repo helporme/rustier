@@ -1,13 +1,9 @@
 //! Low-level handles for WebAssembly environments and JavaScript values.
 
-use std::{
-    alloc::{Layout, alloc_zeroed, dealloc},
-    marker::PhantomData,
-    ptr::NonNull,
-    rc::Rc,
-};
+use std::{alloc::Layout, marker::PhantomData, ptr::NonNull, rc::Rc};
 
 use super::{BufferData, JsBufferKind, JsHandleError, JsValueType};
+use crate::{Allocation, JsBufferElement, allocation::Storage};
 
 // This import-module name must match the key generated in rustier_compiler's codegen/transport/wasm.rs.
 #[link(wasm_import_module = "./rustier-wasm-rt.mjs")]
@@ -30,15 +26,16 @@ unsafe extern "C" {
     fn __rustier_js_type_of(handle: u32) -> JsValueType;
     fn __rustier_js_number(handle: u32) -> f64;
     fn __rustier_js_boolean(handle: u32) -> bool;
-    fn __rustier_js_string_encode(handle: u32) -> u32;
+    fn __rustier_js_string_encode(handle: u32) -> u3;
     fn __rustier_js_buffer_length(handle: u32) -> f64;
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
     fn __rustier_js_read_buffer(handle: u32, fields: *mut [u64; 3]) -> bool;
-    fn __rustier_js_attach_buffer(kind: u32, len: usize, address: usize, failed: *mut u32) -> u32;
-    fn __rustier_js_attach_borrowed_buffer(
+    fn __rustier_js_attach_buffer(
         kind: u32,
         len: usize,
         address: usize,
+        capacity_bytes: usize,
+        align: u32,
         failed: *mut u32,
     ) -> u32;
     fn __rustier_js_free_buffer(handle: u32);
@@ -135,33 +132,37 @@ pub struct JsBufferHandle {
 
 #[derive(Debug)]
 enum BufferState {
-    Owned,
-    Borrowed,
+    Owned(Storage),
     Exposed(JsValueHandle),
 }
 
 impl JsBufferHandle {
     pub fn new(_env: JsEnvHandle, kind: JsBufferKind, len: usize) -> Result<Self, JsHandleError> {
         let bytes = kind.byte_len(len)?;
-        let data = BufferData::new(allocate_buffer_bytes(bytes), bytes, kind)
-            .ok_or(JsHandleError::Message("could not allocate buffer"))?;
-        Ok(Self {
-            data,
-            state: BufferState::Owned,
-        })
+        let layout = Layout::from_size_align(bytes, kind.item_size())
+            .map_err(|_| JsHandleError::Message("buffer too long"))?;
+        let storage =
+            Storage::zeroed(layout).ok_or(JsHandleError::Message("could not allocate buffer"))?;
+        Self::with_storage(kind, bytes, storage)
     }
 
-    pub(crate) unsafe fn from_raw_parts(
+    pub(crate) fn from_allocation<T: JsBufferElement>(
         _env: JsEnvHandle,
-        kind: JsBufferKind,
-        ptr: *mut u8,
-        len: usize,
+        allocation: Allocation<T>,
     ) -> Result<Self, JsHandleError> {
-        let data = BufferData::new(ptr, kind.byte_len(len)?, kind)
+        Self::with_storage(T::KIND, size_of_val(&*allocation), allocation.storage)
+    }
+
+    fn with_storage(
+        kind: JsBufferKind,
+        bytes: usize,
+        storage: Storage,
+    ) -> Result<Self, JsHandleError> {
+        let data = BufferData::new(storage.ptr.as_ptr(), bytes, kind)
             .ok_or(JsHandleError::Message("invalid buffer pointer"))?;
         Ok(Self {
             data,
-            state: BufferState::Borrowed,
+            state: BufferState::Owned(storage),
         })
     }
 
@@ -202,21 +203,30 @@ impl JsBufferHandle {
     }
 
     pub fn as_js_handle(&mut self, _env: JsEnvHandle) -> Result<JsValueHandle, JsHandleError> {
-        let attach = match &self.state {
-            BufferState::Owned => __rustier_js_attach_buffer,
-            BufferState::Borrowed => __rustier_js_attach_borrowed_buffer,
+        let storage = match &self.state {
+            BufferState::Owned(storage) => storage,
             BufferState::Exposed(value) => return Ok(value.clone()),
         };
 
         let mut failed = 0;
-        let address = self.data.data.as_ptr().expose_provenance();
-        let raw = unsafe { attach(self.kind() as u32, self.len(), address, &mut failed) };
+        let raw = unsafe {
+            __rustier_js_attach_buffer(
+                self.kind() as u32,
+                self.len(),
+                storage.ptr.as_ptr().expose_provenance(),
+                storage.layout.size(),
+                storage.layout.align() as u32,
+                &mut failed,
+            )
+        };
         let value = JsValueHandle(raw, PhantomData);
         if failed != 0 {
             return Err(value.into());
         }
 
-        self.state = BufferState::Exposed(value.clone());
+        // The registry now holds the allocation layout until either side calls free.
+        let previous = std::mem::replace(&mut self.state, BufferState::Exposed(value.clone()));
+        std::mem::forget(previous);
         Ok(value)
     }
 
@@ -230,33 +240,27 @@ impl JsBufferHandle {
     }
 }
 
-impl Drop for JsBufferHandle {
-    fn drop(&mut self) {
-        if matches!(self.state, BufferState::Owned) {
-            unsafe { free_buffer_bytes(self.data.data.as_ptr(), self.data.byte_len) };
-        }
-    }
-}
-
 #[doc(hidden)]
-pub fn allocate_buffer_bytes(len: usize) -> *mut u8 {
-    if len == 0 {
-        return NonNull::<u64>::dangling().cast().as_ptr();
-    }
-    match Layout::from_size_align(len, 8) {
-        Ok(layout) => unsafe { alloc_zeroed(layout) },
-        Err(_) => std::ptr::null_mut(),
-    }
+pub fn allocate_buffer_bytes(len: usize, align: u32) -> *mut u8 {
+    let Some(storage) = Layout::from_size_align(len, align as usize)
+        .ok()
+        .and_then(Storage::zeroed)
+    else {
+        return std::ptr::null_mut();
+    };
+    let ptr = storage.ptr.as_ptr();
+    std::mem::forget(storage);
+    ptr
 }
 
 /// # Safety
-/// The pointer and length must come from `allocate_buffer_bytes` and the allocation must be live.
+/// `data` must be a live global allocation with the exact given size and alignment.
 #[doc(hidden)]
-pub unsafe fn free_buffer_bytes(data: *mut u8, len: usize) {
-    if len != 0 {
-        let layout = unsafe { Layout::from_size_align_unchecked(len, 8) };
-        unsafe { dealloc(data, layout) };
-    }
+pub unsafe fn free_buffer_bytes(data: *mut u8, capacity_bytes: usize, align: u32) {
+    drop(Storage {
+        ptr: unsafe { NonNull::new_unchecked(data) },
+        layout: unsafe { Layout::from_size_align_unchecked(capacity_bytes, align as usize) },
+    });
 }
 
 impl JsValueHandle {

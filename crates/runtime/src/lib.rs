@@ -1,5 +1,6 @@
 #![feature(min_specialization)]
 
+mod allocation;
 pub mod convert;
 pub mod errors;
 pub mod js;
@@ -7,6 +8,7 @@ pub mod js_call;
 pub mod rust_handles;
 pub mod transport;
 
+pub use allocation::Allocation;
 pub use convert::{FromJs, ToJs};
 pub use js::{JsBuffer, JsBufferElement, JsBufferKind, JsEnv, JsValue, RsValueHandle};
 pub use js_call::{JsCallError, JsMacro};

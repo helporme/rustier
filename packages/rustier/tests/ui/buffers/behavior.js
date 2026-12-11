@@ -38,40 +38,75 @@ test('JavaScript and Rust read and write the same bytes', () => {
   }
 })
 
-test.each(['JavaScript', 'Rust'])('%s can release a view without freeing the borrowed memory', release => {
-  const releaseInJs = release === 'JavaScript'
-  let seen
-  const visit = view => {
-    seen = [view instanceof Uint32Array, ...view]
-    view[1] = 42
-    if (releaseInJs) free(view)
-  }
-
-  expect(rs`
+test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with spare capacity', release => {
+  const words = rs`
     let env: JsEnv = ${env};
-    let visit: JsValue = ${visit};
-    let release_in_js: bool = ${releaseInJs};
-    let mut backing = [10u32, 20];
-    let ptr = backing.as_mut_ptr();
-    let buffer = unsafe { rustier::JsBuffer::from_raw_parts(env, ptr, backing.len())? };
+    let mut values = Vec::with_capacity(64);
+    values.extend([10u32, 20, 30]);
+    let (ptr, len, capacity) = values.into_raw_parts();
+    let allocation = unsafe { rustier::Allocation::from_raw_parts(ptr, len, capacity) };
+    assert_eq!(allocation.capacity(), capacity);
+    let buffer = rustier::JsBuffer::from_allocation(env, allocation)?;
     let value = buffer.to_js(env)?;
-    let imported = value.as_buffer::<u32>().unwrap();
-    let same_ptr = imported.as_ptr() == ptr;
-
-    js!(@{visit}(@{value.clone()}))?;
-    if !release_in_js {
-      unsafe { imported.free()? };
+    assert_eq!(value.as_buffer::<u32>().unwrap().as_ptr(), ptr);
+    Ok::<JsValue, JsCallError>(value)
+  `
+  try {
+    expect(words).toStrictEqual(new Uint32Array([10, 20, 30]))
+    if (!isWasm) expect(words.buffer.byteLength).toBe(words.byteLength)
+    words[1] = 42
+    const releaseInRust = release === 'Rust'
+    expect(rs`
+      let value: JsValue = ${words};
+      let release_in_rust: bool = ${releaseInRust};
+      let mut buffer = value.as_buffer::<u32>().unwrap();
+      let slice = unsafe { buffer.as_mut_slice() };
+      slice[2] += slice[1];
+      let last = slice[2];
+      if release_in_rust {
+        unsafe { buffer.free()? };
+      }
+      Ok::<u32, JsCallError>(last)
+    `).toBe(72)
+    if (!releaseInRust) {
+      expect(words[2]).toBe(72)
+      free(words)
     }
-
-    Ok::<bool, JsCallError>(same_ptr && value.as_buffer::<u32>().is_none() && backing == [10, 42])
-  `).toBe(true)
-  expect(seen).toEqual([true, 10, 20])
+    expect(rs`let value: JsValue = ${words}; value.as_buffer::<u32>().is_none()`).toBe(true)
+  } finally {
+    free(words)
+  }
 })
 
-test('exposes an empty raw-parts buffer without requiring a pointer', () => {
+test('transfers fresh, boxed and empty allocations', () => {
+  const views = rs`
+    let env: JsEnv = ${env};
+    let mut fresh = rustier::Allocation::<u16>::new(3)?;
+    fresh[1] = 7;
+    let boxed = Box::<[u8]>::from([1, 2]);
+    let ptr = boxed.as_ptr();
+    let bytes = rustier::JsBuffer::from_allocation(env, rustier::Allocation::from(boxed))?;
+    assert_eq!(bytes.as_ptr(), ptr);
+    let empty = Vec::<u32>::with_capacity(8);
+    let empty = rustier::JsBuffer::from_allocation(env, rustier::Allocation::from(empty))?;
+    js!(return [
+      @{rustier::JsBuffer::from_allocation(env, fresh)?.to_js(env)?},
+      @{bytes.to_js(env)?},
+      @{empty.to_js(env)?},
+    ])
+  `
+  try {
+    expect(views).toStrictEqual([new Uint16Array([0, 7, 0]), new Uint8Array([1, 2]), new Uint32Array(0)])
+  } finally {
+    for (const view of views) free(view)
+  }
+})
+
+test('transfers a zero-capacity allocation', () => {
   const empty = rs`
     let env: JsEnv = ${env};
-    unsafe { rustier::JsBuffer::<u16>::from_raw_parts(env, std::ptr::null_mut(), 0)? }.to_js(env)
+    let allocation = rustier::Allocation::<u16>::new(0)?;
+    rustier::JsBuffer::from_allocation(env, allocation)?.to_js(env)
   `
   try {
     expect(empty).toStrictEqual(new Uint16Array(0))

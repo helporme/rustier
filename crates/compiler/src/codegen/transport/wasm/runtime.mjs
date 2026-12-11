@@ -156,17 +156,9 @@
     bytes.set(values[handle >>> 0]);
   }
 
-  function __rustier_js_attach_buffer(kind, count, address, failed) {
+  function __rustier_js_attach_buffer(kind, count, address, capacityBytes, align, failed) {
     try {
-      return __rustier_js_insert(__rustier_attach_wasm_buffer(kind, count, address));
-    } catch (error) {
-      return valueResult(failed, error, 1);
-    }
-  }
-
-  function __rustier_js_attach_borrowed_buffer(kind, count, address, failed) {
-    try {
-      return __rustier_js_insert(__rustier_attach_wasm_borrowed_buffer(kind, count, address));
+      return __rustier_js_insert(__rustier_attach_wasm_buffer(kind, Number(count), address, capacityBytes, align));
     } catch (error) {
       return valueResult(failed, error, 1);
     }
@@ -263,7 +255,6 @@
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
     __rustier_js_attach_buffer,
-    __rustier_js_attach_borrowed_buffer,
     __rustier_js_free_buffer,
     __rustier_js_read_buffer,
     __rustier_js_exception_message,
