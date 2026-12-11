@@ -9,7 +9,6 @@ import { runtimeSnapshot, uiBackends, uiFixtures, uiPlatforms, type Platform } f
 
 const rootDir = fileURLToPath(new URL('../.rustier/ui/', import.meta.url))
 const repoPath = fileURLToPath(new URL('../../../', import.meta.url))
-const wasmTarget = 'wasm32-unknown-unknown'
 const servers = new Map<Platform, Server>()
 
 beforeAll(() => {
@@ -24,7 +23,10 @@ beforeAll(() => {
 
 function emitMir(bridge: string, platform: Platform): string {
   const output = join(bridge, 'bridge.mir')
-  const target = platform === 'wasm' ? ['--target', wasmTarget] : []
+  const wasmTarget = platform === 'node' ? undefined
+    : platform === 'wasm64' ? 'wasm64-unknown-unknown' : 'wasm32-unknown-unknown'
+  const target = wasmTarget ? ['--target', wasmTarget] : []
+  if (platform === 'wasm64') target.push('-Zbuild-std=std,panic_abort')
   execFileSync('cargo', [
     'rustc', '--quiet', '--release', '--crate-type', 'rlib', ...target, '--', `--emit=mir=${output}`,
   ], { cwd: bridge, stdio: 'pipe' })
@@ -32,7 +34,7 @@ function emitMir(bridge: string, platform: Platform): string {
 
   // Keep the optimized macro exports, not the bridge helpers or pre-inlining closure bodies.
   const exports = mir.match(/^fn __rustier_[0-9a-f]{64}\([\s\S]*?^}/gm) ?? []
-  const description = platform === 'wasm' ? wasmTarget : 'Node.js host'
+  const description = wasmTarget ?? 'Node.js host'
   return [`// Optimized MIR for ${description} macro exports`, ...exports].join('\n\n')
 }
 
@@ -59,7 +61,7 @@ test.each(cases)('%s', async (_file, { name, source, platforms, outputs, runtime
       diagnostics.set(platform, server.check(platform).map(text => text.trimEnd()).join('\n\n'))
     }
     if (outputs.has('runtime')) {
-      actual.set(`${platform}/${runtimeSnapshot}`, server.renderJsFfi(platform, `./bridge.${platform}`))
+      actual.set(`${platform}/${runtimeSnapshot}`, server.renderJsFfi(platform, `./bridge.${uiBackends[platform].type}`))
     }
     if (outputs.has('abi') || outputs.has('abi_target')) {
       actual.set(`${platform}/abi.target.rs`, server.renderModuleAbi(platform, id))

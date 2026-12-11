@@ -1,14 +1,18 @@
+//@ platform: wasm, wasm64, node
+//@ run
+//@ requires_resizable_wasm_memory
+
 import { expect, test } from 'vitest'
-import { alloc, free, rs, type TypedArrayKind } from 'rustier'
+import { alloc, free, rs } from 'rustier'
 
 const isWasm = rs`cfg!(target_family = "wasm")`
 
-const recognizes = (input: unknown) => rs`
+const recognizes = input => rs`
   let value: JsValue = ${input};
   value.as_typed_array().is_some()
 `
 
-const readFirstByte = (input: unknown) => rs`
+const readFirstByte = input => rs`
   let value: JsValue = ${input};
   let array = value.as_typed_array().unwrap();
   unsafe { array.as_bytes()[0] }
@@ -45,7 +49,7 @@ test.each([
   ['u64', BigUint64Array],
   ['f32', Float32Array],
   ['f64', Float64Array],
-] as const)('reports the %s element kind and byte length', (kind, Constructor) => {
+])('reports the %s element kind and byte length', (kind, Constructor) => {
   const array = alloc(kind, 3)
   try {
     expect(array).toBeInstanceOf(Constructor)
@@ -93,7 +97,7 @@ test('produces an empty Rust slice for a zero-length allocation', () => {
 })
 
 test('rejects invalid element kinds and counts', () => {
-  expect(() => alloc('bool' as TypedArrayKind, 4)).toThrow(TypeError)
+  expect(() => alloc('bool', 4)).toThrow(TypeError)
   for (const count of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     expect(() => alloc('u8', count)).toThrow(RangeError)
   }

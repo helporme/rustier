@@ -55,7 +55,10 @@ function rustierTests(profile: string, options: ProfileOptions, include: (id: st
 
 const runnableFixtures = uiFixtures().filter(fixture => fixture.run)
 const runtimeProjects = uiPlatforms.flatMap(platform => {
-  const selected = runnableFixtures.filter(fixture => fixture.platforms.includes(platform))
+  const backend = uiBackends[platform]
+  const wasm = backend.type === 'wasm'
+  const selected = runnableFixtures.filter(fixture => fixture.platforms.includes(platform)
+    && (!wasm || !fixture.requiresResizableWasmMemory || resizableWasmMemory))
   if (!selected.length) return []
 
   const name = `ui-${platform}`
@@ -63,10 +66,10 @@ const runtimeProjects = uiPlatforms.flatMap(platform => {
   return [{
     logLevel: 'error' as const,
     resolve: { alias: [{ find: /^rustier$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
-    plugins: [rustierTests(name, { backend: uiBackends[platform] }, id => paths.has(normalizePath(id)))],
+    plugins: [rustierTests(name, { backend }, id => paths.has(normalizePath(id)))],
     test: {
       name,
-      execArgv: platform === 'wasm' ? wasmExecArgv : [],
+      execArgv: wasm ? wasmExecArgv : [],
       include: selected.map(fixture => `tests/ui/${fixture.file}`),
     },
   }]
@@ -83,10 +86,7 @@ export default defineConfig({
         name,
         execArgv: backend.type === 'wasm' ? wasmExecArgv : [],
         include: ['tests/e2e/*.test.ts'],
-        exclude: [
-          'tests/e2e/js-macro-invalid.test.ts',
-          ...(backend.type === 'wasm' && !resizableWasmMemory ? ['tests/e2e/typed-arrays.test.ts'] : []),
-        ],
+        exclude: ['tests/e2e/js-macro-invalid.test.ts'],
       },
     })), {
       test: { name: 'invalid-js', include: ['tests/e2e/js-macro-invalid.test.ts'] },

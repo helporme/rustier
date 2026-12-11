@@ -7,10 +7,12 @@ const fixtures = fileURLToPath(new URL('./ui/', import.meta.url))
 export const runtimeSnapshot = 'runtime.rs'
 export const uiBackends = {
   wasm: { type: 'wasm', loading: 'node-js', mem64: false },
+  wasm64: { type: 'wasm', loading: 'node-js', mem64: true },
   node: { type: 'node' },
 } satisfies Record<string, BackendOptions>
 export type Platform = keyof typeof uiBackends
 export const uiPlatforms = Object.keys(uiBackends) as Platform[]
+const defaultPlatforms: Platform[] = ['wasm', 'node']
 
 type Output = 'abi' | 'abi_target' | 'transformed' | 'runtime' | 'mir' | 'diagnostics' | 'manifest'
 
@@ -20,6 +22,7 @@ function directivesFor(source: string) {
   let runtimePath = `./${runtimeSnapshot}`
   let sourceType = 'js'
   let run = false
+  let requiresResizableWasmMemory = false
   const lines = source.split('\n')
   if (lines[0].startsWith('#!')) lines.shift()
 
@@ -44,6 +47,9 @@ function directivesFor(source: string) {
       case 'run':
         run = true
         break
+      case 'requires_resizable_wasm_memory':
+        requiresResizableWasmMemory = true
+        break
       default:
         if (directive.startsWith('source_type:')) {
           sourceType = directive.slice('source_type:'.length).trim()
@@ -65,7 +71,10 @@ function directivesFor(source: string) {
         }
     }
   }
-  return { platforms: platforms.size ? [...platforms] : uiPlatforms, outputs, runtimePath, sourceType, run }
+  return {
+    platforms: platforms.size ? [...platforms] : defaultPlatforms,
+    outputs, runtimePath, sourceType, run, requiresResizableWasmMemory,
+  }
 }
 
 export function uiFixtures() {
