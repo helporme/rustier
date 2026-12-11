@@ -1,4 +1,4 @@
-const __rustier_array_types = new Map([
+const __rustier_buffer_types = new Map([
   ["i8",  { constructor: Int8Array, size: 1, kind: 0 }],
   ["u8",  { constructor: Uint8Array, size: 1, kind: 1 }],
   ["i16", { constructor: Int16Array, size: 2, kind: 2 }],
@@ -10,16 +10,16 @@ const __rustier_array_types = new Map([
   ["f32", { constructor: Float32Array, size: 4, kind: 8 }],
   ["f64", { constructor: Float64Array, size: 8, kind: 9 }],
 ]);
-const __rustier_get_array_type = __rustier_array_types.get.bind(__rustier_array_types);
+const __rustier_get_buffer_type = __rustier_buffer_types.get.bind(__rustier_buffer_types);
 
-export function alloc(kind, count) {
-  const type = __rustier_get_array_type(kind);
-  if (type === undefined) throw new TypeError("Invalid Rustier typed array kind");
-  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError("Invalid typed array element count");
+export function buffer(kind, count) {
+  const type = __rustier_get_buffer_type(kind);
+  if (type === undefined) throw new TypeError("Invalid Rustier buffer kind");
+  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError("Invalid buffer element count");
 
-  return __rustier_alloc_typed_array(type, count);
+  return __rustier_alloc_buffer(type, count);
 }
 
-export function free(array) {
-  __rustier_free_typed_array(array);
+export function free(buffer) {
+  __rustier_free_buffer(buffer);
 }

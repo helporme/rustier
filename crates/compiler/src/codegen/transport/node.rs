@@ -45,26 +45,26 @@ pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     )
 }
 
-pub(super) fn render_typed_arrays_js() -> impl FragmentOnce {
+pub(super) fn render_buffers_js() -> impl FragmentOnce {
     frag!(
-        const __rustier_alloc_typed_array = (type, count) => __rustier_exports.__rustier_array_alloc(type.kind, count);@
-        const __rustier_current_typed_array = array => array;@
-        const __rustier_free_typed_array = array => __rustier_exports.__rustier_array_free(array);@
+        const __rustier_alloc_buffer = (type, count) => __rustier_exports.__rustier_buffer_alloc(type.kind, count);@
+        const __rustier_current_buffer_view = buffer => buffer;@
+        const __rustier_free_buffer = buffer => __rustier_exports.__rustier_buffer_free(buffer);@
     )
 }
 
-fn typed_array_exports(db: &dyn Db) -> [TransportFunction<'_>; 2] {
+fn buffer_exports(db: &dyn Db) -> [TransportFunction<'_>; 2] {
     [
         TransportFunction::new(
             db,
-            "__rustier_array_alloc",
+            "__rustier_buffer_alloc",
             vec![TransportTypeRs::F64; 2],
             TransportTypeRs::JsValueHandle,
             true,
         ),
         TransportFunction::new(
             db,
-            "__rustier_array_free",
+            "__rustier_buffer_free",
             vec![TransportTypeRs::JsValueHandle],
             TransportTypeRs::Void,
             true,
@@ -90,7 +90,7 @@ pub(super) fn render_registration<'db>(
         for function in functions
             .into_iter()
             .chain(bind_imports)
-            .chain(typed_array_exports(db))
+            .chain(buffer_exports(db))
         {
             let name = function.symbol(db);
             let name_literal = format!("c{name:?}");
@@ -135,17 +135,17 @@ pub(super) fn render_registration<'db>(
 }
 
 impl TransportBackendNode {
-    pub(super) fn render_typed_arrays_rs(&self, db: &dyn Db) -> impl FragmentOnce {
-        let [alloc, free] = typed_array_exports(db);
+    pub(super) fn render_buffers_rs(&self, db: &dyn Db) -> impl FragmentOnce {
+        let [alloc, free] = buffer_exports(db);
         let alloc = self.render_rs_adapter_with_body(alloc, db, |env, args, p| {
             let [kind, count] = args else { unreachable!() };
             frag!((|| {{
-                let kind = ::rustier_runtime::JsTypedArrayKind::from_raw({kind}~as u32)
-                    .ok_or(::rustier_runtime::transport::TransportError::Static("invalid typed array kind"))?;@
-                let mut array = {env}.new_typed_array(kind, {count}~as usize)
+                let kind = ::rustier_runtime::JsBufferKind::from_raw({kind}~as u32)
+                    .ok_or(::rustier_runtime::transport::TransportError::Static("invalid buffer kind"))?;@
+                let mut buffer = {env}.new_buffer(kind, {count}~as usize)
                     .map_err(::rustier_runtime::JsCallError::from)
                     .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
-                array.as_js_handle({env})
+                buffer.as_js_handle({env})
                     .map_err(::rustier_runtime::JsCallError::from)
                     .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))
             }})()).apply(p);
@@ -153,8 +153,8 @@ impl TransportBackendNode {
         let free = self.render_rs_adapter_with_body(free, db, |_, args, p| {
             let [value] = args else { unreachable!() };
             frag!((|| {{
-                if let Some(array) = ::rustier_runtime::transport::JsTypedArrayHandle::from_js_handle({value}) {{
-                    unsafe {{ array.free() }}
+                if let Some(buffer) = ::rustier_runtime::transport::JsBufferHandle::from_js_handle({value}) {{
+                    unsafe {{ buffer.free() }}
                         .map_err(::rustier_runtime::JsCallError::from)
                         .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
                 }}@

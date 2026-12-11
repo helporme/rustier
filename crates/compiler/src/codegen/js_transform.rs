@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use crate::{
     codegen::fragment::{FragmentOnce, FragmentPrint, doubles, frag, fragment},
     db::Db,
-    ir::js::{BufferBuiltin, JsFileRange, JsModule, JsPart, RsMacroSrc},
+    ir::js::{JsFileRange, JsModule, JsPart, RsMacroSrc},
     ir::runtime::{RsPart, Runtime},
 };
 
@@ -135,10 +135,7 @@ impl<'db> JsModule<'db> {
                     return None;
                 }
 
-                let name = match call.builtin {
-                    BufferBuiltin::Alloc => "alloc",
-                    BufferBuiltin::Free => "free",
-                };
+                let name = call.builtin.name();
                 Some(JsEdit {
                     start,
                     end: call.callee.end(db),

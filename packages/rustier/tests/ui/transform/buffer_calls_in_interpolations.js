@@ -1,6 +1,6 @@
 //@ transformed
 
-import { alloc, free, rs } from 'rustier';
+import { buffer, free, rs } from 'rustier';
 
-const buffer = rs`${alloc('u16', 4)}`;
-free(buffer);
+const words = rs`${buffer('u16', 4)}`;
+free(words);

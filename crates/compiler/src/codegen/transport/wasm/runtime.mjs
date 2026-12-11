@@ -187,20 +187,20 @@
     bytes.set(values[handle >>> 0]);
   }
 
-  function __rustier_js_attach_typed_array(kind, count, address, failed) {
+  function __rustier_js_attach_buffer(kind, count, address, failed) {
     try {
-      return __rustier_js_insert(__rustier_attach_wasm_typed_array(kind, count, address));
+      return __rustier_js_insert(__rustier_attach_wasm_buffer(kind, count, address));
     } catch (error) {
       return valueResult(failed, error, 1);
     }
   }
 
-  function __rustier_js_unregister_typed_array(handle) {
-    return __rustier_unregister_typed_array(values[handle >>> 0]);
+  function __rustier_js_unregister_buffer(handle) {
+    return __rustier_unregister_buffer(values[handle >>> 0]);
   }
 
-  function __rustier_js_read_typed_array(handle, ptr) {
-    const allocation = __rustier_get_typed_array(values[handle >>> 0]);
+  function __rustier_js_read_buffer(handle, ptr) {
+    const allocation = __rustier_get_buffer(values[handle >>> 0]);
     if (allocation === undefined) return false;
 
     const offset = memoryIndex(ptr);
@@ -288,9 +288,9 @@
     __rustier_js_string_encode,
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
-    __rustier_js_attach_typed_array,
-    __rustier_js_unregister_typed_array,
-    __rustier_js_read_typed_array,
+    __rustier_js_attach_buffer,
+    __rustier_js_unregister_buffer,
+    __rustier_js_read_buffer,
     __rustier_js_exception_message,
     __rustier_js_clone_ref,
     __rustier_js_take,

@@ -21,13 +21,13 @@ use napi_sys::{
     napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
-use super::{JsHandleError, JsTypedArrayKind, JsValueType, TransportError, TypedArrayData};
+use super::{BufferData, JsBufferKind, JsHandleError, JsValueType, TransportError};
 
-static TYPED_ARRAY_BRAND: u8 = 0;
+static BUFFER_BRAND: u8 = 0;
 
-fn typed_array_brand() -> napi_sys::napi_type_tag {
+fn buffer_brand() -> napi_sys::napi_type_tag {
     napi_sys::napi_type_tag {
-        lower: ptr::addr_of!(TYPED_ARRAY_BRAND) as usize as u64,
+        lower: ptr::addr_of!(BUFFER_BRAND) as usize as u64,
         upper: 0x726573746965725f,
     }
 }
@@ -215,41 +215,41 @@ impl JsEnvHandle {
         })
     }
 
-    pub fn new_typed_array(
+    pub fn new_buffer(
         &self,
-        kind: JsTypedArrayKind,
+        kind: JsBufferKind,
         len: usize,
-    ) -> Result<JsTypedArrayHandle, JsHandleError> {
+    ) -> Result<JsBufferHandle, JsHandleError> {
         let bytes = len
             .checked_mul(kind.item_size())
             .filter(|&bytes| bytes <= isize::MAX as usize)
-            .ok_or(JsHandleError::Message("typed array too long"))?;
+            .ok_or(JsHandleError::Message("buffer too long"))?;
         let env = self.into_raw() as napi_env;
         let _scope = HandleScope {
             env,
             raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
         };
         let mut data = ptr::null_mut();
-        let buffer = checked(*self, |out| unsafe {
+        let backing = checked(*self, |out| unsafe {
             napi_sys::napi_create_arraybuffer(env, bytes, &mut data, out)
         })?;
-        let array = checked(*self, |out| unsafe {
+        let view = checked(*self, |out| unsafe {
             napi_sys::napi_create_typedarray(
                 env,
                 native_typed_array_kind(kind),
                 len,
-                buffer,
+                backing,
                 0,
                 out,
             )
         })?;
         checked(*self, |_: *mut ()| unsafe {
-            napi_sys::napi_type_tag_object(env, array, &typed_array_brand())
+            napi_sys::napi_type_tag_object(env, view, &buffer_brand())
         })?;
-        let value = unsafe { JsValueHandle::from_napi_value(array as usize, *self) };
-        Ok(JsTypedArrayHandle {
+        let value = unsafe { JsValueHandle::from_napi_value(view as usize, *self) };
+        Ok(JsBufferHandle {
             value,
-            data: TypedArrayData::new(data.cast(), bytes, kind).unwrap(),
+            data: BufferData::new(data.cast(), bytes, kind).unwrap(),
         })
     }
 
@@ -288,18 +288,18 @@ pub struct JsValueHandle {
 }
 
 #[derive(Debug)]
-pub struct JsTypedArrayHandle {
+pub struct JsBufferHandle {
     value: JsValueHandle,
-    data: TypedArrayData,
+    data: BufferData,
 }
 
-impl JsTypedArrayHandle {
+impl JsBufferHandle {
     pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
-        let data = value.with_value(|env, array| {
-            let (native, len, data, _) = typed_array_info(env, array)?;
+        let data = value.with_value(|env, view| {
+            let (native, len, data, _) = typed_array_info(env, view)?;
             let mut branded = false;
             let status = unsafe {
-                napi_sys::napi_check_object_type_tag(env, array, &typed_array_brand(), &mut branded)
+                napi_sys::napi_check_object_type_tag(env, view, &buffer_brand(), &mut branded)
             };
             if status != Status::napi_ok || !branded {
                 return None;
@@ -307,24 +307,24 @@ impl JsTypedArrayHandle {
 
             use napi_sys::TypedarrayType as Native;
             let kind = match native {
-                Native::int8_array => JsTypedArrayKind::I8,
-                Native::uint8_array => JsTypedArrayKind::U8,
-                Native::int16_array => JsTypedArrayKind::I16,
-                Native::uint16_array => JsTypedArrayKind::U16,
-                Native::int32_array => JsTypedArrayKind::I32,
-                Native::uint32_array => JsTypedArrayKind::U32,
-                Native::bigint64_array => JsTypedArrayKind::I64,
-                Native::biguint64_array => JsTypedArrayKind::U64,
-                Native::float32_array => JsTypedArrayKind::F32,
-                Native::float64_array => JsTypedArrayKind::F64,
+                Native::int8_array => JsBufferKind::I8,
+                Native::uint8_array => JsBufferKind::U8,
+                Native::int16_array => JsBufferKind::I16,
+                Native::uint16_array => JsBufferKind::U16,
+                Native::int32_array => JsBufferKind::I32,
+                Native::uint32_array => JsBufferKind::U32,
+                Native::bigint64_array => JsBufferKind::I64,
+                Native::biguint64_array => JsBufferKind::U64,
+                Native::float32_array => JsBufferKind::F32,
+                Native::float64_array => JsBufferKind::F64,
                 _ => return None,
             };
-            TypedArrayData::new(data.cast(), len.checked_mul(kind.item_size())?, kind)
+            BufferData::new(data.cast(), len.checked_mul(kind.item_size())?, kind)
         })?;
         Some(Self { value, data })
     }
 
-    pub fn kind(&self) -> JsTypedArrayKind {
+    pub fn kind(&self) -> JsBufferKind {
         self.data.kind
     }
 
@@ -856,19 +856,19 @@ fn typed_array_info(
     (status == Status::napi_ok && !detached).then_some((kind, len, data, buffer))
 }
 
-fn native_typed_array_kind(kind: JsTypedArrayKind) -> napi_sys::napi_typedarray_type {
+fn native_typed_array_kind(kind: JsBufferKind) -> napi_sys::napi_typedarray_type {
     use napi_sys::TypedarrayType as Native;
 
     match kind {
-        JsTypedArrayKind::I8 => Native::int8_array,
-        JsTypedArrayKind::U8 => Native::uint8_array,
-        JsTypedArrayKind::I16 => Native::int16_array,
-        JsTypedArrayKind::U16 => Native::uint16_array,
-        JsTypedArrayKind::I32 => Native::int32_array,
-        JsTypedArrayKind::U32 => Native::uint32_array,
-        JsTypedArrayKind::I64 => Native::bigint64_array,
-        JsTypedArrayKind::U64 => Native::biguint64_array,
-        JsTypedArrayKind::F32 => Native::float32_array,
-        JsTypedArrayKind::F64 => Native::float64_array,
+        JsBufferKind::I8 => Native::int8_array,
+        JsBufferKind::U8 => Native::uint8_array,
+        JsBufferKind::I16 => Native::int16_array,
+        JsBufferKind::U16 => Native::uint16_array,
+        JsBufferKind::I32 => Native::int32_array,
+        JsBufferKind::U32 => Native::uint32_array,
+        JsBufferKind::I64 => Native::bigint64_array,
+        JsBufferKind::U64 => Native::biguint64_array,
+        JsBufferKind::F32 => Native::float32_array,
+        JsBufferKind::F64 => Native::float64_array,
     }
 }

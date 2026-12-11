@@ -1,6 +1,6 @@
 export const env = Symbol('rustier.env')
 
-type TypedArrayViews = {
+type BufferViews = {
   i8: Int8Array<ArrayBuffer>
   u8: Uint8Array<ArrayBuffer>
   i16: Int16Array<ArrayBuffer>
@@ -13,23 +13,23 @@ type TypedArrayViews = {
   f64: Float64Array<ArrayBuffer>
 }
 
-export type TypedArrayKind = keyof TypedArrayViews
+export type BufferKind = keyof BufferViews
 
-declare const typedArrayKind: unique symbol
+declare const bufferKind: unique symbol
 
-export type TypedArray<K extends TypedArrayKind = TypedArrayKind> = TypedArrayViews[K] & {
-  readonly [typedArrayKind]: K
+export type Buffer<K extends BufferKind = BufferKind> = BufferViews[K] & {
+  readonly [bufferKind]: K
 }
 
-export function alloc<K extends TypedArrayKind>(
+export function buffer<K extends BufferKind>(
   _kind: K,
   _elementCount: number,
-): TypedArray<K> {
-  throw new Error('alloc calls must be compiled by the Rustier plugin')
+): Buffer<K> {
+  throw new Error('buffer calls must be compiled by the Rustier plugin')
 }
 
 /** Releases the allocation. Do not use the buffer or any view of it afterward. */
-export function free(_buffer: TypedArray): void {
+export function free(_buffer: Buffer): void {
   throw new Error('free calls must be compiled by the Rustier plugin')
 }
 

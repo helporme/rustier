@@ -1,5 +1,5 @@
 use super::{FromJs, Result, ToJs};
-use crate::{JsCallError, JsEnv, JsTypedArray, JsTypedArrayElement, JsValue, js};
+use crate::{JsBuffer, JsBufferElement, JsCallError, JsEnv, JsValue, js};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{BuildHasher, Hash},
@@ -263,22 +263,22 @@ fn write_record<K: AsRef<str>, V: ToJs>(
     Ok(object)
 }
 
-struct NumericBuffer<T: JsTypedArrayElement>(Option<JsTypedArray<T>>);
+struct NumericBuffer<T: JsBufferElement>(Option<JsBuffer<T>>);
 
-impl<T: JsTypedArrayElement> Drop for NumericBuffer<T> {
+impl<T: JsBufferElement> Drop for NumericBuffer<T> {
     fn drop(&mut self) {
         // The conversion keeps this buffer private; JavaScript only sees the result.
         let _ = unsafe { self.0.take().unwrap().free() };
     }
 }
 
-fn write_numeric_vec<T: JsTypedArrayElement>(values: &[T], env: JsEnv) -> Result<JsValue> {
+fn write_numeric_vec<T: JsBufferElement>(values: &[T], env: JsEnv) -> Result<JsValue> {
     if values.is_empty() {
         return array(env);
     }
 
     let length = u32::try_from(values.len()).map_err(|_| JsCallError::new("array too long"))?;
-    let mut buffer = NumericBuffer(Some(env.new_typed_array::<T>(values.len())?));
+    let mut buffer = NumericBuffer(Some(env.new_buffer::<T>(values.len())?));
     let typed = buffer.0.as_mut().unwrap();
     // Nothing else can access the scratch allocation while it is being filled.
     unsafe { typed.as_mut_slice() }.copy_from_slice(values);
@@ -286,7 +286,7 @@ fn write_numeric_vec<T: JsTypedArrayElement>(values: &[T], env: JsEnv) -> Result
 
     // Fill a private array without invoking inherited setters or a user iterator.
     js!(
-        const buffer = __rustier_current_typed_array(@{value}), length = @{length};
+        const buffer = __rustier_current_buffer_view(@{value}), length = @{length};
         const result = [];
         const prototype = Object.getPrototypeOf(result);
         Object.setPrototypeOf(result, null);
@@ -298,7 +298,7 @@ fn write_numeric_vec<T: JsTypedArrayElement>(values: &[T], env: JsEnv) -> Result
     .at(env)
 }
 
-fn read_numeric_vec<T: JsTypedArrayElement>(value: JsValue) -> Result<Vec<T>> {
+fn read_numeric_vec<T: JsBufferElement>(value: JsValue) -> Result<Vec<T>> {
     let length = length(&value)?;
     if length == 0 {
         return Ok(Vec::new());
@@ -307,7 +307,7 @@ fn read_numeric_vec<T: JsTypedArrayElement>(value: JsValue) -> Result<Vec<T>> {
     // Bound the allocation even when a proxy reports a large length with missing elements.
     const CHUNK: usize = 4096;
     let env = value.env();
-    let mut buffer = NumericBuffer(Some(env.new_typed_array::<T>(length.min(CHUNK))?));
+    let mut buffer = NumericBuffer(Some(env.new_buffer::<T>(length.min(CHUNK))?));
     let typed = buffer.0.as_mut().unwrap();
     let js = typed.to_js(env)?;
     let mut result = Vec::new();
@@ -320,7 +320,7 @@ fn read_numeric_vec<T: JsTypedArrayElement>(value: JsValue) -> Result<Vec<T>> {
     Ok(result)
 }
 
-fn read_numeric_chunk<T: JsTypedArrayElement>(
+fn read_numeric_chunk<T: JsBufferElement>(
     array: &JsValue,
     buffer: &JsValue,
     offset: u32,
@@ -328,7 +328,7 @@ fn read_numeric_chunk<T: JsTypedArrayElement>(
 ) -> Result<()> {
     js!(
         const array = @{array.clone()}, buffer = @{buffer.clone()};
-        let out = __rustier_current_typed_array(buffer);
+        let out = __rustier_current_buffer_view(buffer);
         const offset = @{offset}, count = @{count}, kind = @{T::KIND as u32};
         const missing = Symbol();
         const read = __rustier_owned_field_reader(array);
@@ -352,7 +352,7 @@ fn read_numeric_chunk<T: JsTypedArrayElement>(
                     throw new TypeError("number outside f32 range");
                 }
             }
-            if (out.length === 0) out = __rustier_current_typed_array(buffer);
+            if (out.length === 0) out = __rustier_current_buffer_view(buffer);
             out[i] = n;
         }
     )

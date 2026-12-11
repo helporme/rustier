@@ -1,6 +1,6 @@
 //@ transformed
 
-import { alloc as allocate, free } from 'rustier';
+import { buffer as allocate, free } from 'rustier';
 
 const buffer = allocate('u8', 64);
 free(buffer);

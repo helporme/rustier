@@ -8,9 +8,9 @@ pub use napi_sys;
 pub mod wasm;
 
 #[cfg(not(target_family = "wasm"))]
-pub use node::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle, NodeFunction};
+pub use node::{JsBufferHandle, JsEnvHandle, JsValueHandle, NodeFunction};
 #[cfg(target_family = "wasm")]
-pub use wasm::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle};
+pub use wasm::{JsBufferHandle, JsEnvHandle, JsValueHandle};
 
 #[derive(Debug)]
 pub enum TransportError {
@@ -55,7 +55,7 @@ pub enum JsValueType {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
-pub enum JsTypedArrayKind {
+pub enum JsBufferKind {
     I8,
     U8,
     I16,
@@ -68,7 +68,7 @@ pub enum JsTypedArrayKind {
     F64,
 }
 
-impl JsTypedArrayKind {
+impl JsBufferKind {
     pub fn from_raw(kind: u32) -> Option<Self> {
         [
             Self::I8,
@@ -97,14 +97,14 @@ impl JsTypedArrayKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct TypedArrayData {
+struct BufferData {
     data: NonNull<u8>,
     byte_len: usize,
-    kind: JsTypedArrayKind,
+    kind: JsBufferKind,
 }
 
-impl TypedArrayData {
-    fn new(data: *mut u8, byte_len: usize, kind: JsTypedArrayKind) -> Option<Self> {
+impl BufferData {
+    fn new(data: *mut u8, byte_len: usize, kind: JsBufferKind) -> Option<Self> {
         if byte_len > isize::MAX as usize {
             return None;
         }

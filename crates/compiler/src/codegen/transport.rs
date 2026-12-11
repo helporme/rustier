@@ -56,20 +56,20 @@ pub(super) fn render_transport_preamble_rs(backend: &TransportBackend) -> impl F
     })
 }
 
-pub(super) fn render_typed_arrays_js(backend: &TransportBackend) -> impl FragmentOnce {
+pub(super) fn render_buffers_js(backend: &TransportBackend) -> impl FragmentOnce {
     fragment(move |p| match backend {
-        TransportBackend::Node(_) => node::render_typed_arrays_js().apply(p),
-        TransportBackend::Wasm(backend) => wasm::render_typed_arrays_js(backend).apply(p),
+        TransportBackend::Node(_) => node::render_buffers_js().apply(p),
+        TransportBackend::Wasm(backend) => wasm::render_buffers_js(backend).apply(p),
     })
 }
 
-pub(super) fn render_typed_arrays_rs<'db>(
+pub(super) fn render_buffers_rs<'db>(
     db: &'db dyn Db,
     backend: &TransportBackend,
 ) -> impl FragmentOnce {
     fragment(move |p| match backend {
-        TransportBackend::Node(node) => node.render_typed_arrays_rs(db).apply(p),
-        TransportBackend::Wasm(_) => wasm::render_typed_arrays_rs().apply(p),
+        TransportBackend::Node(node) => node.render_buffers_rs(db).apply(p),
+        TransportBackend::Wasm(_) => wasm::render_buffers_rs().apply(p),
     })
 }
 

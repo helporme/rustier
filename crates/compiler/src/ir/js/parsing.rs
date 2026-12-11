@@ -122,9 +122,7 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
                 ModuleExportName::StringLiteral(name) => name.value.as_str(),
                 ModuleExportName::IdentifierReference(_) => unreachable!(),
             };
-            if matches!(imported, "rs" | "env" | "alloc" | "free")
-                && specifier.import_kind != ImportOrExportKind::Type
-            {
+            if specifier.import_kind != ImportOrExportKind::Type {
                 bindings.insert(specifier.local.symbol_id.get().unwrap(), imported);
             }
         }
@@ -148,10 +146,12 @@ fn parse_module<'db>(db: &'db dyn Db, file: JsFile) -> JsModule<'db> {
                 templates.push(template);
             }
             AstKind::CallExpression(call) => {
-                let builtin = match rustier_import(&call.callee) {
-                    Some("alloc") => BufferBuiltin::Alloc,
-                    Some("free") => BufferBuiltin::Free,
-                    _ => continue,
+                let Some(name) = rustier_import(&call.callee) else {
+                    continue;
+                };
+                let Some(builtin) = BufferBuiltin::ALL.into_iter().find(|f| f.name() == name)
+                else {
+                    continue;
                 };
                 let span = call.callee.span();
 

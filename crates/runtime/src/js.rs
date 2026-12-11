@@ -6,32 +6,32 @@ use crate::{
     JsCallError,
     js_call::expose_handle,
     rust_handles::{HandleMut, HandleRef, RustHandle},
-    transport::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle},
+    transport::{JsBufferHandle, JsEnvHandle, JsValueHandle},
 };
 
-pub use crate::transport::{JsTypedArrayKind, JsValueType};
+pub use crate::transport::{JsBufferKind, JsValueType};
 pub use crate::{FromJs, ToJs};
 
 mod sealed {
-    pub trait TypedArrayElement {}
+    pub trait BufferElement {}
 }
 
-/// A Rust number with a corresponding JavaScript typed-array element kind.
-pub trait JsTypedArrayElement: sealed::TypedArrayElement + Copy + Default {
+/// A Rust number that can be stored in a Rustier buffer.
+pub trait JsBufferElement: sealed::BufferElement + Copy + Default {
     #[doc(hidden)]
-    const KIND: JsTypedArrayKind;
+    const KIND: JsBufferKind;
 }
 
-macro_rules! typed_array_elements {
+macro_rules! buffer_elements {
     ($($ty:ty => $kind:ident),+ $(,)?) => {$(
-        impl sealed::TypedArrayElement for $ty {}
-        impl JsTypedArrayElement for $ty {
-            const KIND: JsTypedArrayKind = JsTypedArrayKind::$kind;
+        impl sealed::BufferElement for $ty {}
+        impl JsBufferElement for $ty {
+            const KIND: JsBufferKind = JsBufferKind::$kind;
         }
     )+};
 }
 
-typed_array_elements!(
+buffer_elements!(
     i8 => I8, u8 => U8, i16 => I16, u16 => U16, i32 => I32, u32 => U32,
     i64 => I64, u64 => U64, f32 => F32, f64 => F64,
 );
@@ -77,12 +77,9 @@ impl JsEnv {
     }
 
     /// Allocates a zero-initialized buffer without executing JavaScript.
-    pub fn new_typed_array<T: JsTypedArrayElement>(
-        &self,
-        len: usize,
-    ) -> Result<JsTypedArray<T>, JsCallError> {
-        Ok(JsTypedArray {
-            handle: self.0.new_typed_array(T::KIND, len)?,
+    pub fn new_buffer<T: JsBufferElement>(&self, len: usize) -> Result<JsBuffer<T>, JsCallError> {
+        Ok(JsBuffer {
+            handle: self.0.new_buffer(T::KIND, len)?,
             marker: PhantomData,
         })
     }
@@ -115,21 +112,16 @@ impl JsValue {
         self.handle.env().into()
     }
 
-    /// Returns a handle to a live, registered typed array of the requested
+    /// Returns a handle to a live Rustier buffer of the requested
     /// element type, without copying its contents.
-    pub fn as_typed_array<T: JsTypedArrayElement>(&self) -> Option<JsTypedArray<T>> {
-        JsTypedArray::from_js(self.clone()).ok()
+    pub fn as_buffer<T: JsBufferElement>(&self) -> Option<JsBuffer<T>> {
+        JsBuffer::from_js(self.clone()).ok()
     }
 
     /// Returns a typed owner of a Rustier handle from this bridge.
     /// A move or a conflicting borrow can still prevent access to its value.
-    pub fn as_rust_value<T: 'static>(&self) -> Option<RsValueHandle<T>> {
-        RsValueHandle::from_js(self.clone()).ok()
-    }
-
-    /// Alias for [`Self::as_rust_value`].
     pub fn as_rust_handle<T: 'static>(&self) -> Option<RsValueHandle<T>> {
-        self.as_rust_value()
+        RsValueHandle::from_js(self.clone()).ok()
     }
 
     /// The type of this value without converting it.
@@ -227,6 +219,7 @@ impl JsValue {
         Ok(self.handle.define_field(key, &value.handle)?)
     }
 
+    // todo: DELME
     pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsCallError> {
         Ok(self.handle.set_array_index(index, &value.handle)?)
     }
@@ -244,15 +237,16 @@ impl From<JsValue> for JsValueHandle {
     }
 }
 
-/// A typed buffer managed by Rustier. After exposing it to JavaScript, release
-/// it with `free`; dropping a Rust view does not invalidate JavaScript aliases.
+/// A Rustier buffer exposed to JavaScript as a zero-copy typed array view.
+/// After exposing it, release it with `free`; dropping a Rust view does not
+/// invalidate JavaScript aliases.
 #[derive(Debug)]
-pub struct JsTypedArray<T: JsTypedArrayElement> {
-    handle: JsTypedArrayHandle,
+pub struct JsBuffer<T: JsBufferElement> {
+    handle: JsBufferHandle,
     marker: PhantomData<T>,
 }
 
-impl<T: JsTypedArrayElement> JsTypedArray<T> {
+impl<T: JsBufferElement> JsBuffer<T> {
     /// Returns the number of elements when this view was obtained.
     pub fn len(&self) -> usize {
         self.handle.len()
@@ -299,24 +293,24 @@ impl<T: JsTypedArrayElement> JsTypedArray<T> {
     }
 }
 
-impl<T: JsTypedArrayElement> ToJs for JsTypedArray<T> {
+impl<T: JsBufferElement> ToJs for JsBuffer<T> {
     fn to_js(mut self, env: JsEnv) -> Result<JsValue, JsCallError> {
         (&mut self).to_js(env)
     }
 }
 
-impl<T: JsTypedArrayElement> ToJs for &mut JsTypedArray<T> {
+impl<T: JsBufferElement> ToJs for &mut JsBuffer<T> {
     fn to_js(self, env: JsEnv) -> Result<JsValue, JsCallError> {
         Ok(self.handle.as_js_handle(env.into())?.into())
     }
 }
 
-impl<T: JsTypedArrayElement> FromJs for JsTypedArray<T> {
+impl<T: JsBufferElement> FromJs for JsBuffer<T> {
     fn from_js(value: JsValue) -> Result<Self, JsCallError> {
-        let handle = JsTypedArrayHandle::from_js_handle(value.into())
+        let handle = JsBufferHandle::from_js_handle(value.into())
             .filter(|handle| handle.kind() == T::KIND)
             .ok_or_else(|| {
-                JsCallError::new("expected a live registered typed array of the requested kind")
+                JsCallError::new("expected a live Rustier buffer of the requested kind")
             })?;
         Ok(Self {
             handle,

@@ -125,7 +125,7 @@ export default function rustier(options: ViteOptions = {}): Plugin {
       let graph = graphs?.get(scope)
       if (id.includes('/.rustier/') || id.includes('/node_modules/') || /\.d\.[cm]?ts(?:\?|$)/.test(id)
         || /[?&](?:raw|url|worker|sharedworker)(?:[=&]|$)/.test(id)) return
-      const edits = code.includes('rustier') && code.includes('`') ? syntaxEdits(id, code, runtime) : []
+      const edits = code.includes('rustier') ? syntaxEdits(id, code, runtime) : []
       if (!edits.length) {
         graph?.sources.delete(id)
         return

@@ -3,23 +3,23 @@
 //@ requires_resizable_wasm_memory
 
 import { expect, test } from 'vitest'
-import { alloc, free, rs } from 'rustier'
+import { buffer, free, rs } from 'rustier'
 
 const isWasm = rs`cfg!(target_family = "wasm")`
 
 const recognizes = input => rs`
   let value: JsValue = ${input};
-  rustier::JsTypedArray::<u8>::from_js(value).is_ok()
+  value.as_buffer::<u8>().is_some()
 `
 
 const readFirstByte = input => rs`
   let value: JsValue = ${input};
-  let array = rustier::JsTypedArray::<u8>::from_js(value).unwrap();
-  unsafe { array.as_slice()[0] }
+  let buffer = rustier::JsBuffer::<u8>::from_js(value).unwrap();
+  unsafe { buffer.as_slice()[0] }
 `
 
 test('JavaScript and Rust read and write the same bytes', () => {
-  const bytes = alloc('u8', 4)
+  const bytes = buffer('u8', 4)
   try {
     expect([...bytes]).toEqual([0, 0, 0, 0])
     bytes.set([14, 21, 28, 35])
@@ -27,8 +27,8 @@ test('JavaScript and Rust read and write the same bytes', () => {
 
     expect(rs`
       let value: JsValue = ${bytes};
-      let mut array = rustier::JsTypedArray::<u8>::from_js(value).unwrap();
-      let bytes = unsafe { array.as_mut_slice() };
+      let mut buffer = rustier::JsBuffer::<u8>::from_js(value).unwrap();
+      let bytes = unsafe { buffer.as_mut_slice() };
       bytes[1] += bytes[2];
       bytes[1]
     `).toBe(49)
@@ -50,16 +50,16 @@ test.each([
   ['f32', Float32Array],
   ['f64', Float64Array],
 ])('reports the %s element kind and byte length', (kind, Constructor) => {
-  const array = alloc(kind, 3)
+  const view = buffer(kind, 3)
   try {
-    expect(array).toBeInstanceOf(Constructor)
-    expect(array.length).toBe(3)
+    expect(view).toBeInstanceOf(Constructor)
+    expect(view.length).toBe(3)
 
     expect(rs`
-      let value: JsValue = ${array};
+      let value: JsValue = ${view};
       let kind: String = ${kind};
-      fn byte_len<T: rustier::JsTypedArrayElement>(value: &JsValue) -> u32 {
-        rustier::JsTypedArray::<T>::from_js(value.clone()).unwrap().byte_len() as u32
+      fn byte_len<T: rustier::JsBufferElement>(value: &JsValue) -> u32 {
+        rustier::JsBuffer::<T>::from_js(value.clone()).unwrap().byte_len() as u32
       }
       match kind.as_str() {
         "i8" => byte_len::<i8>(&value),
@@ -76,12 +76,12 @@ test.each([
       }
     `).toBe(3 * Constructor.BYTES_PER_ELEMENT)
   } finally {
-    free(array)
+    free(view)
   }
 })
 
-test('accepts only the live registered array, not other views of its storage', () => {
-  const bytes = alloc('u8', 4)
+test('accepts only the live Rustier buffer, not other views of its storage', () => {
+  const bytes = buffer('u8', 4)
   try {
     expect(recognizes(bytes)).toBe(true)
     expect(recognizes(bytes.subarray(0))).toBe(false)
@@ -97,13 +97,13 @@ test('accepts only the live registered array, not other views of its storage', (
 })
 
 test('produces an empty Rust slice for a zero-length allocation', () => {
-  const empty = alloc('u16', 0)
+  const empty = buffer('u16', 0)
   try {
     expect(empty.length).toBe(0)
     expect(rs`
       let value: JsValue = ${empty};
-      let array = rustier::JsTypedArray::<u16>::from_js(value).unwrap();
-      unsafe { array.as_slice().is_empty() }
+      let buffer = rustier::JsBuffer::<u16>::from_js(value).unwrap();
+      unsafe { buffer.as_slice().is_empty() }
     `).toBe(true)
   } finally {
     free(empty)
@@ -111,14 +111,14 @@ test('produces an empty Rust slice for a zero-length allocation', () => {
 })
 
 test('rejects invalid element kinds and counts', () => {
-  expect(() => alloc('bool', 4)).toThrow(TypeError)
+  expect(() => buffer('bool', 4)).toThrow(TypeError)
   for (const count of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    expect(() => alloc('u8', count)).toThrow(RangeError)
+    expect(() => buffer('u8', count)).toThrow(RangeError)
   }
 })
 
-test.runIf(!isWasm)('rejects a registered native array after its backing store is detached', () => {
-  const bytes = alloc('u8', 4)
+test.runIf(!isWasm)('rejects a native buffer after its backing store is detached', () => {
+  const bytes = buffer('u8', 4)
   try {
     structuredClone(bytes.buffer, { transfer: [bytes.buffer] })
     expect(bytes.byteLength).toBe(0)
@@ -128,12 +128,12 @@ test.runIf(!isWasm)('rejects a registered native array after its backing store i
   }
 })
 
-test.runIf(isWasm)('keeps existing typed arrays usable after Wasm memory grows', () => {
-  const bytes = alloc('u8', 4)
+test.runIf(isWasm)('keeps existing buffers usable after Wasm memory grows', () => {
+  const bytes = buffer('u8', 4)
   try {
     bytes[0] = 42
     const previousSize = bytes.buffer.byteLength
-    const large = alloc('u8', previousSize)
+    const large = buffer('u8', previousSize)
     try {
       expect(bytes.buffer).toBe(large.buffer)
       expect(bytes.buffer.byteLength).toBeGreaterThan(previousSize)

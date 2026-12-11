@@ -7,7 +7,7 @@ use std::{
     rc::Rc,
 };
 
-use super::{JsHandleError, JsTypedArrayKind, JsValueType, TypedArrayData};
+use super::{BufferData, JsBufferKind, JsHandleError, JsValueType};
 
 // This import-module name must match the key generated in rustier_compiler's codegen/transport/wasm.rs.
 #[link(wasm_import_module = "./rustier-wasm-rt.mjs")]
@@ -42,14 +42,9 @@ unsafe extern "C" {
     fn __rustier_js_string_encode(handle: u32) -> u32;
     fn __rustier_js_buffer_length(handle: u32) -> f64;
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
-    fn __rustier_js_read_typed_array(handle: u32, fields: *mut [u64; 3]) -> bool;
-    fn __rustier_js_attach_typed_array(
-        kind: u32,
-        len: usize,
-        address: usize,
-        failed: *mut u32,
-    ) -> u32;
-    fn __rustier_js_unregister_typed_array(handle: u32) -> bool;
+    fn __rustier_js_read_buffer(handle: u32, fields: *mut [u64; 3]) -> bool;
+    fn __rustier_js_attach_buffer(kind: u32, len: usize, address: usize, failed: *mut u32) -> u32;
+    fn __rustier_js_unregister_buffer(handle: u32) -> bool;
     fn __rustier_js_exception_message(handle: u32) -> u32;
     fn __rustier_js_clone_ref(handle: u32) -> u32;
     fn __rustier_js_drop_ref(handle: u32);
@@ -123,18 +118,18 @@ impl JsEnvHandle {
         JsValueHandle(unsafe { __rustier_js_new_object() }, PhantomData)
     }
 
-    pub fn new_typed_array(
+    pub fn new_buffer(
         &self,
-        kind: JsTypedArrayKind,
+        kind: JsBufferKind,
         len: usize,
-    ) -> Result<JsTypedArrayHandle, JsHandleError> {
+    ) -> Result<JsBufferHandle, JsHandleError> {
         let bytes = len
             .checked_mul(kind.item_size())
             .filter(|&bytes| bytes <= isize::MAX as usize)
-            .ok_or(JsHandleError::Message("typed array too long"))?;
-        let data = TypedArrayData::new(allocate_typed_array_bytes(bytes), bytes, kind)
-            .ok_or(JsHandleError::Message("could not allocate typed array"))?;
-        Ok(JsTypedArrayHandle { data, value: None })
+            .ok_or(JsHandleError::Message("buffer too long"))?;
+        let data = BufferData::new(allocate_buffer_bytes(bytes), bytes, kind)
+            .ok_or(JsHandleError::Message("could not allocate buffer"))?;
+        Ok(JsBufferHandle { data, value: None })
     }
 
     pub fn set_error(&self, error: super::TransportError) {
@@ -148,29 +143,29 @@ impl JsEnvHandle {
 pub struct JsValueHandle(u32, PhantomData<Rc<()>>);
 
 #[derive(Debug)]
-pub struct JsTypedArrayHandle {
-    data: TypedArrayData,
+pub struct JsBufferHandle {
+    data: BufferData,
     value: Option<JsValueHandle>,
 }
 
-impl JsTypedArrayHandle {
+impl JsBufferHandle {
     pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
         let mut fields = [0u64; 3];
-        if !unsafe { __rustier_js_read_typed_array(value.0, &mut fields) } {
+        if !unsafe { __rustier_js_read_buffer(value.0, &mut fields) } {
             return None;
         }
 
         let [address, byte_len, kind] = fields;
-        let kind = JsTypedArrayKind::from_raw(u32::try_from(kind).ok()?)?;
+        let kind = JsBufferKind::from_raw(u32::try_from(kind).ok()?)?;
         let data = std::ptr::with_exposed_provenance_mut(usize::try_from(address).ok()?);
-        let data = TypedArrayData::new(data, usize::try_from(byte_len).ok()?, kind)?;
+        let data = BufferData::new(data, usize::try_from(byte_len).ok()?, kind)?;
         Some(Self {
             data,
             value: Some(value),
         })
     }
 
-    pub fn kind(&self) -> JsTypedArrayKind {
+    pub fn kind(&self) -> JsBufferKind {
         self.data.kind
     }
 
@@ -198,7 +193,7 @@ impl JsTypedArrayHandle {
         let mut failed = 0;
         let address = self.data.data.as_ptr().expose_provenance();
         let raw = unsafe {
-            __rustier_js_attach_typed_array(self.kind() as u32, self.len(), address, &mut failed)
+            __rustier_js_attach_buffer(self.kind() as u32, self.len(), address, &mut failed)
         };
         let value = JsValueHandle(raw, PhantomData);
         if failed != 0 {
@@ -213,24 +208,24 @@ impl JsTypedArrayHandle {
     /// No Rust or JavaScript view of this storage may be used afterward.
     pub unsafe fn free(self) -> Result<(), JsHandleError> {
         if let Some(value) = &self.value
-            && unsafe { __rustier_js_unregister_typed_array(value.0) }
+            && unsafe { __rustier_js_unregister_buffer(value.0) }
         {
-            unsafe { free_typed_array_bytes(self.data.data.as_ptr(), self.data.byte_len) };
+            unsafe { free_buffer_bytes(self.data.data.as_ptr(), self.data.byte_len) };
         }
         Ok(())
     }
 }
 
-impl Drop for JsTypedArrayHandle {
+impl Drop for JsBufferHandle {
     fn drop(&mut self) {
         if self.value.is_none() {
-            unsafe { free_typed_array_bytes(self.data.data.as_ptr(), self.data.byte_len) };
+            unsafe { free_buffer_bytes(self.data.data.as_ptr(), self.data.byte_len) };
         }
     }
 }
 
 #[doc(hidden)]
-pub fn allocate_typed_array_bytes(len: usize) -> *mut u8 {
+pub fn allocate_buffer_bytes(len: usize) -> *mut u8 {
     if len == 0 {
         return NonNull::<u64>::dangling().cast().as_ptr();
     }
@@ -241,9 +236,9 @@ pub fn allocate_typed_array_bytes(len: usize) -> *mut u8 {
 }
 
 /// # Safety
-/// The pointer and length must come from `allocate_typed_array_bytes` and the allocation must be live.
+/// The pointer and length must come from `allocate_buffer_bytes` and the allocation must be live.
 #[doc(hidden)]
-pub unsafe fn free_typed_array_bytes(data: *mut u8, len: usize) {
+pub unsafe fn free_buffer_bytes(data: *mut u8, len: usize) {
     if len != 0 {
         let layout = unsafe { Layout::from_size_align_unchecked(len, 8) };
         unsafe { dealloc(data, layout) };

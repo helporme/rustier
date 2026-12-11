@@ -64,8 +64,19 @@ pub struct BufferCall<'db> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::Update)]
 pub enum BufferBuiltin {
-    Alloc,
+    Buffer,
     Free,
+}
+
+impl BufferBuiltin {
+    pub(crate) const ALL: [Self; 2] = [Self::Buffer, Self::Free];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Buffer => "buffer",
+            Self::Free => "free",
+        }
+    }
 }
 
 /// A half-open UTF-8 byte range within a particular source snapshot.

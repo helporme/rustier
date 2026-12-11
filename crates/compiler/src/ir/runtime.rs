@@ -52,7 +52,7 @@ impl<'db> Runtime<'db> {
                 .any(|macro_| matches!(macro_.ret_type(db), RsType::RustHandle { .. }))
     }
 
-    pub fn uses_typed_arrays(self, db: &'db dyn Db) -> bool {
+    pub fn uses_buffers(self, db: &'db dyn Db) -> bool {
         self.js_program(db)
             .modules(db)
             .iter()

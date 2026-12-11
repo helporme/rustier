@@ -5,12 +5,12 @@ use crate::{
         TransportBackend,
         fragment::{FragmentOnce, FragmentPrint, comma_list, doubles, frag, fragment},
         transport::{
-            render_transport_preamble_js, render_transport_preamble_rs,
-            render_transport_registration_rs, render_typed_arrays_js, render_typed_arrays_rs,
+            render_buffers_js, render_buffers_rs, render_transport_preamble_js,
+            render_transport_preamble_rs, render_transport_registration_rs,
         },
     },
     db::Db,
-    ir::js::JsModule,
+    ir::js::{BufferBuiltin, JsModule},
     ir::runtime::{BigIntType, HandleBorrow, JsMacro, JsType, RsMacro, RsPart, RsType, Runtime},
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -18,14 +18,19 @@ use crate::{
 mod imports;
 
 pub fn runtime_exports<'db>(db: &'db dyn Db, runtime: Runtime<'db>) -> Vec<String> {
-    let array_exports = runtime.uses_typed_arrays(db).then_some(["alloc", "free"]);
+    let buffer_exports = runtime.uses_buffers(db).then_some(BufferBuiltin::ALL);
 
     runtime
         .rs_macros(db)
         .iter()
         .filter(|macro_| macro_.is_compilable(db))
         .map(|macro_| macro_.symbol(db).clone())
-        .chain(array_exports.into_iter().flatten().map(str::to_owned))
+        .chain(
+            buffer_exports
+                .into_iter()
+                .flatten()
+                .map(|builtin| builtin.name().to_owned()),
+        )
         .collect()
 }
 
@@ -52,8 +57,8 @@ impl<'db> Runtime<'db> {
             } else {
                 frag!(const __rustier_has_handle = () => false;@).apply(p);
             }
-            include_str!("runtime/typed_arrays.mjs").apply(p);
-            render_typed_arrays_js(backend).apply(p);
+            include_str!("runtime/buffers.mjs").apply(p);
+            render_buffers_js(backend).apply(p);
             self.render_js_imports(db, backend, &imports).apply(p);
             for macro_ in self
                 .rs_macros(db)
@@ -74,7 +79,7 @@ impl<'db> Runtime<'db> {
                 self.render_runtime_handles_preamble_rs(db, backend)
                     .apply(p);
             }
-            render_typed_arrays_rs(db, backend).apply(p);
+            render_buffers_rs(db, backend).apply(p);
             let imports = self.js_imports(db);
             let registration = self.render_rs_imports(db, backend, &imports, p);
             if self
@@ -585,7 +590,7 @@ mod tests {
         let js = ra_ap_hir::attach_db(&db, || {
             runtime.render_js_ffi(&db, &backend, &"./bridge.wasm".into())
         });
-        assert_eq!(js.matches("export function ").count(), 1);
+        assert_eq!(js.matches("export function __rustier_").count(), 1);
         assert_eq!(js.matches("WebAssembly.instantiate(").count(), 1);
         assert!(js.contains("\"./bridge.wasm\""));
         assert!(!js.contains("export{"));

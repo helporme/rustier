@@ -83,7 +83,7 @@ pub(super) fn render_transport_preamble_js(
     )
 }
 
-pub(super) fn render_typed_arrays_js(wasm: &TransportBackendWasm) -> impl FragmentOnce {
+pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnce {
     let max_bytes = if wasm.mem64 {
         "Number.MAX_SAFE_INTEGER"
     } else {
@@ -98,75 +98,75 @@ pub(super) fn render_typed_arrays_js(wasm: &TransportBackendWasm) -> impl Fragme
     };
 
     frag!(
-        const __rustier_array_types_by_kind = [...__rustier_array_types.values()];@
-        const __rustier_array_allocations = new Map();@
-        const __rustier_get_typed_array = __rustier_array_allocations.get.bind(__rustier_array_allocations);@
-        const __rustier_register_typed_array = __rustier_array_allocations.set.bind(__rustier_array_allocations);@
-        const __rustier_unregister_typed_array = __rustier_array_allocations.delete.bind(__rustier_array_allocations);@
-        const __rustier_array_memory = __rustier_exports.memory;@
-        const __rustier_resizable_array_memory = typeof __rustier_array_memory.toResizableBuffer === "function"
-            ? __rustier_array_memory.toResizableBuffer.bind(__rustier_array_memory) : undefined;@
-        let __rustier_typed_array_memory;@
-        function __rustier_view_typed_array(type, count, address) {{
+        const __rustier_buffer_types_by_kind = [...__rustier_buffer_types.values()];@
+        const __rustier_buffer_allocations = new Map();@
+        const __rustier_get_buffer = __rustier_buffer_allocations.get.bind(__rustier_buffer_allocations);@
+        const __rustier_register_buffer = __rustier_buffer_allocations.set.bind(__rustier_buffer_allocations);@
+        const __rustier_unregister_buffer = __rustier_buffer_allocations.delete.bind(__rustier_buffer_allocations);@
+        const __rustier_buffer_memory = __rustier_exports.memory;@
+        const __rustier_resizable_buffer = typeof __rustier_buffer_memory.toResizableBuffer === "function"
+            ? __rustier_buffer_memory.toResizableBuffer.bind(__rustier_buffer_memory) : undefined;@
+        let __rustier_buffer_backing;@
+        function __rustier_view_buffer(type, count, address) {{
             const bytes = count * type.size;@
             const length = {encode_len};@
             const offset = {decode_address};@
-            if (__rustier_resizable_array_memory !== undefined) {{
-                __rustier_typed_array_memory ??= __rustier_resizable_array_memory();@
+            if (__rustier_resizable_buffer !== undefined) {{
+                __rustier_buffer_backing ??= __rustier_resizable_buffer();@
             }}
-            const buffer = __rustier_typed_array_memory ?? __rustier_array_memory.buffer;@
-            const array = new type.constructor(buffer, offset, count);@
-            return {{ array, address: {encode_address}, length, offset, bytes, kind: type.kind, type, count }};@
+            const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
+            const view = new type.constructor(backing, offset, count);@
+            return {{ view, address: {encode_address}, length, offset, bytes, kind: type.kind, type, count }};@
         }}@
-        function __rustier_attach_wasm_typed_array(kind, count, address) {{
-            const allocation = __rustier_view_typed_array(__rustier_array_types_by_kind[kind], Number(count), address);@
-            __rustier_register_typed_array(allocation.array, allocation);@
-            return allocation.array;@
+        function __rustier_attach_wasm_buffer(kind, count, address) {{
+            const allocation = __rustier_view_buffer(__rustier_buffer_types_by_kind[kind], Number(count), address);@
+            __rustier_register_buffer(allocation.view, allocation);@
+            return allocation.view;@
         }}@
-        function __rustier_alloc_typed_array(type, count) {{
+        function __rustier_alloc_buffer(type, count) {{
             const bytes = count * type.size;@
-            if (bytes > {max_bytes}) throw new RangeError("Typed array is too large for Wasm");@
+            if (bytes > {max_bytes}) throw new RangeError("Buffer is too large for Wasm");@
 
             const length = {encode_len};@
-            const address = __rustier_exports.__rustier_alloc_array_bytes(length);@
-            if (!address) throw new RangeError("Could not allocate Rustier typed array");@
+            const address = __rustier_exports.__rustier_alloc_buffer_bytes(length);@
+            if (!address) throw new RangeError("Could not allocate Rustier buffer");@
 
             try {{
-                const allocation = __rustier_view_typed_array(type, count, address);@
-                __rustier_register_typed_array(allocation.array, allocation);@
-                return allocation.array;@
+                const allocation = __rustier_view_buffer(type, count, address);@
+                __rustier_register_buffer(allocation.view, allocation);@
+                return allocation.view;@
             }} catch (error) {{
-                __rustier_exports.__rustier_free_array_bytes(address, length);@
+                __rustier_exports.__rustier_free_buffer_bytes(address, length);@
                 throw error;@
             }}
         }}@
-        function __rustier_current_typed_array(array) {{
-            const allocation = __rustier_get_typed_array(array);@
-            const buffer = __rustier_typed_array_memory ?? __rustier_array_memory.buffer;@
-            if (allocation.array.buffer !== buffer) {{
-                allocation.array = new allocation.type.constructor(buffer, allocation.offset, allocation.count);@
+        function __rustier_current_buffer_view(buffer) {{
+            const allocation = __rustier_get_buffer(buffer);@
+            const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
+            if (allocation.view.buffer !== backing) {{
+                allocation.view = new allocation.type.constructor(backing, allocation.offset, allocation.count);@
             }}@
-            return allocation.array;@
+            return allocation.view;@
         }}@
-        function __rustier_free_typed_array(array) {{
-            const allocation = __rustier_get_typed_array(array);@
+        function __rustier_free_buffer(buffer) {{
+            const allocation = __rustier_get_buffer(buffer);@
             if (allocation === undefined) return;@
-            __rustier_unregister_typed_array(array);@
-            __rustier_exports.__rustier_free_array_bytes(allocation.address, allocation.length);@
+            __rustier_unregister_buffer(buffer);@
+            __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.length);@
         }}@
     )
 }
 
-pub(super) fn render_typed_arrays_rs() -> impl FragmentOnce {
+pub(super) fn render_buffers_rs() -> impl FragmentOnce {
     frag!(
         #[unsafe(no_mangle)]@
-        pub extern "C" fn __rustier_alloc_array_bytes(len: usize) -> usize {{
-            ::rustier_runtime::transport::wasm::allocate_typed_array_bytes(len).expose_provenance()@
+        pub extern "C" fn __rustier_alloc_buffer_bytes(len: usize) -> usize {{
+            ::rustier_runtime::transport::wasm::allocate_buffer_bytes(len).expose_provenance()@
         }}@
         #[unsafe(no_mangle)]@
-        pub unsafe extern "C" fn __rustier_free_array_bytes(address: usize, len: usize) {{
+        pub unsafe extern "C" fn __rustier_free_buffer_bytes(address: usize, len: usize) {{
             unsafe {{
-                ::rustier_runtime::transport::wasm::free_typed_array_bytes(
+                ::rustier_runtime::transport::wasm::free_buffer_bytes(
                     ::std::ptr::with_exposed_provenance_mut(address), len
                 )
             }}@
