@@ -6,7 +6,7 @@ import { applyEdits } from '../src/edits.ts'
 import { uiBackends, uiFixtures, uiPlatforms, type Platform } from './ui-fixtures.ts'
 
 const rootDir = fileURLToPath(new URL('../.rustier/ui/', import.meta.url))
-const cases = uiFixtures().map(fixture => ({
+const cases = uiFixtures().filter(fixture => !fixture.run || fixture.outputs.size > 0).map(fixture => ({
   ...fixture,
   id: `${fixture.name}.${fixture.sourceType}`,
   actual: new Map<string, string>(),
