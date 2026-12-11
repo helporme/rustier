@@ -1,4 +1,5 @@
 (() => {
+  const missingOwnField = Symbol();
   const values = [];
   let next = 0;
   let memory;
@@ -110,6 +111,36 @@
     return __rustier_js_insert({});
   }
 
+  function __rustier_js_own_field(handle, ptr, len, failed) {
+    try {
+      const object = values[handle >>> 0];
+      const value = __rustier_get_owned_field(object, stringFromMemory(ptr, len), missingOwnField);
+      return value === missingOwnField ? -1 : __rustier_js_insert(value);
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
+  function __rustier_js_define_field(handle, ptr, len, value, failed) {
+    try {
+      Object.defineProperty(values[handle >>> 0], stringFromMemory(ptr, len), {
+        __proto__: null, value: values[value >>> 0], writable: true, enumerable: true, configurable: true
+      });
+      return 0;
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
+  function __rustier_js_set_array_index(handle, index, value, failed) {
+    try {
+      values[handle >>> 0][index >>> 0] = values[value >>> 0];
+      return 0;
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
   function __rustier_js_type_of(handle) {
     const value = values[handle >>> 0];
     if (value === null)
@@ -156,13 +187,28 @@
     bytes.set(values[handle >>> 0]);
   }
 
+  function __rustier_js_attach_typed_array(kind, count, address, failed) {
+    try {
+      return __rustier_js_insert(__rustier_attach_wasm_typed_array(kind, count, address));
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
+  function __rustier_js_unregister_typed_array(handle) {
+    return __rustier_unregister_typed_array(values[handle >>> 0]);
+  }
+
   function __rustier_js_read_typed_array(handle, ptr) {
-    const allocation = values[handle >>> 0];
+    const allocation = __rustier_get_typed_array(values[handle >>> 0]);
+    if (allocation === undefined) return false;
+
     const offset = memoryIndex(ptr);
     const view = new DataView(memory.buffer);
     view.setBigUint64(offset, BigInt(allocation.offset), true);
     view.setBigUint64(offset + 8, BigInt(allocation.bytes), true);
     view.setBigUint64(offset + 16, BigInt(allocation.kind), true);
+    return true;
   }
 
   function valueResult(failed, result, error) {
@@ -233,12 +279,17 @@
     __rustier_js_null,
     __rustier_js_undefined,
     __rustier_js_new_object,
+    __rustier_js_own_field,
+    __rustier_js_define_field,
+    __rustier_js_set_array_index,
     __rustier_js_type_of,
     __rustier_js_number,
     __rustier_js_boolean,
     __rustier_js_string_encode,
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
+    __rustier_js_attach_typed_array,
+    __rustier_js_unregister_typed_array,
     __rustier_js_read_typed_array,
     __rustier_js_exception_message,
     __rustier_js_clone_ref,

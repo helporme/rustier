@@ -3,12 +3,38 @@
 use std::marker::PhantomData;
 
 use crate::{
+    JsCallError,
+    js_call::expose_handle,
     rust_handles::{HandleMut, HandleRef, RustHandle},
     transport::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle},
 };
 
 pub use crate::transport::{JsTypedArrayKind, JsValueType};
 pub use crate::{FromJs, ToJs};
+
+mod sealed {
+    pub trait TypedArrayElement {}
+}
+
+/// A Rust number with a corresponding JavaScript typed-array element kind.
+pub trait JsTypedArrayElement: sealed::TypedArrayElement + Copy + Default {
+    #[doc(hidden)]
+    const KIND: JsTypedArrayKind;
+}
+
+macro_rules! typed_array_elements {
+    ($($ty:ty => $kind:ident),+ $(,)?) => {$(
+        impl sealed::TypedArrayElement for $ty {}
+        impl JsTypedArrayElement for $ty {
+            const KIND: JsTypedArrayKind = JsTypedArrayKind::$kind;
+        }
+    )+};
+}
+
+typed_array_elements!(
+    i8 => I8, u8 => U8, i16 => I16, u16 => U16, i32 => I32, u32 => U32,
+    i64 => I64, u64 => U64, f32 => F32, f64 => F64,
+);
 
 /// A non-owning handle to a JavaScript environment.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]
@@ -49,6 +75,17 @@ impl JsEnv {
     pub fn new_object(&self) -> JsValue {
         self.0.new_object().into()
     }
+
+    /// Allocates a zero-initialized buffer without executing JavaScript.
+    pub fn new_typed_array<T: JsTypedArrayElement>(
+        &self,
+        len: usize,
+    ) -> Result<JsTypedArray<T>, JsCallError> {
+        Ok(JsTypedArray {
+            handle: self.0.new_typed_array(T::KIND, len)?,
+            marker: PhantomData,
+        })
+    }
 }
 
 impl From<JsEnvHandle> for JsEnv {
@@ -78,46 +115,21 @@ impl JsValue {
         self.handle.env().into()
     }
 
-    /// Gets the metadata for a live array allocated by this Rustier bridge.
-    pub fn as_typed_array(&self) -> Option<JsTypedArray<'_>> {
-        let allocation = crate::js!(return __rustier_get_typed_array(@{self.clone()}))
-            .at(self.env())
-            .ok()?;
-        if allocation.type_of() == JsValueType::Undefined {
-            return None;
-        }
-
-        Some(JsTypedArray {
-            handle: allocation.handle.typed_array_handle()?,
-            marker: PhantomData,
-        })
+    /// Returns a handle to a live, registered typed array of the requested
+    /// element type, without copying its contents.
+    pub fn as_typed_array<T: JsTypedArrayElement>(&self) -> Option<JsTypedArray<T>> {
+        JsTypedArray::from_js(self.clone()).ok()
     }
 
     /// Returns a typed owner of a Rustier handle from this bridge.
     /// A move or a conflicting borrow can still prevent access to its value.
-    pub fn as_rust_handle<T: 'static>(&self) -> Option<RsValueHandle<T>> {
-        let address = crate::js!(
-            const value = @{self.clone()};
-            if (__rustier_has_handle(value)) {
-                return value[" __UNSAFE_ptr"];
-            }
-        )
-        .at(self.env())
-        .ok()?
-        .as_usize()?;
-
-        // Only this bridge's branded objects can return an address. Their pointer
-        // is immutable, and `self` roots the JS owner until we acquire our own Rc.
-        let handle = unsafe { RustHandle::clone_from_raw(address) };
-        handle.is::<T>().then_some(RsValueHandle {
-            handle,
-            marker: PhantomData,
-        })
+    pub fn as_rust_value<T: 'static>(&self) -> Option<RsValueHandle<T>> {
+        RsValueHandle::from_js(self.clone()).ok()
     }
 
-    /// Whether this is a Rustier handle created for `T`, even if `T` has been moved.
-    pub fn is_rust_handle<T: 'static>(&self) -> bool {
-        self.as_rust_handle::<T>().is_some()
+    /// Alias for [`Self::as_rust_value`].
+    pub fn as_rust_handle<T: 'static>(&self) -> Option<RsValueHandle<T>> {
+        self.as_rust_value()
     }
 
     /// The type of this value without converting it.
@@ -202,6 +214,22 @@ impl JsValue {
     pub fn to_string(&self) -> Option<String> {
         self.handle.to_string()
     }
+
+    /// Reads an own property, invoking its getter if present. An inherited
+    /// property is absent, and an own `undefined` value is still present.
+    pub fn own_field(&self, key: &str) -> Result<Option<Self>, JsCallError> {
+        Ok(self.handle.own_field(key)?.map(Into::into))
+    }
+
+    /// Defines a writable, enumerable, configurable own data property
+    /// without invoking an inherited setter.
+    pub fn define_field(&self, key: &str, value: &Self) -> Result<(), JsCallError> {
+        Ok(self.handle.define_field(key, &value.handle)?)
+    }
+
+    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsCallError> {
+        Ok(self.handle.set_array_index(index, &value.handle)?)
+    }
 }
 
 impl From<JsValueHandle> for JsValue {
@@ -216,45 +244,84 @@ impl From<JsValue> for JsValueHandle {
     }
 }
 
-/// Metadata for a registered array. Keeping this descriptor alive does not
-/// prevent JavaScript from freeing or detaching the allocation.
+/// A typed buffer managed by Rustier. After exposing it to JavaScript, release
+/// it with `free`; dropping a Rust view does not invalidate JavaScript aliases.
 #[derive(Debug)]
-pub struct JsTypedArray<'a> {
+pub struct JsTypedArray<T: JsTypedArrayElement> {
     handle: JsTypedArrayHandle,
-    marker: PhantomData<&'a JsValue>,
+    marker: PhantomData<T>,
 }
 
-impl JsTypedArray<'_> {
-    pub fn kind(&self) -> JsTypedArrayKind {
-        self.handle.kind
+impl<T: JsTypedArrayElement> JsTypedArray<T> {
+    /// Returns the number of elements when this view was obtained.
+    pub fn len(&self) -> usize {
+        self.handle.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.handle.is_empty()
     }
 
     pub fn byte_len(&self) -> usize {
-        self.handle.byte_len
+        self.len() * std::mem::size_of::<T>()
     }
 
-    pub fn as_ptr(&self) -> *const u8 {
-        self.handle.data.as_ptr()
+    pub fn as_ptr(&self) -> *const T {
+        self.handle.ptr().cast()
     }
 
-    pub fn as_mut_ptr(&mut self) -> *mut u8 {
-        self.handle.data.as_ptr()
+    pub fn as_mut_ptr(&mut self) -> *mut T {
+        self.handle.mut_ptr().cast()
     }
 
     /// # Safety
     /// The allocation must remain live and attached for the lifetime of the
     /// slice. No other access may write to its region during that lifetime,
     /// including from JavaScript or from another descriptor.
-    pub unsafe fn as_bytes(&self) -> &[u8] {
-        unsafe { std::slice::from_raw_parts(self.as_ptr(), self.byte_len()) }
+    pub unsafe fn as_slice(&self) -> &[T] {
+        unsafe { std::slice::from_raw_parts(self.as_ptr(), self.len()) }
     }
 
     /// # Safety
     /// The allocation must remain live and attached for the lifetime of the
     /// slice. No other access may read or write its region during that lifetime,
     /// including from JavaScript or from another descriptor.
-    pub unsafe fn as_bytes_mut(&mut self) -> &mut [u8] {
-        unsafe { std::slice::from_raw_parts_mut(self.as_mut_ptr(), self.byte_len()) }
+    pub unsafe fn as_mut_slice(&mut self) -> &mut [T] {
+        unsafe { std::slice::from_raw_parts_mut(self.as_mut_ptr(), self.len()) }
+    }
+
+    /// Releases the backing storage.
+    ///
+    /// # Safety
+    /// No Rust borrow or JavaScript view of this storage may be used afterward.
+    pub unsafe fn free(self) -> Result<(), JsCallError> {
+        Ok(unsafe { self.handle.free()? })
+    }
+}
+
+impl<T: JsTypedArrayElement> ToJs for JsTypedArray<T> {
+    fn to_js(mut self, env: JsEnv) -> Result<JsValue, JsCallError> {
+        (&mut self).to_js(env)
+    }
+}
+
+impl<T: JsTypedArrayElement> ToJs for &mut JsTypedArray<T> {
+    fn to_js(self, env: JsEnv) -> Result<JsValue, JsCallError> {
+        Ok(self.handle.as_js_handle(env.into())?.into())
+    }
+}
+
+impl<T: JsTypedArrayElement> FromJs for JsTypedArray<T> {
+    fn from_js(value: JsValue) -> Result<Self, JsCallError> {
+        let handle = JsTypedArrayHandle::from_js_handle(value.into())
+            .filter(|handle| handle.kind() == T::KIND)
+            .ok_or_else(|| {
+                JsCallError::new("expected a live registered typed array of the requested kind")
+            })?;
+        Ok(Self {
+            handle,
+            marker: PhantomData,
+        })
     }
 }
 
@@ -278,5 +345,40 @@ impl<T: 'static> RsValueHandle<T> {
     /// Moves the value out once, provided there are no outstanding borrows.
     pub fn take(&self) -> Option<T> {
         self.handle.take().ok()
+    }
+}
+
+impl<T: 'static> FromJs for RsValueHandle<T> {
+    fn from_js(value: JsValue) -> Result<Self, JsCallError> {
+        let address = crate::js!(
+            const value = @{value.clone()};
+            if (__rustier_has_handle(value)) {
+                return value[" __UNSAFE_ptr"];
+            }
+        )
+        .at(value.env())?
+        .as_usize()
+        .ok_or_else(|| JsCallError::new("expected a registered Rust handle"))?;
+
+        // The brand identifies an immutable pointer, and `value` roots its
+        // JavaScript owner until we acquire our own reference.
+        let handle = unsafe { RustHandle::clone_from_raw(address) };
+        if !handle.is::<T>() {
+            return Err(JsCallError::new(format!(
+                "expected Rust handle for `{}`",
+                std::any::type_name::<T>()
+            )));
+        }
+
+        Ok(Self {
+            handle,
+            marker: PhantomData,
+        })
+    }
+}
+
+impl<T: 'static> ToJs for RsValueHandle<T> {
+    fn to_js(self, env: JsEnv) -> Result<JsValue, JsCallError> {
+        expose_handle(self.handle, env)
     }
 }

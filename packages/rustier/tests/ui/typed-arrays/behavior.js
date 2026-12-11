@@ -9,13 +9,13 @@ const isWasm = rs`cfg!(target_family = "wasm")`
 
 const recognizes = input => rs`
   let value: JsValue = ${input};
-  value.as_typed_array().is_some()
+  rustier::JsTypedArray::<u8>::from_js(value).is_ok()
 `
 
 const readFirstByte = input => rs`
   let value: JsValue = ${input};
-  let array = value.as_typed_array().unwrap();
-  unsafe { array.as_bytes()[0] }
+  let array = rustier::JsTypedArray::<u8>::from_js(value).unwrap();
+  unsafe { array.as_slice()[0] }
 `
 
 test('JavaScript and Rust read and write the same bytes', () => {
@@ -27,8 +27,8 @@ test('JavaScript and Rust read and write the same bytes', () => {
 
     expect(rs`
       let value: JsValue = ${bytes};
-      let mut array = value.as_typed_array().unwrap();
-      let bytes = unsafe { array.as_bytes_mut() };
+      let mut array = rustier::JsTypedArray::<u8>::from_js(value).unwrap();
+      let bytes = unsafe { array.as_mut_slice() };
       bytes[1] += bytes[2];
       bytes[1]
     `).toBe(49)
@@ -57,10 +57,24 @@ test.each([
 
     expect(rs`
       let value: JsValue = ${array};
-      let array = value.as_typed_array().unwrap();
-      let kind = format!("{:?}", array.kind()).to_ascii_lowercase();
-      js!(return [@{kind}, @{array.byte_len() as u32}])
-    `).toEqual([kind, 3 * Constructor.BYTES_PER_ELEMENT])
+      let kind: String = ${kind};
+      fn byte_len<T: rustier::JsTypedArrayElement>(value: &JsValue) -> u32 {
+        rustier::JsTypedArray::<T>::from_js(value.clone()).unwrap().byte_len() as u32
+      }
+      match kind.as_str() {
+        "i8" => byte_len::<i8>(&value),
+        "u8" => byte_len::<u8>(&value),
+        "i16" => byte_len::<i16>(&value),
+        "u16" => byte_len::<u16>(&value),
+        "i32" => byte_len::<i32>(&value),
+        "u32" => byte_len::<u32>(&value),
+        "i64" => byte_len::<i64>(&value),
+        "u64" => byte_len::<u64>(&value),
+        "f32" => byte_len::<f32>(&value),
+        "f64" => byte_len::<f64>(&value),
+        _ => unreachable!(),
+      }
+    `).toBe(3 * Constructor.BYTES_PER_ELEMENT)
   } finally {
     free(array)
   }
@@ -88,8 +102,8 @@ test('produces an empty Rust slice for a zero-length allocation', () => {
     expect(empty.length).toBe(0)
     expect(rs`
       let value: JsValue = ${empty};
-      let array = value.as_typed_array().unwrap();
-      unsafe { array.as_bytes().is_empty() }
+      let array = rustier::JsTypedArray::<u16>::from_js(value).unwrap();
+      unsafe { array.as_slice().is_empty() }
     `).toBe(true)
   } finally {
     free(empty)

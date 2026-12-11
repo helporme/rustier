@@ -3,9 +3,9 @@
 use std::{any::Any, error::Error, fmt};
 
 use crate::{
-    JsEnv, JsValue,
+    JsEnv, JsValue, js,
     rust_handles::RustHandle,
-    transport::{JsEnvHandle, JsValueHandle},
+    transport::{JsEnvHandle, JsHandleError, JsValueHandle},
 };
 
 /// An error from executing a `js!` call. A thrown JavaScript string or an
@@ -45,6 +45,15 @@ impl From<JsValue> for JsCallError {
     }
 }
 
+impl From<JsHandleError> for JsCallError {
+    fn from(error: JsHandleError) -> Self {
+        match error {
+            JsHandleError::Message(message) => Self::new(message),
+            JsHandleError::Exception(value) => Self::from(JsValue::from(value)),
+        }
+    }
+}
+
 /// Inference marker used by `js!` to reject direct reference inputs. For a
 /// reference both implementations apply, so the marker cannot be inferred.
 pub trait OwnedInput<Marker> {}
@@ -52,14 +61,17 @@ impl<T> OwnedInput<()> for T {}
 impl<T: ?Sized> OwnedInput<&()> for &T {}
 impl<T: ?Sized> OwnedInput<&()> for &mut T {}
 
-// Distinguish an explicitly handled field (even a String or JsValue) from an
-// ordinary interpolation, without changing how its contained type is stored.
-struct HandleInput(RustHandle);
+/// Tells `js!` to export this existing `RustHandle` and don’t put it inside a new one.
+struct ExposeHandleAsIs(RustHandle);
 
 #[doc(hidden)]
 pub fn write_handle<T: 'static>(value: T, env: JsEnv) -> Result<JsValue, JsCallError> {
-    let input = HandleInput(RustHandle::new(value));
-    crate::js!(return @{input}).at(env)
+    expose_handle(RustHandle::new(value), env)
+}
+
+pub(crate) fn expose_handle(handle: RustHandle, env: JsEnv) -> Result<JsValue, JsCallError> {
+    let input = ExposeHandleAsIs(handle);
+    js!(return @{input}).at(env)
 }
 
 /// An evaluated interpolation held by a deferred `js!` call until execution.
@@ -121,7 +133,7 @@ impl Input {
         if let Some(v) = any.downcast_mut::<Option<JsValue>>() {
             return Self::Value(v.take().unwrap());
         }
-        if let Some(handle) = any.downcast_mut::<Option<HandleInput>>() {
+        if let Some(handle) = any.downcast_mut::<Option<ExposeHandleAsIs>>() {
             return Self::Rust(handle.take().unwrap().0);
         }
         Self::Rust(RustHandle::new(owned.unwrap()))

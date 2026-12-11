@@ -1,8 +1,13 @@
 //! Low-level handles for WebAssembly environments and JavaScript values.
 
-use std::{marker::PhantomData, rc::Rc};
+use std::{
+    alloc::{Layout, alloc_zeroed, dealloc},
+    marker::PhantomData,
+    ptr::NonNull,
+    rc::Rc,
+};
 
-use super::{JsTypedArrayHandle, JsTypedArrayKind, JsValueType};
+use super::{JsHandleError, JsTypedArrayKind, JsValueType, TypedArrayData};
 
 // This import-module name must match the key generated in rustier_compiler's codegen/transport/wasm.rs.
 #[link(wasm_import_module = "./rustier-wasm-rt.mjs")]
@@ -22,13 +27,29 @@ unsafe extern "C" {
     fn __rustier_js_null() -> u32;
     fn __rustier_js_undefined() -> u32;
     fn __rustier_js_new_object() -> u32;
+    fn __rustier_js_own_field(handle: u32, key: *const u8, len: usize, failed: *mut u32) -> f64;
+    fn __rustier_js_define_field(
+        handle: u32,
+        key: *const u8,
+        len: usize,
+        value: u32,
+        failed: *mut u32,
+    ) -> u32;
+    fn __rustier_js_set_array_index(handle: u32, index: u32, value: u32, failed: *mut u32) -> u32;
     fn __rustier_js_type_of(handle: u32) -> JsValueType;
     fn __rustier_js_number(handle: u32) -> f64;
     fn __rustier_js_boolean(handle: u32) -> bool;
     fn __rustier_js_string_encode(handle: u32) -> u32;
     fn __rustier_js_buffer_length(handle: u32) -> f64;
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
-    fn __rustier_js_read_typed_array(handle: u32, fields: *mut [u64; 3]);
+    fn __rustier_js_read_typed_array(handle: u32, fields: *mut [u64; 3]) -> bool;
+    fn __rustier_js_attach_typed_array(
+        kind: u32,
+        len: usize,
+        address: usize,
+        failed: *mut u32,
+    ) -> u32;
+    fn __rustier_js_unregister_typed_array(handle: u32) -> bool;
     fn __rustier_js_exception_message(handle: u32) -> u32;
     fn __rustier_js_clone_ref(handle: u32) -> u32;
     fn __rustier_js_drop_ref(handle: u32);
@@ -102,6 +123,20 @@ impl JsEnvHandle {
         JsValueHandle(unsafe { __rustier_js_new_object() }, PhantomData)
     }
 
+    pub fn new_typed_array(
+        &self,
+        kind: JsTypedArrayKind,
+        len: usize,
+    ) -> Result<JsTypedArrayHandle, JsHandleError> {
+        let bytes = len
+            .checked_mul(kind.item_size())
+            .filter(|&bytes| bytes <= isize::MAX as usize)
+            .ok_or(JsHandleError::Message("typed array too long"))?;
+        let data = TypedArrayData::new(allocate_typed_array_bytes(bytes), bytes, kind)
+            .ok_or(JsHandleError::Message("could not allocate typed array"))?;
+        Ok(JsTypedArrayHandle { data, value: None })
+    }
+
     pub fn set_error(&self, error: super::TransportError) {
         let message = error.as_ref();
 
@@ -112,7 +147,147 @@ impl JsEnvHandle {
 #[derive(Debug)]
 pub struct JsValueHandle(u32, PhantomData<Rc<()>>);
 
+#[derive(Debug)]
+pub struct JsTypedArrayHandle {
+    data: TypedArrayData,
+    value: Option<JsValueHandle>,
+}
+
+impl JsTypedArrayHandle {
+    pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
+        let mut fields = [0u64; 3];
+        if !unsafe { __rustier_js_read_typed_array(value.0, &mut fields) } {
+            return None;
+        }
+
+        let [address, byte_len, kind] = fields;
+        let kind = JsTypedArrayKind::from_raw(u32::try_from(kind).ok()?)?;
+        let data = std::ptr::with_exposed_provenance_mut(usize::try_from(address).ok()?);
+        let data = TypedArrayData::new(data, usize::try_from(byte_len).ok()?, kind)?;
+        Some(Self {
+            data,
+            value: Some(value),
+        })
+    }
+
+    pub fn kind(&self) -> JsTypedArrayKind {
+        self.data.kind
+    }
+
+    pub fn len(&self) -> usize {
+        self.data.byte_len / self.data.kind.item_size()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn ptr(&self) -> *const u8 {
+        self.data.data.as_ptr()
+    }
+
+    pub fn mut_ptr(&mut self) -> *mut u8 {
+        self.data.data.as_ptr()
+    }
+
+    pub fn as_js_handle(&mut self, _env: JsEnvHandle) -> Result<JsValueHandle, JsHandleError> {
+        if let Some(value) = &self.value {
+            return Ok(value.clone());
+        }
+
+        let mut failed = 0;
+        let address = self.data.data.as_ptr().expose_provenance();
+        let raw = unsafe {
+            __rustier_js_attach_typed_array(self.kind() as u32, self.len(), address, &mut failed)
+        };
+        let value = JsValueHandle(raw, PhantomData);
+        if failed != 0 {
+            return Err(value.into());
+        }
+
+        self.value = Some(value.clone());
+        Ok(value)
+    }
+
+    /// # Safety
+    /// No Rust or JavaScript view of this storage may be used afterward.
+    pub unsafe fn free(self) -> Result<(), JsHandleError> {
+        if let Some(value) = &self.value
+            && unsafe { __rustier_js_unregister_typed_array(value.0) }
+        {
+            unsafe { free_typed_array_bytes(self.data.data.as_ptr(), self.data.byte_len) };
+        }
+        Ok(())
+    }
+}
+
+impl Drop for JsTypedArrayHandle {
+    fn drop(&mut self) {
+        if self.value.is_none() {
+            unsafe { free_typed_array_bytes(self.data.data.as_ptr(), self.data.byte_len) };
+        }
+    }
+}
+
+#[doc(hidden)]
+pub fn allocate_typed_array_bytes(len: usize) -> *mut u8 {
+    if len == 0 {
+        return NonNull::<u64>::dangling().cast().as_ptr();
+    }
+    match Layout::from_size_align(len, 8) {
+        Ok(layout) => unsafe { alloc_zeroed(layout) },
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// The pointer and length must come from `allocate_typed_array_bytes` and the allocation must be live.
+#[doc(hidden)]
+pub unsafe fn free_typed_array_bytes(data: *mut u8, len: usize) {
+    if len != 0 {
+        let layout = unsafe { Layout::from_size_align_unchecked(len, 8) };
+        unsafe { dealloc(data, layout) };
+    }
+}
+
 impl JsValueHandle {
+    pub(crate) fn own_field(&self, key: &str) -> Result<Option<Self>, JsHandleError> {
+        let mut failed = 0;
+        let raw = unsafe { __rustier_js_own_field(self.0, key.as_ptr(), key.len(), &mut failed) };
+        if raw == -1.0 {
+            return Ok(None);
+        }
+
+        let result = Self(raw as u32, PhantomData);
+        if failed != 0 {
+            Err(result.into())
+        } else {
+            Ok(Some(result))
+        }
+    }
+
+    pub(crate) fn define_field(&self, key: &str, value: &Self) -> Result<(), JsHandleError> {
+        let mut failed = 0;
+        let raw = unsafe {
+            __rustier_js_define_field(self.0, key.as_ptr(), key.len(), value.0, &mut failed)
+        };
+        if failed != 0 {
+            Err(Self(raw, PhantomData).into())
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsHandleError> {
+        let mut failed = 0;
+        let raw = unsafe { __rustier_js_set_array_index(self.0, index, value.0, &mut failed) };
+        if failed != 0 {
+            Err(Self(raw, PhantomData).into())
+        } else {
+            Ok(())
+        }
+    }
+
     /// Borrows the value's slot in this Wasm instance without transferring it
     /// to JavaScript. The handle must stay alive while the slot is in use.
     pub fn as_raw(&self) -> u32 {
@@ -156,30 +331,6 @@ impl JsValueHandle {
 
     pub fn as_bool(&self) -> Option<bool> {
         (self.type_of() == JsValueType::Boolean).then(|| unsafe { __rustier_js_boolean(self.0) })
-    }
-
-    pub(crate) fn typed_array_handle(&self) -> Option<JsTypedArrayHandle> {
-        let mut fields = [0u64; 3];
-        unsafe { __rustier_js_read_typed_array(self.0, &mut fields) };
-
-        let [address, byte_len, kind] = fields;
-        let kind = [
-            JsTypedArrayKind::I8,
-            JsTypedArrayKind::U8,
-            JsTypedArrayKind::I16,
-            JsTypedArrayKind::U16,
-            JsTypedArrayKind::I32,
-            JsTypedArrayKind::U32,
-            JsTypedArrayKind::I64,
-            JsTypedArrayKind::U64,
-            JsTypedArrayKind::F32,
-            JsTypedArrayKind::F64,
-        ]
-        .get(usize::try_from(kind).ok()?)
-        .copied()?;
-        let data = std::ptr::with_exposed_provenance_mut(usize::try_from(address).ok()?);
-
-        JsTypedArrayHandle::new(data, usize::try_from(byte_len).ok()?, kind)
     }
 
     pub fn to_string(&self) -> Option<String> {

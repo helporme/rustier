@@ -40,18 +40,20 @@ impl<'db> Runtime<'db> {
         fragment(|p| {
             let imports = self.js_imports(db);
             render_transport_preamble_js(backend, bin_file_path, &imports).apply(p);
+            frag!(
+                const __rustier_set_prototype = Object.setPrototypeOf;@
+                const __rustier_array_prototype = Object.getPrototypeOf([]);@
+            )
+            .apply(p);
+            include_str!("runtime/own_fields.mjs").apply(p);
             if self.uses_rust_handles(db) {
                 self.render_runtime_handles_preamble_js(db, backend)
                     .apply(p);
             } else {
                 frag!(const __rustier_has_handle = () => false;@).apply(p);
             }
-            if self.uses_typed_arrays(db) {
-                include_str!("runtime/typed_arrays.mjs").apply(p);
-                render_typed_arrays_js(backend).apply(p);
-            } else {
-                frag!(const __rustier_get_typed_array = () => undefined;@).apply(p);
-            }
+            include_str!("runtime/typed_arrays.mjs").apply(p);
+            render_typed_arrays_js(backend).apply(p);
             self.render_js_imports(db, backend, &imports).apply(p);
             for macro_ in self
                 .rs_macros(db)
@@ -72,9 +74,7 @@ impl<'db> Runtime<'db> {
                 self.render_runtime_handles_preamble_rs(db, backend)
                     .apply(p);
             }
-            if self.uses_typed_arrays(db) {
-                render_typed_arrays_rs(backend).apply(p);
-            }
+            render_typed_arrays_rs(db, backend).apply(p);
             let imports = self.js_imports(db);
             let registration = self.render_rs_imports(db, backend, &imports, p);
             if self

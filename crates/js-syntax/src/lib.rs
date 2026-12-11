@@ -1,6 +1,6 @@
 use oxc_ast::ast::{FunctionBody, ReturnStatement};
 use oxc_ast_visit::Visit;
-use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, LineColumn, Spacing, TokenStream, TokenTree};
 
 pub struct ParsedJsMacro {
     pub body: String,
@@ -58,15 +58,30 @@ fn render(
     inputs: &mut Vec<TokenStream>,
 ) -> Result<(), &'static str> {
     let mut tokens = stream.into_iter();
-    let mut end: Option<LineColumn> = None;
+    let mut previous_end: Option<LineColumn> = None;
+    let mut joint = true;
     while let Some(token) = tokens.next() {
         let start = token.span().start();
-        if end.is_some_and(|end| end.line < start.line) {
-            body.push('\n');
-        } else if end.is_some_and(|end| end != start) {
-            body.push(' ');
+        let mut end = token.span().end();
+        let located = start < end;
+        match (previous_end, located) {
+            (Some(previous_end), true) => {
+                if previous_end.line < start.line {
+                    body.push('\n');
+                } else if previous_end != start {
+                    body.push(' ');
+                }
+            }
+            _ if !joint => {
+                // Proc-macro servers can omit locations, but still tell us which
+                // punctuation is joined. In particular, keep `return` separate
+                // from an identifier without splitting operators such as `??`.
+                body.push(' ');
+            }
+            _ => {}
         }
-        end = Some(token.span().end());
+
+        joint = matches!(&token, TokenTree::Punct(p) if p.spacing() == Spacing::Joint);
         match token {
             TokenTree::Punct(p) if p.as_char() == '@' => {
                 let Some(TokenTree::Group(group)) = tokens.next() else {
@@ -75,7 +90,8 @@ fn render(
                 if group.delimiter() != Delimiter::Brace || group.stream().is_empty() {
                     return Err("expected @{Rust expression}");
                 }
-                end = Some(group.span().end());
+                end = group.span().end();
+                joint = false;
                 body.push_str(&format!("(__rustier_input_{})", inputs.len()));
                 inputs.push(group.stream());
             }
@@ -95,6 +111,57 @@ fn render(
             }
             other => body.push_str(&other.to_string()),
         }
+        previous_end = located.then_some(end);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proc_macro2::{Group, Span};
+
+    fn without_locations(stream: TokenStream) -> TokenStream {
+        stream
+            .into_iter()
+            .map(|mut token| {
+                if let TokenTree::Group(group) = token {
+                    token = TokenTree::Group(Group::new(
+                        group.delimiter(),
+                        without_locations(group.stream()),
+                    ));
+                }
+                token.set_span(Span::call_site());
+                token
+            })
+            .collect()
+    }
+
+    #[test]
+    fn source_less_tokens_keep_return_keywords_and_joined_operators() {
+        for (source, returns) in [
+            ("return Object.entries(@{input});", true),
+            ("const x = @{input}; if (x != null) return x;", true),
+            ("return @{input}?.child ?? 0;", true),
+            ("function inner() { return 3; } inner();", false),
+            ("return;", false),
+            ("Object.assign(@{object}, @{fields});", false),
+        ] {
+            let parsed = ParsedJsMacro::parse(without_locations(source.parse().unwrap())).unwrap();
+            assert_eq!(returns_value(&parsed.body), returns, "{}", parsed.body);
+            for operator in ["?.", "??"] {
+                if source.contains(operator) {
+                    assert!(parsed.body.contains(operator), "{}", parsed.body);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn located_tokens_keep_line_sensitive_returns() {
+        let parsed =
+            ParsedJsMacro::parse("return\nObject.keys(@{input});".parse().unwrap()).unwrap();
+        assert!(parsed.body.starts_with("return\n"));
+        assert!(!returns_value(&parsed.body));
+    }
 }

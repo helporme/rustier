@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_c28f88f165ecd302b320140296a33884268ba2f760a1b06e6803d46c0362cfd6(
+unsafe extern "C" fn __rustier_fcb2e38afeb8ae8090edede5f4dddadbe5a0da30a95cd398d8bb12957e724cd6(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -49,8 +49,8 @@ unsafe extern "C" fn __rustier_c28f88f165ecd302b320140296a33884268ba2f760a1b06e6
 				let __rustier_output =(|| -> () {
 
   let value: JsValue = __rustier_arg_0;
-  let mut array = value.as_typed_array().unwrap();
-  let first = &mut unsafe { array.as_bytes_mut() }[0];
+  let mut array = rustier::JsTypedArray::<u8>::from_js(value).unwrap();
+  let first = &mut unsafe { array.as_mut_slice() }[0];
   *first = first.wrapping_add(1);
 
 				})();

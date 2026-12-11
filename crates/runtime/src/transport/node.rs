@@ -2,6 +2,7 @@
 
 use std::{
     any::TypeId,
+    cell::OnceCell,
     cmp::Ordering,
     ffi::c_void,
     hash::{Hash, Hasher},
@@ -20,7 +21,16 @@ use napi_sys::{
     napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
-use super::{JsTypedArrayHandle, JsTypedArrayKind, JsValueType};
+use super::{JsHandleError, JsTypedArrayKind, JsValueType, TransportError, TypedArrayData};
+
+static TYPED_ARRAY_BRAND: u8 = 0;
+
+fn typed_array_brand() -> napi_sys::napi_type_tag {
+    napi_sys::napi_type_tag {
+        lower: ptr::addr_of!(TYPED_ARRAY_BRAND) as usize as u64,
+        upper: 0x726573746965725f,
+    }
+}
 
 /// A non-owning handle to a Node-API environment.
 #[derive(Debug, Clone, Copy)]
@@ -49,8 +59,14 @@ impl Hash for JsEnvHandle {
 }
 
 #[repr(C)]
-struct CallbackData<T> {
+struct CallbackDataHeader {
     kind: TypeId,
+    own_field: OnceCell<NodeFunction>,
+}
+
+#[repr(C)]
+struct CallbackData<T> {
+    header: CallbackDataHeader,
     state: T,
 }
 
@@ -68,7 +84,10 @@ impl JsEnvHandle {
         }
 
         let data = Box::into_raw(Box::new(CallbackData {
-            kind: TypeId::of::<T>(),
+            header: CallbackDataHeader {
+                kind: TypeId::of::<T>(),
+                own_field: OnceCell::new(),
+            },
             state,
         }))
         .cast();
@@ -85,9 +104,23 @@ impl JsEnvHandle {
     /// # Safety
     /// The borrow must end before Node starts cleaning up this environment.
     pub unsafe fn static_data<T: 'static>(&self) -> Option<&T> {
-        // All CallbackData allocations start with the same repr(C) type tag.
-        let kind = unsafe { self.1.cast::<TypeId>().as_ref() }?;
-        (*kind == TypeId::of::<T>()).then(|| unsafe { &(*self.1.cast::<CallbackData<T>>()).state })
+        let header = self.callback_header()?;
+        (header.kind == TypeId::of::<T>())
+            .then(|| unsafe { &(*self.1.cast::<CallbackData<T>>()).state })
+    }
+
+    fn callback_header(&self) -> Option<&CallbackDataHeader> {
+        unsafe { self.1.cast::<CallbackDataHeader>().as_ref() }
+    }
+
+    pub fn bind_own_field(&self, function: JsValueHandle) -> Result<(), TransportError> {
+        let header = self
+            .callback_header()
+            .ok_or(TransportError::Static("Missing Rustier static data"))?;
+        if header.own_field.get().is_none() {
+            let _ = header.own_field.set(NodeFunction::bind(function)?);
+        }
+        Ok(())
     }
 
     /// # Safety
@@ -182,6 +215,44 @@ impl JsEnvHandle {
         })
     }
 
+    pub fn new_typed_array(
+        &self,
+        kind: JsTypedArrayKind,
+        len: usize,
+    ) -> Result<JsTypedArrayHandle, JsHandleError> {
+        let bytes = len
+            .checked_mul(kind.item_size())
+            .filter(|&bytes| bytes <= isize::MAX as usize)
+            .ok_or(JsHandleError::Message("typed array too long"))?;
+        let env = self.into_raw() as napi_env;
+        let _scope = HandleScope {
+            env,
+            raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
+        };
+        let mut data = ptr::null_mut();
+        let buffer = checked(*self, |out| unsafe {
+            napi_sys::napi_create_arraybuffer(env, bytes, &mut data, out)
+        })?;
+        let array = checked(*self, |out| unsafe {
+            napi_sys::napi_create_typedarray(
+                env,
+                native_typed_array_kind(kind),
+                len,
+                buffer,
+                0,
+                out,
+            )
+        })?;
+        checked(*self, |_: *mut ()| unsafe {
+            napi_sys::napi_type_tag_object(env, array, &typed_array_brand())
+        })?;
+        let value = unsafe { JsValueHandle::from_napi_value(array as usize, *self) };
+        Ok(JsTypedArrayHandle {
+            value,
+            data: TypedArrayData::new(data.cast(), bytes, kind).unwrap(),
+        })
+    }
+
     pub fn throw_error(&self, error: super::TransportError) {
         let env = self.into_raw() as napi_env;
         let message = error.as_ref();
@@ -214,6 +285,87 @@ pub struct JsValueHandle {
     raw: napi_ref,
     env: JsEnvHandle,
     _marker: PhantomData<Rc<()>>,
+}
+
+#[derive(Debug)]
+pub struct JsTypedArrayHandle {
+    value: JsValueHandle,
+    data: TypedArrayData,
+}
+
+impl JsTypedArrayHandle {
+    pub fn from_js_handle(value: JsValueHandle) -> Option<Self> {
+        let data = value.with_value(|env, array| {
+            let (native, len, data, _) = typed_array_info(env, array)?;
+            let mut branded = false;
+            let status = unsafe {
+                napi_sys::napi_check_object_type_tag(env, array, &typed_array_brand(), &mut branded)
+            };
+            if status != Status::napi_ok || !branded {
+                return None;
+            }
+
+            use napi_sys::TypedarrayType as Native;
+            let kind = match native {
+                Native::int8_array => JsTypedArrayKind::I8,
+                Native::uint8_array => JsTypedArrayKind::U8,
+                Native::int16_array => JsTypedArrayKind::I16,
+                Native::uint16_array => JsTypedArrayKind::U16,
+                Native::int32_array => JsTypedArrayKind::I32,
+                Native::uint32_array => JsTypedArrayKind::U32,
+                Native::bigint64_array => JsTypedArrayKind::I64,
+                Native::biguint64_array => JsTypedArrayKind::U64,
+                Native::float32_array => JsTypedArrayKind::F32,
+                Native::float64_array => JsTypedArrayKind::F64,
+                _ => return None,
+            };
+            TypedArrayData::new(data.cast(), len.checked_mul(kind.item_size())?, kind)
+        })?;
+        Some(Self { value, data })
+    }
+
+    pub fn kind(&self) -> JsTypedArrayKind {
+        self.data.kind
+    }
+
+    pub fn len(&self) -> usize {
+        self.data.byte_len / self.data.kind.item_size()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn ptr(&self) -> *const u8 {
+        self.data.data.as_ptr()
+    }
+
+    pub fn mut_ptr(&mut self) -> *mut u8 {
+        self.data.data.as_ptr()
+    }
+
+    pub fn as_js_handle(&mut self, env: JsEnvHandle) -> Result<JsValueHandle, JsHandleError> {
+        if self.value.env() != env {
+            return Err(JsHandleError::Message(
+                "JsValue belongs to another environment",
+            ));
+        }
+        Ok(self.value.clone())
+    }
+
+    /// # Safety
+    /// No Rust or JavaScript view of this storage may be used afterward.
+    pub unsafe fn free(self) -> Result<(), JsHandleError> {
+        self.value.with_value(|env, value| {
+            let Some((_, _, _, buffer)) = typed_array_info(env, value) else {
+                return Ok(());
+            };
+            checked(self.value.env(), |_: *mut ()| unsafe {
+                napi_sys::napi_detach_arraybuffer(env, buffer)
+            })
+            .map_err(Into::into)
+        })
+    }
 }
 
 /// A strong reference to a generated JavaScript function, bound once per addon.
@@ -315,53 +467,72 @@ impl JsValueHandle {
         self.env
     }
 
-    pub(crate) fn typed_array_handle(&self) -> Option<JsTypedArrayHandle> {
-        use napi_sys::TypedarrayType as Native;
+    pub(crate) fn own_field(&self, key: &str) -> Result<Option<Self>, JsHandleError> {
+        let function = self
+            .env
+            .callback_header()
+            .and_then(|header| header.own_field.get())
+            .ok_or(JsHandleError::Message(
+                "Rustier imports have not been bound for this environment",
+            ))?;
+        let result = function.call([self.clone(), self.env.new_string(key)])?;
+        Ok(result.decode_optional_array_element())
+    }
 
-        self.with_value(|env, allocation| {
-            let value = call(|out| unsafe {
-                napi_get_named_property(env, allocation, c"array".as_ptr(), out)
+    fn decode_optional_array_element(self) -> Option<Self> {
+        self.with_value(|env, result| {
+            let ty = call(|out| unsafe { napi_typeof(env, result, out) });
+            if ty == ValueType::napi_undefined {
+                return None;
+            }
+
+            let field = call(|out| unsafe { napi_sys::napi_get_element(env, result, 0, out) });
+            Some(unsafe { Self::from_napi_value(field as usize, self.env) })
+        })
+    }
+
+    pub(crate) fn define_field(&self, key: &str, value: &Self) -> Result<(), JsHandleError> {
+        use napi_sys::PropertyAttributes as Attr;
+
+        if self.env != value.env {
+            return Err(JsHandleError::Message(
+                "JsValue belongs to another JavaScript environment",
+            ));
+        }
+
+        self.with_value(|env, object| {
+            let name = call(|out| unsafe {
+                napi_create_string_utf8(env, key.as_ptr().cast(), key.len() as isize, out)
             });
-            let mut native = 0;
-            let mut len = 0;
-            let mut data = ptr::null_mut();
-            let mut buffer = ptr::null_mut();
-            let status = unsafe {
-                napi_sys::napi_get_typedarray_info(
-                    env,
-                    value,
-                    &mut native,
-                    &mut len,
-                    &mut data,
-                    &mut buffer,
-                    ptr::null_mut(),
-                )
+            let property = napi_sys::napi_property_descriptor {
+                utf8name: ptr::null(),
+                name,
+                method: None,
+                getter: None,
+                setter: None,
+                value: value.value(env),
+                attributes: Attr::writable | Attr::enumerable | Attr::configurable,
+                data: ptr::null_mut(),
             };
-            if status != Status::napi_ok {
-                return None;
-            }
-            let mut detached = false;
-            let status =
-                unsafe { napi_sys::napi_is_detached_arraybuffer(env, buffer, &mut detached) };
-            if status != Status::napi_ok || detached {
-                return None;
-            }
+            checked(self.env, |_: *mut ()| unsafe {
+                napi_sys::napi_define_properties(env, object, 1, &property)
+            })
+            .map_err(Into::into)
+        })
+    }
 
-            let kind = match native {
-                Native::int8_array => JsTypedArrayKind::I8,
-                Native::uint8_array => JsTypedArrayKind::U8,
-                Native::int16_array => JsTypedArrayKind::I16,
-                Native::uint16_array => JsTypedArrayKind::U16,
-                Native::int32_array => JsTypedArrayKind::I32,
-                Native::uint32_array => JsTypedArrayKind::U32,
-                Native::bigint64_array => JsTypedArrayKind::I64,
-                Native::biguint64_array => JsTypedArrayKind::U64,
-                Native::float32_array => JsTypedArrayKind::F32,
-                Native::float64_array => JsTypedArrayKind::F64,
-                _ => return None,
-            };
-            let byte_len = len.checked_mul(kind.item_size())?;
-            JsTypedArrayHandle::new(data.cast(), byte_len, kind)
+    pub(crate) fn set_array_index(&self, index: u32, value: &Self) -> Result<(), JsHandleError> {
+        if self.env != value.env {
+            return Err(JsHandleError::Message(
+                "JsValue belongs to another JavaScript environment",
+            ));
+        }
+
+        self.with_value(|env, array| {
+            checked(self.env, |_: *mut ()| unsafe {
+                napi_sys::napi_set_element(env, array, index, value.value(env))
+            })
+            .map_err(Into::into)
         })
     }
 
@@ -644,4 +815,60 @@ fn call<T: Default>(operation: impl FnOnce(*mut T) -> napi_status) -> T {
     }
 
     output
+}
+
+fn typed_array_info(
+    env: napi_env,
+    value: napi_value,
+) -> Option<(
+    napi_sys::napi_typedarray_type,
+    usize,
+    *mut c_void,
+    napi_value,
+)> {
+    let mut kind = 0;
+    let mut len = 0;
+    let mut data = ptr::null_mut();
+    let mut buffer = ptr::null_mut();
+    let status = unsafe {
+        napi_sys::napi_get_typedarray_info(
+            env,
+            value,
+            &mut kind,
+            &mut len,
+            &mut data,
+            &mut buffer,
+            ptr::null_mut(),
+        )
+    };
+    if status != Status::napi_ok || (data.is_null() && len != 0) {
+        return None;
+    }
+
+    let mut ordinary = false;
+    let status = unsafe { napi_sys::napi_is_arraybuffer(env, buffer, &mut ordinary) };
+    if status != Status::napi_ok || !ordinary {
+        return None;
+    }
+
+    let mut detached = false;
+    let status = unsafe { napi_sys::napi_is_detached_arraybuffer(env, buffer, &mut detached) };
+    (status == Status::napi_ok && !detached).then_some((kind, len, data, buffer))
+}
+
+fn native_typed_array_kind(kind: JsTypedArrayKind) -> napi_sys::napi_typedarray_type {
+    use napi_sys::TypedarrayType as Native;
+
+    match kind {
+        JsTypedArrayKind::I8 => Native::int8_array,
+        JsTypedArrayKind::U8 => Native::uint8_array,
+        JsTypedArrayKind::I16 => Native::int16_array,
+        JsTypedArrayKind::U16 => Native::uint16_array,
+        JsTypedArrayKind::I32 => Native::int32_array,
+        JsTypedArrayKind::U32 => Native::uint32_array,
+        JsTypedArrayKind::I64 => Native::bigint64_array,
+        JsTypedArrayKind::U64 => Native::biguint64_array,
+        JsTypedArrayKind::F32 => Native::float32_array,
+        JsTypedArrayKind::F64 => Native::float64_array,
+    }
 }

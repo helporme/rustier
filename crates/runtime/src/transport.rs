@@ -8,9 +8,9 @@ pub use napi_sys;
 pub mod wasm;
 
 #[cfg(not(target_family = "wasm"))]
-pub use node::{JsEnvHandle, JsValueHandle, NodeFunction};
+pub use node::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle, NodeFunction};
 #[cfg(target_family = "wasm")]
-pub use wasm::{JsEnvHandle, JsValueHandle};
+pub use wasm::{JsEnvHandle, JsTypedArrayHandle, JsValueHandle};
 
 #[derive(Debug)]
 pub enum TransportError {
@@ -24,6 +24,18 @@ impl AsRef<str> for TransportError {
             Self::Static(message) => message,
             Self::Dynamic(message) => message,
         }
+    }
+}
+
+#[derive(Debug)]
+pub enum JsHandleError {
+    Message(&'static str),
+    Exception(JsValueHandle),
+}
+
+impl From<JsValueHandle> for JsHandleError {
+    fn from(value: JsValueHandle) -> Self {
+        Self::Exception(value)
     }
 }
 
@@ -42,6 +54,7 @@ pub enum JsValueType {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
 pub enum JsTypedArrayKind {
     I8,
     U8,
@@ -56,6 +69,23 @@ pub enum JsTypedArrayKind {
 }
 
 impl JsTypedArrayKind {
+    pub fn from_raw(kind: u32) -> Option<Self> {
+        [
+            Self::I8,
+            Self::U8,
+            Self::I16,
+            Self::U16,
+            Self::I32,
+            Self::U32,
+            Self::I64,
+            Self::U64,
+            Self::F32,
+            Self::F64,
+        ]
+        .get(kind as usize)
+        .copied()
+    }
+
     pub fn item_size(self) -> usize {
         match self {
             Self::I8 | Self::U8 => 1,
@@ -66,20 +96,20 @@ impl JsTypedArrayKind {
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct JsTypedArrayHandle {
-    pub data: NonNull<u8>,
-    pub byte_len: usize,
-    pub kind: JsTypedArrayKind,
+#[derive(Clone, Copy, Debug)]
+struct TypedArrayData {
+    data: NonNull<u8>,
+    byte_len: usize,
+    kind: JsTypedArrayKind,
 }
 
-impl JsTypedArrayHandle {
+impl TypedArrayData {
     fn new(data: *mut u8, byte_len: usize, kind: JsTypedArrayKind) -> Option<Self> {
         if byte_len > isize::MAX as usize {
             return None;
         }
         let data = if byte_len == 0 {
-            NonNull::dangling()
+            NonNull::<u64>::dangling().cast()
         } else {
             NonNull::new(data)?
         };

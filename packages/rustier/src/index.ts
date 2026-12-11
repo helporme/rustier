@@ -28,6 +28,7 @@ export function alloc<K extends TypedArrayKind>(
   throw new Error('alloc calls must be compiled by the Rustier plugin')
 }
 
+/** Releases the allocation. Do not use the buffer or any view of it afterward. */
 export function free(_buffer: TypedArray): void {
   throw new Error('free calls must be compiled by the Rustier plugin')
 }

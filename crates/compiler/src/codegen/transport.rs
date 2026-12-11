@@ -63,11 +63,13 @@ pub(super) fn render_typed_arrays_js(backend: &TransportBackend) -> impl Fragmen
     })
 }
 
-pub(super) fn render_typed_arrays_rs(backend: &TransportBackend) -> impl FragmentOnce {
-    fragment(move |p| {
-        if matches!(backend, TransportBackend::Wasm(_)) {
-            wasm::render_typed_arrays_rs().apply(p);
-        }
+pub(super) fn render_typed_arrays_rs<'db>(
+    db: &'db dyn Db,
+    backend: &TransportBackend,
+) -> impl FragmentOnce {
+    fragment(move |p| match backend {
+        TransportBackend::Node(node) => node.render_typed_arrays_rs(db).apply(p),
+        TransportBackend::Wasm(_) => wasm::render_typed_arrays_rs().apply(p),
     })
 }
 

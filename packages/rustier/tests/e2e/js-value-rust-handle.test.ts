@@ -5,7 +5,7 @@ test('recognizes only genuine handles of the requested Rust type', () => {
   const message = rs`handy_crate::Message("hello")`
   const isMessage = (input: unknown) => rs`
     let value: JsValue = ${input};
-    value.is_rust_handle::<handy_crate::Message>()
+    value.as_rust_value::<handy_crate::Message>().is_some()
   `
   expect(isMessage(message)).toBe(true)
   expect(isMessage(rs`vec![42u32]`)).toBe(false)
@@ -36,7 +36,7 @@ test('an exclusive borrow blocks aliases until the mutation is released', () => 
     let value: JsValue = ${item};
     let first = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
     let mut exclusive = first.borrow_mut().unwrap();
-    assert!(value.is_rust_handle::<handy_crate::CopyValue>());
+    assert!(value.as_rust_value::<handy_crate::CopyValue>().is_some());
     let second = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
     assert!(second.borrow().is_none() && second.borrow_mut().is_none() && second.take().is_none());
     exclusive.0 += 1;
@@ -58,7 +58,7 @@ test('taking a value moves it once across all aliases without changing its handl
   `).toBe(41)
   expect(rs`
     let value: JsValue = ${item};
-    value.is_rust_handle::<handy_crate::CopyValue>()
+    value.as_rust_value::<handy_crate::CopyValue>().is_some()
   `).toBe(true)
   expect(() => rs`let v: handy_crate::CopyValue = ${item}; v.0`).toThrow(/moved/i)
 })
