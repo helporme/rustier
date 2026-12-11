@@ -11,6 +11,8 @@
 	import TabsExamples from './(components)/tabs-examples.svelte';
 	import ToggleExamples from './(components)/toggle-examples.svelte';
 	import PopoverExamples from './(components)/popover-examples.svelte';
+	import CommandPaletteExample from './(components)/command-palette-example.svelte';
+	import SnippetExample from './(components)/snippet-example.svelte';
 </script>
 
 <svelte:head>
@@ -32,8 +34,10 @@
 	<ButtonExamples />
 	<ToggleExamples />
 	<PopoverExamples />
+	<CommandPaletteExample />
 	<SelectExamples />
 	<TabsExamples />
 	<EditorExamples />
+	<SnippetExample />
 	<ResizableExamples />
 </main>

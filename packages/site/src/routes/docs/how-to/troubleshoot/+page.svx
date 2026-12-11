@@ -1,0 +1,31 @@
+---
+order: 7
+---
+
+# Troubleshoot a failure
+
+First identify when the failure happened: while transforming a JavaScript module, while Cargo compiled the target, or when JavaScript called the finished code.
+
+## The tag says it must be compiled
+
+Import `rs` from `rustier` and register `rustier/vite` or `rustier/tsdown` in the bundler that processes this module. Run the app through that bundler, or run its emitted entry point. Running the original file directly in Node bypasses the transform.
+
+## Cargo cannot build the target
+
+On the build machine, inspect the active toolchain and installed targets from the project directory:
+
+```sh
+rustc -Vv
+cargo --version
+rustup target list --installed
+```
+
+For a browser build, check that `wasm32-unknown-unknown` is installed for the active toolchain. Check whether each dependency supports the target and its enabled features. For foreign native builds also check the linker. Start with the first Rust diagnostic rather than the final bundler error.
+
+## The input type is ambiguous
+
+Give the receiving variable a concrete type. For example, use `let n: u32 = ${value};` rather than expecting a JavaScript number to imply an integer width. If a call expects a `u64`, supply a JavaScript `bigint`, not a `number`.
+
+## A call throws after a previous call succeeded
+
+Check whether an earlier expression took a handle by value. Changing that expression to borrow `&T` or `&mut T` may be appropriate. If the failure happens inside a callback, check for reentrant access while a conflicting borrow is active. Don’t cache handles across a runtime reload. See [ownership across calls](/docs/explanation/ownership).

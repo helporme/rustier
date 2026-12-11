@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { Play } from '@lucide/svelte';
-	import { Logo } from '#lib/ui/components/icons';
 	import { Button } from '#lib/ui/components/button';
-	import { resolve } from '$app/paths';
+	import SiteBrand from '../../(components)/site-brand.svelte';
 	import ExamplePicker from './examples/example-picker.svelte';
 	import SavePopover from './snippets/save-popover.svelte';
 	import type { SavedSnippets } from './snippets/saved-snippets.svelte';
@@ -31,17 +30,11 @@
 </script>
 
 <header
-	class="flex min-h-15 shrink-0 items-center justify-between gap-2 border-b border-ink-outline bg-rust-surface px-3 py-2 text-on-ink-surface sm:gap-4 sm:px-6"
+	class="flex min-h-toolbar shrink-0 items-center justify-between gap-2 border-b border-ink-outline bg-rust-surface px-3 py-2 text-on-ink-surface [view-transition-name:rustier-header] sm:gap-4 sm:px-6"
 >
 	<div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
 		<h1 class="flex shrink-0 items-center gap-3">
-			<a href={resolve('/')} aria-label="Rustier home" class="flex items-center gap-2">
-				<Logo class="size-10 [view-transition-name:rustier-logo]" aria-hidden="true" />
-				<span
-					class="hidden font-brand text-wordmark [view-transition-name:rustier-wordmark] sm:inline"
-					>rustier</span
-				>
-			</a>
+			<SiteBrand wordmarkClass="hidden sm:inline" />
 			<span class="sr-only">playground</span>
 		</h1>
 		<ExamplePicker {selected} {title} {saved} />
@@ -53,7 +46,7 @@
 			disabled={pending}
 			aria-busy={pending}
 			aria-label={pending ? 'Running…' : 'Run'}
-			class="w-10 px-0 min-[30rem]:w-auto min-[30rem]:px-5"
+			class="w-10 px-0 [view-transition-name:rustier-header-run] min-[30rem]:w-auto min-[30rem]:px-5"
 		>
 			<Play aria-hidden="true" class="size-3 fill-current" />
 			<span class="hidden min-[30rem]:inline">{pending ? 'Running…' : 'Run'}</span>

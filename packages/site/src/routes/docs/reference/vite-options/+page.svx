@@ -1,0 +1,32 @@
+---
+order: 3
+---
+
+# Vite options
+
+`rustier(options?)` from `rustier/vite` accepts two optional environment profiles: `browser` and `server`. Each configures its own build graph.
+
+## Environment selection
+
+The browser profile applies to client and worker graphs and defaults to `wasm32-unknown-unknown`. The server profile applies to SSR and defaults to `host`. A native server target must match the build host; a browser cannot load a Node addon.
+
+```ts
+// vite.config.ts (plugin options)
+rustier({
+  browser: { target: 'wasm32-unknown-unknown' },
+  server: { target: 'wasm32-unknown-unknown', loading: 'node-js' }
+})
+```
+
+## Profile fields
+
+- `target`: `'host'` or a supported Rust target triple. Supported Wasm triples are `wasm32-unknown-unknown` and `wasm64-unknown-unknown`.
+- `loading`: Wasm only. `'web'` fetches by URL, `'node-js'` reads in Node, and `'module'` uses a bundler-provided `WebAssembly.Module`. Default: `'web'` in the browser or a worker, `'node-js'` for Wasm SSR.
+- `crates`: Cargo dependencies keyed by crate name. Each takes `{ path }` relative to Vite’s root or `{ version }` for a registry dependency, plus optional `features`. Default features remain enabled.
+- `release`: optimized Rust build. Defaults to `false` in serve mode and `true` in build mode.
+- `features`, `env`: extra Cargo features and environment variable overrides for this build.
+- `buildDriver`: `'auto'`, `'cargo'`, `'zigbuild'` or `'xwin'`. A cross-build driver still needs the corresponding tools on the build machine.
+
+## Output constraints
+
+The runtime uses ES module output. Use `worker.format: 'es'` when bundling workers. Keep the emitted runtime and binary assets with the app output. In development, a Rust change may trigger a full reload rather than preserving handles across runtimes.

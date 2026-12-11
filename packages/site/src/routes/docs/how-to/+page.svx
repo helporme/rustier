@@ -1,0 +1,19 @@
+# How-to guides
+
+Pick the guide that matches what you’re trying to build. Each assumes you already know how to write an `rs` expression.
+
+## Integrate with a project
+
+- [Use Rustier in a Vite app](/docs/how-to/use-vite) to build the same application module for the browser or SSR.
+- [Build a Node.js library](/docs/how-to/build-a-library) with a JavaScript entry point and a native addon.
+- [Use a Cargo crate](/docs/how-to/use-a-crate) from a registry or your own workspace.
+
+## Cross the language boundary
+
+- [Call JavaScript from Rust](/docs/how-to/call-javascript) when you need a JavaScript object or callback.
+- [Return structured JavaScript data](/docs/how-to/convert-data) instead of an opaque handle.
+
+## Ship and diagnose
+
+- [Package multiple targets](/docs/how-to/distribute) without making every consumer install every binary.
+- [Troubleshoot a failure](/docs/how-to/troubleshoot) in the transform, Rust build, or running program.

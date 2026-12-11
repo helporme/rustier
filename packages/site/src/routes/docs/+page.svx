@@ -1,0 +1,30 @@
+# Rust in JavaScript
+
+Rustier compiles Rust expressions in JavaScript and TypeScript to WebAssembly or a native Node.js addon. Start with one expression, or call an existing Rust crate without changing the crate to expose a JavaScript API.
+
+```ts title="main.ts" playground
+import { rs } from 'rustier'
+
+const text = 'The quick brown fox'
+const words = rs`
+  let text: String = ${text};
+  text.split_whitespace().count() as u32
+`
+console.log(words) // 4
+```
+
+## Learn by doing
+
+[Write your first Rust expression](/docs/tutorials/first-expression) in the playground. Then [keep a collection between calls](/docs/tutorials/keep-a-collection) and see what happens when Rust takes ownership.
+
+## Solve a task
+
+[Set up Vite](/docs/how-to/use-vite), [build a Node.js library with tsdown](/docs/how-to/build-a-library), or [use a Cargo dependency](/docs/how-to/use-a-crate). The [how-to guides](/docs/how-to) also cover JavaScript callbacks, distribution and troubleshooting.
+
+## Look up a detail
+
+The [reference](/docs/reference) lists JavaScript and Rust entry points, value representations and plugin options with their defaults.
+
+## Understand the model
+
+Read [what runs at build time](/docs/explanation/compilation) to see how the two languages fit together, or [how ownership works across calls](/docs/explanation/ownership) to understand handles, borrows and moves.

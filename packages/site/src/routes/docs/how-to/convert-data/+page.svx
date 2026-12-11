@@ -1,0 +1,45 @@
+---
+order: 5
+---
+
+# Return structured JavaScript data
+
+Use an explicit conversion when a JavaScript consumer needs plain fields or a native collection rather than a handle. This example returns a settings record whose `displayName` field JavaScript can read.
+
+## Define the representation
+
+In a dependency crate, add a dependency on the `rustier` crate matching your build’s Rustier runtime. Derive `FromJs` and `ToJs` on the type you want to exchange:
+
+```rust
+// src/lib.rs
+use rustier::{FromJs, JsCallError, JsValue, ToJs};
+
+#[derive(FromJs, ToJs)]
+#[js(case = "camelCase")]
+pub struct Settings {
+    display_name: String,
+    enabled: bool,
+}
+
+pub fn enable(input: JsValue) -> Result<JsValue, JsCallError> {
+    let env = input.env();
+    let mut settings = Settings::from_js(input)?;
+    settings.enabled = true;
+    settings.to_js(env)
+}
+```
+
+## Pass a plain object
+
+[Configure the crate](/docs/how-to/use-a-crate) under the name `settings`. Then call it from an application module:
+
+```ts
+// main.ts
+import { rs } from 'rustier'
+
+const input = { displayName: 'Ada', enabled: false }
+const updated = rs`settings::enable(${input})`
+console.log(updated.displayName, updated.enabled) // Ada true
+```
+
+`from_js` validates the input fields. If a required field is missing or has the wrong type, the `?` returns an error instead of constructing a partial record. Returning the owned `Settings` directly would instead give JavaScript a Rust handle. See [value representations](/docs/reference/values).

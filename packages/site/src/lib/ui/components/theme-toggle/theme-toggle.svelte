@@ -11,6 +11,9 @@
 <script lang="ts">
 	import { setMode, systemPrefersMode, userPrefersMode } from 'mode-watcher';
 	import { Button } from '#lib/ui/components/button';
+	import { cn } from '#lib/ui/utils';
+
+	let { class: className }: { class?: string } = $props();
 
 	const current = $derived(
 		options.find((option) => option.value === userPrefersMode.current) ?? options[2]
@@ -26,7 +29,7 @@
 <Button
 	variant="ghost"
 	size="icon"
-	class="size-10 border-0"
+	class={cn('size-10 border-0', className)}
 	aria-label={`Color theme: ${current.label}. Switch to ${next.label}`}
 	title={`Color theme: ${current.label}. Switch to ${next.label}`}
 	onclick={() => setMode(next.value)}

@@ -1,0 +1,11 @@
+# Explanation
+
+Two distinctions help when reasoning about Rustier: building an expression is not the same as calling it, and holding a Rust value in JavaScript is not the same as copying its fields.
+
+## Where the code runs
+
+[Compilation and runtime](/docs/explanation/compilation) follows one expression from a JavaScript file to a browser Wasm module or a native Node.js addon.
+
+## Who owns the value
+
+[Ownership across calls](/docs/explanation/ownership) explains why aliases see the same changes, why moving invalidates them together, and when plain JavaScript data is a better fit.

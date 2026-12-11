@@ -1,0 +1,29 @@
+---
+order: 6
+---
+
+# Package multiple targets
+
+Use tsdown’s npm distribution when one host binary is not enough for your library’s consumers. Start with a library that already [works on your machine](/docs/how-to/build-a-library).
+
+## Choose the supported targets
+
+```ts
+// tsdown.config.ts (plugin options)
+rustier({
+  targets: 'recommended',
+  distribution: { type: 'npm', packageName: '@example/math-bindings' }
+})
+```
+
+Replace the example scope with your own package scope. The recommended preset selects native platforms; it does not add Wasm. Use an explicit target list if you need fewer platforms or want to include `wasm32-unknown-unknown`. Install each Rust target and the linker or cross-build driver it needs on CI.
+
+## Inspect the release build
+
+Run `npx tsdown` outside watch mode. Look in the configured output directory (`npm` by default) for the target packages, router package and generated publisher. Check which package the root manifest references. Rustier can patch that manifest by default; set `patchPackageJson: false` to review setup warnings and make the changes yourself.
+
+## Verify as a consumer
+
+Pack the root package, router and target package for your test platform. Install the tarballs together in a fresh Node project, then import the public entry and exercise a function. Repeat on each supported platform. A successful build on the host alone does not verify that a foreign binary can be loaded.
+
+See the [tsdown reference](/docs/reference/tsdown-options) for loading modes, build drivers and development overrides.

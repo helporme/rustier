@@ -1,0 +1,13 @@
+# Reference
+
+Use these pages to check a name, type, default or constraint while you work.
+
+## Language boundary
+
+- [Entry points and macros](/docs/reference/api): JavaScript imports, Rust types and interpolation syntax.
+- [Value representations](/docs/reference/values): numbers, strings, handles, structured conversions and errors.
+
+## Build configuration
+
+- [Vite options](/docs/reference/vite-options): environment selection, dependencies and browser versus server loading.
+- [tsdown options](/docs/reference/tsdown-options): targets, development builds, distribution and Cargo settings.

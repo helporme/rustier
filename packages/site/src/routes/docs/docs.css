@@ -1,0 +1,67 @@
+@reference "../layout.css";
+
+:root:has(.docs-article) {
+	@apply scroll-pt-reading-inset;
+}
+
+.docs-article {
+	@apply min-w-0 text-reading;
+	h1 {
+		@apply mb-4 font-brand text-4xl leading-none tracking-tight wrap-anywhere xl:text-5xl;
+	}
+	h1 + p {
+		@apply mb-6 max-w-prose text-xl leading-relaxed;
+	}
+	h2 {
+		@apply mt-8 mb-3 border-t border-ink-outline pt-5 text-2xl font-extrabold tracking-tight md:text-3xl;
+	}
+	h3 {
+		@apply mt-5 mb-2 text-lg font-extrabold;
+	}
+	p,
+	ul,
+	ol {
+		@apply my-3;
+	}
+	ul {
+		@apply list-disc pl-6;
+	}
+	ol {
+		@apply list-decimal pl-6;
+	}
+	li {
+		@apply my-1;
+	}
+	a {
+		@apply underline decoration-rust-outline underline-offset-4 hover:decoration-current;
+	}
+	:is(h1, h2, h3) a {
+		@apply no-underline hover:underline;
+	}
+	:not(pre) > code {
+		@apply rounded-sm bg-ink-surface-bright px-1 font-code text-base;
+	}
+	.code-block pre {
+		@apply min-w-0 overflow-x-auto px-4 py-4 font-code text-base leading-relaxed;
+	}
+	.tok.keyword {
+		@apply text-editor-keyword;
+	}
+	.tok.type {
+		@apply text-editor-type;
+	}
+	.tok.string,
+	.tok.template {
+		@apply text-editor-string;
+	}
+	.tok.number,
+	.tok.constant {
+		@apply text-editor-number;
+	}
+	.tok.function {
+		@apply text-editor-function;
+	}
+	.tok.comment {
+		@apply text-editor-comment italic;
+	}
+}

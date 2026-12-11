@@ -1,0 +1,50 @@
+---
+order: 1
+---
+
+# Use Rustier in a Vite app
+
+Use this setup in an existing Vite 8 project (8.3 or later). To try an expression without configuring a local build, use the [playground](/playground/word-count).
+
+## Install the plugin
+
+```sh
+npm install --save-dev rustier
+```
+
+Rustier is prebuilt. Compiling **your** `rs` expressions still uses Cargo on the development machine or CI runner. Select nightly Rust with `rust-src` there; for the default browser target, include `wasm32-unknown-unknown`. One way to select them with rustup is this project-local file:
+
+```toml
+# rust-toolchain.toml
+[toolchain]
+channel = "nightly"
+components = ["rust-src"]
+targets = ["wasm32-unknown-unknown"]
+```
+
+## Register Rustier
+
+Add the plugin alongside your framework’s existing plugins:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import rustier from 'rustier/vite'
+
+export default defineConfig({ plugins: [rustier()] })
+```
+
+Import `rs` from **`rustier`**, not `rustier/vite`, in a module that your app loads:
+
+```ts title="src/main.ts" playground
+import { rs } from 'rustier'
+
+const name = 'World'
+console.log(rs`let name: String = ${name}; format!("Hello {name}!")`)
+```
+
+## Verify the browser and server targets
+
+Run `npx vite`, open the app and check the browser console for `Hello World!`. Run `npx vite build` before deploying. Serve the emitted Wasm file alongside the JavaScript; visitors do not need a Rust toolchain.
+
+In an SSR app the server graph defaults to a native addon for the build host. Build on a matching deployment platform, or [configure a Wasm server target](/docs/reference/vite-options). Browser and server crates are configured separately.

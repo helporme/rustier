@@ -1,6 +1,6 @@
 import type { PageLoad } from './$types';
 import { error } from '@sveltejs/kit';
-import { decodeSharedSource } from '../(components)/snippets/share';
+import { decodeSharedSource } from '#lib/playground/share';
 import { examples } from '../(components)/examples/examples';
 
 export const load: PageLoad = async ({ url, params }) => {

@@ -1,0 +1,11 @@
+# Tutorials
+
+These lessons run in the Rustier playground. You only need a browser, and you can change the code without installing Rust or creating a project.
+
+## Get a value back
+
+[Write your first expression](/docs/tutorials/first-expression). Pass a sentence from JavaScript into Rust and get the word count back as a JavaScript number.
+
+## Keep a value for later
+
+[Keep a collection between calls](/docs/tutorials/keep-a-collection). Build a vector in one expression, change it in a second, then consume it in a third.

@@ -6,7 +6,7 @@
 	import Toolbar from '../(components)/toolbar.svelte';
 	import PlaygroundWorkspace from '../(components)/editors/playground-workspace.svelte';
 	import { Playground } from '../(components)/playground.svelte';
-	import { slugify } from '../(components)/snippets/share';
+	import { slugify } from '#lib/playground/share';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

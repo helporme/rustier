@@ -5,7 +5,7 @@
 	import { Button } from '#lib/ui/components/button';
 	import * as Popover from '#lib/ui/components/popover';
 	import { exampleGroups } from './examples';
-	import { sharedId, slugify } from '../snippets/share';
+	import { sharedId, slugify } from '#lib/playground/share';
 	import type { SavedSnippets } from '../snippets/saved-snippets.svelte';
 
 	let { selected, title, saved }: { selected: string; title: string; saved: SavedSnippets } =

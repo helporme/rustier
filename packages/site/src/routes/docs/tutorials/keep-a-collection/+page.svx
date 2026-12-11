@@ -1,0 +1,43 @@
+---
+order: 2
+---
+
+# Keep a collection between calls
+
+You’ll keep a Rust vector in a JavaScript variable, append a number to it, and add up the result. Edit the first snippet as you go, or open it in the [playground](/playground/borrowing-and-moving).
+
+## Make a vector
+
+```ts title="index.ts" playground
+import { rs } from 'rustier'
+
+const values = rs`vec![1u32, 2, 3]`
+const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
+console.log(length())
+```
+
+Run the program. It prints `3`. `values` isn’t a JavaScript array: it’s a handle to the vector. The `&` in the second expression lets Rust read the vector without consuming it.
+
+## Append an item
+
+Add these lines after the first `console.log`:
+
+```ts
+rs`let v: &mut Vec<u32> = ${values}; v.push(4);`
+console.log(length())
+```
+
+Run again. After `3`, you now see `4`. Nothing was assigned back to `values`; the mutable borrow changed the original vector.
+
+## Consume the vector
+
+Append one more call:
+
+```ts
+const sum = rs`let v: Vec<u32> = ${values}; v.into_iter().sum::<u32>()`
+console.log(sum)
+```
+
+The last line of output is `10`. Now try adding `console.log(length())` at the end. That call fails: the sum expression took the vector by value. Remove the extra call to finish with a working program.
+
+For the reason a JavaScript variable can still exist after the vector has moved, see [ownership across calls](/docs/explanation/ownership).

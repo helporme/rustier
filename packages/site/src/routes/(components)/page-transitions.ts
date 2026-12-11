@@ -1,15 +1,20 @@
 import { onNavigate } from '$app/navigation';
+import type { RouteId } from '$app/types';
+
+function headerArea(id: RouteId | null | undefined) {
+	if (id === '/' || id === '/playground/[[slug]]') return id;
+	if (id === '/docs' || id?.startsWith('/docs/')) return '/docs';
+}
 
 export function setupPageTransitions() {
 	onNavigate((navigation) => {
-		const from = navigation.from?.route.id;
-		const to = navigation.to?.route.id;
-		const betweenEditors =
-			(from === '/' && to === '/playground/[[slug]]') ||
-			(from === '/playground/[[slug]]' && to === '/');
+		const source = headerArea(navigation.from?.route.id);
+		const destination = headerArea(navigation.to?.route.id);
 
 		if (
-			!betweenEditors ||
+			!source ||
+			!destination ||
+			source === destination ||
 			!document.startViewTransition ||
 			window.matchMedia('(prefers-reduced-motion: reduce)').matches
 		) {

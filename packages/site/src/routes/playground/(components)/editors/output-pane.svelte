@@ -20,7 +20,7 @@
 <script lang="ts">
 	import * as Tabs from '#lib/ui/components/tabs';
 	import { CodeEditor } from '#lib/ui/components/code-editor';
-	import ExecutionOutput from '../terminal/execution-output.svelte';
+	import ExecutionOutput from '#lib/playground/execution-output.svelte';
 	import type { Compilation } from '#lib/playground/compilation';
 	import type { Analyzer } from '#lib/playground/analysis';
 	import { Button } from '#lib/ui/components/button';
@@ -86,7 +86,7 @@
 		<Tabs.Content value="diagnostics">
 			{#if selected === 'diagnostics'}
 				{#if analyzer.pending}
-					{@render status('Analyzing in browser…')}
+					{@render status('Analyzing...')}
 				{:else if analyzer.output?.diagnostics}
 					<CodeEditor
 						readonly
@@ -110,7 +110,7 @@
 							label={`${tab.label} output`}
 						/>
 					{:else}
-						{@render status(analyzer.pending ? 'Analyzing in browser…' : 'Analysis unavailable.')}
+						{@render status(analyzer.pending ? 'Analyzing...' : 'Analysis unavailable.')}
 					{/if}
 				{/if}
 			</Tabs.Content>

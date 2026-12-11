@@ -1,0 +1,36 @@
+---
+order: 1
+---
+
+# Write your first expression
+
+You’ll count the words in a JavaScript string using Rust, then change the input to check that the Rust expression uses the new value.
+
+## Run the word counter
+
+Run this program here, or open it in the [word-count playground](/playground/word-count):
+
+```ts title="index.ts" playground
+import { rs } from 'rustier'
+
+const text = 'The quick brown fox'
+const words = rs`
+  let text: String = ${text};
+  text.split_whitespace().count() as u32
+`
+console.log(words)
+```
+
+Select **Run**. When the build finishes, the output is `4`. The Rust block’s last expression has no semicolon: its value becomes the JavaScript value assigned to `words`.
+
+## Change the input
+
+Replace `'The quick brown fox'` with `'snow falls'`. Leave the Rust code alone and run again. The output is now `2`.
+
+The `text` inside `${text}` belongs to JavaScript. The `let text: String` on the same line introduces a Rust variable with its own type. Rustier passes the string as an argument; it doesn’t paste the words into the Rust source.
+
+## Check what came back
+
+Replace the last line with `console.log(words + 10)` and run once more. The output is `12`, not `"210"`. The example returns a `u32`, which crosses the boundary as a JavaScript number.
+
+Next, [keep a collection between calls](/docs/tutorials/keep-a-collection) or [run this example in a Vite app](/docs/how-to/use-vite).

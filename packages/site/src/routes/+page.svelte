@@ -4,7 +4,8 @@
 	import { Button } from '#lib/ui/components/button';
 	import { ViteIcon, TsdownIcon, WasmIcon, NodeIcon } from '#lib/ui/components/icons';
 	import SiteHeader from './(components)/site-header.svelte';
-	import ExampleDemo from './(components)/example-demo.svelte';
+	import { PlaygroundSnippet } from '#lib/ui/components/playground-snippet';
+	import { examples } from './playground/(components)/examples/examples';
 	import Waves from './(components)/waves.svelte';
 </script>
 
@@ -17,7 +18,7 @@
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col overflow-clip bg-rust-surface text-on-ink-surface">
-	<SiteHeader />
+	<SiteHeader prominent />
 	<main
 		id="introduction"
 		class="mx-auto grid w-full max-w-screen-2xl flex-1 items-start gap-10 px-6 py-8 lg:grid-cols-2 lg:gap-12 lg:px-18 lg:py-18"
@@ -50,12 +51,17 @@
 						><NodeIcon class="mr-1" />Node.js addons.</span
 					>
 				</p>
-				<Button href={resolve('/playground/[[slug]]', {})} size="lg"
-					>Try the playground <ArrowUpRight aria-hidden="true" class="size-4" /></Button
-				>
+				<div class="flex flex-wrap gap-3">
+					<Button href={resolve('/playground/[[slug]]', {})} size="lg">
+						Try the playground <ArrowUpRight aria-hidden="true" class="size-4" />
+					</Button>
+					<Button href={resolve('/docs')} size="lg" variant="outline">Read the docs</Button>
+				</div>
 			</div>
 		</div>
-		<ExampleDemo />
+		<div class="min-w-0 lg:pt-8">
+			<PlaygroundSnippet source={examples[0].typescript} transitionName="playground-source" />
+		</div>
 	</main>
 	<Waves />
 </div>

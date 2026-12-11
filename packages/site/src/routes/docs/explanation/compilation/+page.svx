@@ -1,0 +1,23 @@
+---
+order: 1
+---
+
+# Compilation and runtime
+
+An `rs` template looks like one JavaScript expression, but it contains work for two different times. The Rust source is known when you build. The JavaScript input need not be known until someone calls the code.
+
+## One build, many calls
+
+Consider a function that parses a version typed into a form. The plugin can see the parser call and the Rust input type in the source of the template. It uses that information to generate the Rust bridge and the JavaScript that invokes it. Cargo builds the artifact with the configured crate dependencies. The parser crate need not expose a JavaScript function of its own.
+
+When a user later types `1.2.3`, JavaScript hands the string to the already-built code. It does not construct new Rust source, start Cargo or compile another copy of the parser. The same compiled expression can receive a different string on every call.
+
+## Why there are two build targets
+
+In a browser, the generated runtime loads WebAssembly. In native Node.js, it loads an addon built for a particular OS and architecture. Both can implement the same Rust expression; that does not make the underlying environments interchangeable. A filesystem call that works on a native host does not acquire browser filesystem access simply because it compiled.
+
+The plugin itself is distributed prebuilt. The machine building expressions needs the Rust toolchain for the application’s target, not to rebuild the plugin. A user running the finished output needs the matching runtime artifact, not Cargo.
+
+## Choosing the boundary
+
+Keeping a short Rust call next to the JavaScript that needs it avoids maintaining a second exported API for one operation. Larger Rust implementations can stay in a normal crate. Return only the result the caller needs instead of moving a large data structure back and forth. For a stable SDK shared by many languages, designing an explicit binding API may be a better fit.

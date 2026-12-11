@@ -4,7 +4,7 @@ import { Compilation } from '#lib/playground/compilation';
 import { Analyzer } from '#lib/playground/analysis';
 import { Terminal } from './terminal/terminal.svelte';
 import { untrack } from 'svelte';
-import { createShareUrl, sharedId, type SharedSnippet } from './snippets/share';
+import { createShareUrl, sharedId, type SharedSnippet } from '#lib/playground/share';
 import { SavedSnippets } from './snippets/saved-snippets.svelte';
 
 export type PlaygroundSelection = {

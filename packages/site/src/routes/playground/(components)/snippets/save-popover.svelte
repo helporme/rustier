@@ -3,7 +3,7 @@
 	import { Button } from '#lib/ui/components/button';
 	import { Input } from '#lib/ui/components/input';
 	import * as Popover from '#lib/ui/components/popover';
-	import { MAX_TITLE_LENGTH } from './share';
+	import { MAX_TITLE_LENGTH } from '#lib/playground/share';
 
 	let {
 		title,
@@ -42,7 +42,7 @@
 				{...props}
 				variant="ghost"
 				size="icon"
-				class="size-10"
+				class="size-10 [view-transition-name:rustier-header-save]"
 				aria-label={copied ? 'Link copied' : 'Save snippet'}
 				title={copied ? 'Link copied' : 'Save snippet'}
 			>

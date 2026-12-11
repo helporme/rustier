@@ -1,0 +1,46 @@
+---
+order: 2
+---
+
+# Build a Node.js library
+
+Use tsdown when your consumers should import an ordinary JavaScript function, without running a Rustier plugin themselves.
+
+## Configure the build
+
+In a tsdown project, install `rustier` as a development dependency. Your build machine needs nightly Rust and `rust-src` to compile the native addon; the default host build does not need a Wasm target.
+
+```sh
+npm install --save-dev rustier
+```
+
+```ts
+// tsdown.config.ts
+import { defineConfig } from 'tsdown'
+import rustier from 'rustier/tsdown'
+
+export default defineConfig({
+  entry: ['src/index.ts'],
+  format: 'esm',
+  plugins: [rustier()]
+})
+```
+
+## Export the JavaScript function
+
+```ts
+// src/index.ts
+import { rs } from 'rustier'
+
+export function square(value: number): number {
+  return rs`let value: f64 = ${value}; value * value`
+}
+```
+
+The type annotation describes your public TypeScript API; the Rust annotation determines how the runtime reads the argument.
+
+## Test the output, not the source
+
+Run `npx tsdown`. Import `square` from the generated entry point in `dist` and call `square(12)`; expect `144`. In package exports, point at the actual emitted filename. Include the runtime and binary assets in `files`, not just the entry module.
+
+For a quick local rebuild, run `npx tsdown --watch`. By default this builds a debug addon for the host. A host addon is not portable across all Node platforms; for a public multi-platform library, [package multiple targets](/docs/how-to/distribute).

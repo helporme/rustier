@@ -1,0 +1,47 @@
+---
+order: 3
+---
+
+# Use a Cargo crate
+
+Declare a Rust dependency in the plugin that compiles the calling module. You don’t need to modify the crate to add JavaScript exports.
+
+## Add a registry dependency
+
+In a Vite app, configure each environment that uses the crate:
+
+```ts
+// vite.config.ts (plugin options)
+const crates = { semver: { version: '1' } }
+rustier({ browser: { crates }, server: { crates } })
+```
+
+In tsdown use the same `crates` object directly: `rustier({ crates })`.
+
+## Call its Rust API
+
+Run this example in the project where you added `semver`. The playground does not load project-specific Cargo dependencies.
+
+```ts
+// versions.ts
+import { rs } from 'rustier'
+
+export function majorVersion(input: string): bigint {
+  return rs`
+    let input: String = ${input};
+    Ok(semver::Version::parse(&input)?.major)
+  `
+}
+```
+
+`majorVersion('1.2.3')` returns `1n` because the crate’s major field is a `u64`. Invalid input throws at the JavaScript call site.
+
+## Use a local dependency instead
+
+Use `path` instead of `version` to point to a directory containing `Cargo.toml`, relative to the project root. Add crate-local feature names if needed. For example, in tsdown:
+
+```ts
+rustier({ crates: { my_parser: { path: './rust/parser' } } })
+```
+
+You can now call the crate’s public Rust functions as `my_parser::…` inside `rs`. If the crate uses OS facilities, make sure it supports your target before adding it to a browser build.

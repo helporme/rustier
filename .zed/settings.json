@@ -16,6 +16,6 @@
     },
   },
   "file_types": {
-    "Markdown": ["snap", "new"],
+    "Markdown": ["snap", "new", "svx"],
   },
 }

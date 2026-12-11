@@ -1,0 +1,30 @@
+---
+order: 1
+---
+
+# Entry points and macros
+
+Rustier has separate entry points for application code, bundler configuration and Rust dependencies.
+
+## JavaScript and TypeScript
+
+- `import { rs } from 'rustier'`: a tagged template transformed by the plugin. Its body is Rust. Each `${expression}` supplies a JavaScript value at call time. An expression that can’t be typed from context needs a Rust type annotation.
+- `import { env } from 'rustier'`: a marker for the active `JsEnv` when interpolated in `rs`. The explicit environment API was added after 0.1.2.
+- `import rustier from 'rustier/vite'`: the [Vite plugin factory](/docs/reference/vite-options).
+- `import rustier from 'rustier/tsdown'`: the [tsdown plugin factory](/docs/reference/tsdown-options).
+
+`rs` is not a runtime Rust interpreter. Calling the untransformed tag throws. Its TypeScript return type is `any`; add precise return types to the JS functions you export.
+
+## Rust
+
+- `JsValue`: a JavaScript value in its originating runtime. `value.env()` returns its environment. `is_rust_handle::<T>()` checks a handle’s Rust type, not whether its value has already been moved.
+- `JsEnv`: the environment used to construct JavaScript values and perform environment-specific operations.
+- `RsValueHandle<T>`: typed access obtained with `JsValue::as_rust_handle::<T>()`. `borrow`, `borrow_mut` and `take` check the current borrow and move state.
+- `FromJs` and `ToJs`: traits for explicitly reading and writing JavaScript representations. Derives are available for structs and enums.
+- `JsCallError`: an error returned by JavaScript operations and conversions.
+
+## JavaScript inside Rust
+
+Inside an `rs` block, `js!(…)` runs JavaScript in the current environment. `@{rust_expression}` supplies a Rust value to its body. A JavaScript `return` produces a value; a side-effect-only body can return unit.
+
+In the explicit environment API, `rustier::js!` in a dependency crate creates a deferred call implementing `JsMacro`. `.at(env)` executes the call. See [call JavaScript from Rust](/docs/how-to/call-javascript) for examples.

@@ -1,0 +1,32 @@
+---
+order: 4
+---
+
+# tsdown options
+
+`rustier(options?)` from `rustier/tsdown` builds for the host by default. A regular build uses optimized Rust and emits inline runtime artifacts.
+
+## Build inputs
+
+- `rootDir`: project root; defaults to `process.cwd()`.
+- `crates`: record of Cargo dependencies, each a local `{ path }` or registry `{ version }`, optionally with crate-local `features`.
+- `targets`: nonempty array or `'recommended'`; defaults to `['host']`. The preset selects arm64 and x64 native targets for macOS, Linux (GNU and musl) and Windows (MSVC). Add a Wasm target explicitly when using a list.
+- `buildDriver`: defaults to `'auto'`. Alternatives: `'cargo'`, `'zigbuild'`, `'xwin'`. Auto can select Zig for foreign Linux targets and xwin for MSVC targets from non-Windows hosts.
+- `concurrency`: maximum simultaneous target builds, a positive integer; default `2`.
+- `release`: default `true` for regular builds.
+
+Each target can be a string or an object with `target`, `features`, `env` and `buildDriver`. A Wasm target also accepts `loading: 'web' | 'node-js' | 'module'` for single-target inline output.
+
+## Development mode
+
+Watch mode defaults to one debug build for the host, with inline distribution. Use `dev.target`, `dev.release` and `dev.distribution` to override those settings. A non-host development target must also be in the regular target list. `dev: false` preserves the regular configuration in watch mode.
+
+On versions with explicit development mode (after 0.1.2), `dev: true` or `dev.enabled: true` also enables it outside watch mode.
+
+## Distribution
+
+- `'inline'` (default): put the runtime artifacts in tsdown’s output.
+- `'npm'`: generate a package per target plus a router package.
+- `{ type: 'npm', packageName, outDir, patchPackageJson }`: customize the npm layout. `packageName` defaults to the root name plus `-bindings`; `outDir` defaults to `npm` inside the project. Set `patchPackageJson: false` to avoid automatic root manifest edits.
+
+For the release workflow, see [package multiple targets](/docs/how-to/distribute).

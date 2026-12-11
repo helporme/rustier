@@ -1,0 +1,47 @@
+---
+order: 2
+---
+
+# Value representations
+
+The Rust type at the boundary determines what JavaScript must supply or receives back. The type of a JavaScript variable alone does not choose a Rust integer width.
+
+## Primitive transport
+
+- `bool` ↔ JavaScript `boolean`.
+- `String` ↔ JavaScript `string`. To return a string literal, produce an owned `String`, for example `"hello".to_owned()`.
+- `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `f32`, `f64` ↔ JavaScript `number`. Integer inputs must be integers in range.
+- `i64`, `u64`, `i128`, `u128`, `usize` ↔ JavaScript `bigint`. The range of `usize` depends on the target. For instance, `rs` returning `v.len()` gives a bigint; casting it to `u32` returns a number and limits the representable length.
+- `()` returns JavaScript `undefined`.
+
+`JsValue` carries an existing JavaScript value without coercion, preserving object identity.
+
+## Owned Rust values
+
+An owned struct, enum, vector, tuple, array or box can be returned as an opaque handle. It is not automatically exposed as a JS class, record or array. In a later expression, `&T` borrows the stored value, `&mut T` borrows it exclusively, and `T` consumes it. Returning a borrowed Rust reference to JavaScript is not a way to extend its lifetime.
+
+## Explicit data conversions
+
+`T::from_js(value)` reads a `JsValue`; `value.to_js(env)` constructs one. Both return `Result`. These conversions are distinct from the default opaque transport. In particular:
+
+- Vectors, arrays and tuples can be converted to JavaScript arrays. Fixed-size arrays and tuples validate their length.
+- Sets convert to JavaScript `Set`; string-keyed maps to plain records; other supported map keys to JavaScript `Map`.
+- Derived record fields use their Rust names unless renamed. Missing required fields fail; `Option<T>` can represent a missing field. Enum representation can be customized with derive attributes.
+
+See [return structured JavaScript data](/docs/how-to/convert-data) for a complete example.
+
+## Results
+
+A successful `Result<T, E>` returns the converted `T`. An `Err` is thrown at the JavaScript call site, not returned as a tagged object. A block can use `?` to propagate intermediate errors and `Ok(value)` for the successful result.
+
+```ts title="main.ts" playground
+import { rs } from 'rustier'
+
+const parse = (input: string) => rs`let s: String = ${input}; s.parse::<u32>()`
+console.log(parse('42')) // 42
+try {
+  parse('not a number')
+} catch (error) {
+  console.log(String(error))
+}
+```

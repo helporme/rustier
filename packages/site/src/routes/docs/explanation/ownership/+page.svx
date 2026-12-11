@@ -1,0 +1,23 @@
+---
+order: 2
+---
+
+# Ownership across calls
+
+When Rust returns an owned vector, JavaScript gets a handle to an allocation rather than a snapshot of its elements. This lets two calls work on the same Rust value without converting a collection on each call.
+
+## A JavaScript alias is not a Rust clone
+
+With `const other = values`, both variables refer to the same handle. A Rust block that borrows `&mut Vec<u32>` and pushes an item changes what a later shared borrow through `other` will see. Assignment did not allocate another vector.
+
+At this boundary the runtime checks borrows. Shared readers can coexist, but an exclusive borrow cannot overlap a reader, another writer or a move. This matters even in single-threaded JavaScript: a callback can reenter Rust while the outer call still holds a borrow.
+
+## A move consumes the allocation
+
+Passing the handle as `Vec<u32>` gives Rust ownership. A consuming operation such as `into_iter()` can then take the vector apart. The JavaScript variables still exist, but neither alias can borrow or move that allocation again. This is a move, not an implicit clone, even for a handle whose Rust type implements `Copy`.
+
+Returning the moved value creates a live handle for the result, not a way to revive the old handle. Handles also belong to a particular runtime; they are not serializable IDs that can be used after a reload or in another worker.
+
+## When a copy is the right choice
+
+If JavaScript needs ordinary fields it can edit, send over a network, or persist between sessions, make an explicit representation. A `ToJs` conversion can produce a plain record or a native JS collection. That is a different contract from borrowing the original Rust allocation. Compare [value representations](/docs/reference/values), or [try moving a vector](/docs/tutorials/keep-a-collection).

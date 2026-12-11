@@ -1,5 +1,5 @@
 import { onMount } from 'svelte';
-import { isSharedSource, MAX_SHARE_URL_LENGTH, type SharedSnippet } from './share';
+import { isSharedSource, MAX_SHARE_URL_LENGTH, type SharedSnippet } from '#lib/playground/share';
 
 const STORAGE_KEY = 'rustier.shared-snippets.v2';
 

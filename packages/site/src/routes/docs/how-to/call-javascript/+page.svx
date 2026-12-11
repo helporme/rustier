@@ -1,0 +1,41 @@
+---
+order: 4
+---
+
+# Call JavaScript from Rust
+
+Use `JsValue` when you need to call a JavaScript method or callback without copying the object into a Rust representation.
+
+## Access a JavaScript object
+
+```ts title="main.ts" playground
+import { rs } from 'rustier'
+
+const message = { text: 'hello' }
+const upper = rs`
+  let message: JsValue = ${message};
+  js!(return @{message}.text.toUpperCase())
+`
+console.log(upper) // HELLO
+```
+
+`${message}` passes the JavaScript object into Rust. Inside `js!`, `@{message}` makes that value available to JavaScript again. Use `return` when the JavaScript snippet should produce a value.
+
+## Invoke a callback
+
+Pass the function itself, not the result of calling it. Let the `Result` of `js!` propagate any JavaScript exception:
+
+```ts title="callback.ts" playground
+import { rs } from 'rustier'
+
+const double = (n: number) => n * 2
+const answer = rs`
+  let callback: JsValue = ${double};
+  js!(return @{callback}(@{21u32}))
+`
+console.log(answer) // 42
+```
+
+## Call from a dependency crate
+
+On versions with the explicit environment API (added after 0.1.2), import `env` alongside `rs` and interpolate `${env}` where a Rust function expects `rustier::JsEnv`. In a dependency crate, `rustier::js!` constructs a deferred call; execute it with `.at(env)`. For instance, `rustier::js!(return 10).at(env)` returns a `Result` you can propagate to the caller.

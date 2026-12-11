@@ -1,11 +1,12 @@
 # Rustier agent guide
 
 ## General rules
+
 - Do not add tests unless requested. You may add temporary tests during implementation, but remove them before finishing and notify the developer in a test coverage gap.
 
 ## Validation
 
-- After making changes in this package, run `pnpm check` from `packages/site`. 
+- After making changes in this package, run `pnpm check` from `packages/site`.
 
 ## Page rules
 
