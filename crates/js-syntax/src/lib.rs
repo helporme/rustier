@@ -1,6 +1,6 @@
 use oxc_ast::ast::{FunctionBody, ReturnStatement};
 use oxc_ast_visit::Visit;
-use proc_macro2::{Delimiter, LineColumn, Spacing, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, LineColumn, Spacing, Span, TokenStream, TokenTree};
 
 pub struct ParsedJsMacro {
     pub body: String,
@@ -52,34 +52,60 @@ pub fn returns_value(body: &str) -> bool {
     visitor.0
 }
 
+#[derive(Default)]
+struct Location {
+    line_col: Option<LineColumn>,
+    byte: Option<usize>,
+}
+
+impl Location {
+    fn endpoints(span: Span) -> (Self, Self) {
+        let start = span.start();
+        let end = span.end();
+        let bytes = span.byte_range();
+        let located = start < end;
+        let has_bytes = !bytes.is_empty();
+        (
+            Self {
+                line_col: located.then_some(start),
+                byte: has_bytes.then_some(bytes.start),
+            },
+            Self {
+                line_col: located.then_some(end),
+                byte: has_bytes.then_some(bytes.end),
+            },
+        )
+    }
+
+    fn separator_after(&self, previous: &Self, joint: bool) -> &'static str {
+        match (previous.line_col, self.line_col) {
+            (Some(end), Some(start)) if end.line < start.line => "\n",
+            (Some(end), Some(start)) if end != start => " ",
+            (Some(_), Some(_)) => "",
+            _ => match (previous.byte, self.byte) {
+                // rust-analyzer can report byte ranges without line/column
+                // locations, and split JavaScript operators at Rust token
+                // boundaries (for example `===` into `==` and `=`).
+                (Some(end), Some(start)) if end < start => " ",
+                (Some(end), Some(start)) if end == start => "",
+                _ if joint => "",
+                _ => " ",
+            },
+        }
+    }
+}
+
 fn render(
     stream: TokenStream,
     body: &mut String,
     inputs: &mut Vec<TokenStream>,
 ) -> Result<(), &'static str> {
     let mut tokens = stream.into_iter();
-    let mut previous_end: Option<LineColumn> = None;
+    let mut previous_end = Location::default();
     let mut joint = true;
     while let Some(token) = tokens.next() {
-        let start = token.span().start();
-        let mut end = token.span().end();
-        let located = start < end;
-        match (previous_end, located) {
-            (Some(previous_end), true) => {
-                if previous_end.line < start.line {
-                    body.push('\n');
-                } else if previous_end != start {
-                    body.push(' ');
-                }
-            }
-            _ if !joint => {
-                // Proc-macro servers can omit locations, but still tell us which
-                // punctuation is joined. In particular, keep `return` separate
-                // from an identifier without splitting operators such as `??`.
-                body.push(' ');
-            }
-            _ => {}
-        }
+        let (start, mut end) = Location::endpoints(token.span());
+        body.push_str(start.separator_after(&previous_end, joint));
 
         joint = matches!(&token, TokenTree::Punct(p) if p.spacing() == Spacing::Joint);
         match token {
@@ -90,7 +116,7 @@ fn render(
                 if group.delimiter() != Delimiter::Brace || group.stream().is_empty() {
                     return Err("expected @{Rust expression}");
                 }
-                end = group.span().end();
+                (_, end) = Location::endpoints(group.span());
                 joint = false;
                 body.push_str(&format!("(__rustier_input_{})", inputs.len()));
                 inputs.push(group.stream());
@@ -111,7 +137,7 @@ fn render(
             }
             other => body.push_str(&other.to_string()),
         }
-        previous_end = located.then_some(end);
+        previous_end = end;
     }
     Ok(())
 }
@@ -119,7 +145,7 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use proc_macro2::{Group, Span};
+    use proc_macro2::Group;
 
     fn without_locations(stream: TokenStream) -> TokenStream {
         stream
@@ -155,6 +181,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn byte_ranges_preserve_adjacency_when_line_locations_are_missing() {
+        let at = |byte| Location {
+            byte: Some(byte),
+            ..Location::default()
+        };
+        assert_eq!(at(3).separator_after(&at(3), false), "");
+        assert_eq!(at(4).separator_after(&at(3), false), " ");
+        assert_eq!(at(4).separator_after(&at(3), true), " ");
     }
 
     #[test]
