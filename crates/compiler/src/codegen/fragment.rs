@@ -113,6 +113,12 @@ impl Default for Printer {
 }
 
 impl Printer {
+    pub(super) fn write_unindented(&mut self, render: impl FnOnce(&mut Self)) {
+        let indent = std::mem::take(&mut self.indent);
+        render(self);
+        self.indent = indent;
+    }
+
     /// Appends text and inserts the current indentation at each non-empty line
     /// start.
     ///

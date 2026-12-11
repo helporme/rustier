@@ -1,7 +1,7 @@
 //! Node transport backend.
 
 use crate::{
-    codegen::fragment::{FragmentOnce, FragmentPrint, frag, fragment},
+    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, frag, fragment},
     db::Db,
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -107,14 +107,14 @@ impl TransportBackendNode {
         &self,
         function: TransportFunction<'db>,
         db: &'db dyn Db,
-        render_body: impl FnOnce(&str, &[String]) -> String,
+        render_body: impl FnOnce(&str, &[String], &mut Printer),
     ) -> String {
         let name = function.symbol(db);
         let count = function.inputs(db).len();
         let arguments: Vec<_> = (0..count)
             .map(|index| format!("__rustier_handle_{index}"))
             .collect();
-        let body = render_body("__rustier_env_handle", &arguments);
+        let body = fragment(|p| render_body("__rustier_env_handle", &arguments, p));
         let unwrap = function.can_return_error(db).then(|| {
             frag!(
                 let __rustier_output = match __rustier_output {{

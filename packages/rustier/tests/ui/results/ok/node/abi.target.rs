@@ -39,7 +39,7 @@ unsafe extern "C" fn __rustier_395de53abf492fff7083cc90534229c1825096fca55564644
 				use ::rustier_js_proc::__js_in_rs as js;
 
 				let __rustier_output =(|| -> ::std::result::Result<u32,::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>> {
-				Ok(20u32)
+Ok(20u32)
 				})();
 				__rustier_output.map(
 					|__rustier_output|(

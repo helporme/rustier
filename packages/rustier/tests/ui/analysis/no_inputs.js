@@ -1,5 +1,9 @@
 //@ abi_target
+//@ run
 
+import { expect, test } from 'vitest';
 import { rs } from 'rustier';
 
-rs`()`;
+test('returns undefined without interpolations', () => {
+    expect(rs`()`).toBeUndefined();
+});

@@ -2,9 +2,9 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c(
+pub unsafe extern "C" fn __rustier_f33ed3994301417d69750ecfdd5e29292e14d12fe8d80a7d39a029c954c7f27a(
 
-)->() {
+)->u32 {
 let __rustier_output ={
 #[allow(
 	unused_imports
@@ -17,12 +17,20 @@ use ::rustier::{
 )]
 use ::rustier_js_proc::__js_in_rs as js;
 
-let __rustier_output =(|| -> () {
-let _ = r#"first
-second"#;
+let __rustier_output =(|| -> ::std::string::String {
+r#"first
+  second
+
+third"#.to_owned()
 })();
 __rustier_output
 };
 
-()
+unsafe{
+	__RustierEnvHandle::from_raw(
+		0
+	)
+}.new_string(
+	&__rustier_output
+).into_raw()
 }

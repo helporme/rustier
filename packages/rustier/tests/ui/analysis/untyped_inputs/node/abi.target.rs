@@ -55,7 +55,7 @@ unsafe extern "C" fn __rustier_d4fbc2852a382f8303dc46c1ad58a85416565d5f1d16bc8f6
 				);
 
 				let __rustier_output =(|| -> ::rustier_runtime::JsValue {
-				let first = __rustier_arg_0; let second = __rustier_arg_1; second
+let first = __rustier_arg_0; let second = __rustier_arg_1; second
 				})();
 				::rustier_runtime::transport::JsValueHandle::from(
 					__rustier_output

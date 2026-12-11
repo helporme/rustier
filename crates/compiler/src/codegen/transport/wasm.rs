@@ -1,7 +1,7 @@
 //! Wasm transport backend.
 
 use crate::{
-    codegen::fragment::{FragmentOnce, FragmentPrint, comma_list, frag, fragment},
+    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, comma_list, frag, fragment},
     db::Db,
     ir::runtime::BigIntType,
     ir::transport::{TransportFunction, TransportTypeJs, TransportTypeRs},
@@ -154,7 +154,7 @@ impl TransportBackendWasm {
         &self,
         function: TransportFunction<'db>,
         db: &'db dyn Db,
-        render_body: impl FnOnce(&str, &[String]) -> String,
+        render_body: impl FnOnce(&str, &[String], &mut Printer),
     ) -> String {
         let name = function.symbol(db);
         let arguments: Vec<_> = function
@@ -164,7 +164,7 @@ impl TransportBackendWasm {
             .map(|(index, _)| format!("__rustier_handle_{index}"))
             .collect();
         let env = frag!(unsafe { { __RustierEnvHandle::from_raw(0) } }).print();
-        let body = render_body(&env, &arguments);
+        let body = fragment(|p| render_body(&env, &arguments, p));
         let params = comma_list(
             function
                 .inputs(db)

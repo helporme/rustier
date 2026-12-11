@@ -47,7 +47,7 @@ unsafe extern "C" fn __rustier_a8a0db77f7bd009567fd70e7fbbb3ee1bdbedb162dd85c770
 				let __rustier_arg_0=__rustier_handle_0;
 
 				let __rustier_output =(|| -> i128 {
-				let value: i128 = __rustier_arg_0; value
+let value: i128 = __rustier_arg_0; value
 				})();
 				__rustier_output
 				};

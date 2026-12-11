@@ -47,7 +47,7 @@ unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc0fa4
 				let __rustier_arg_0=__rustier_handle_0;
 
 				let __rustier_output =(|| -> ::std::string::String {
-				let value: std::string::String = __rustier_arg_0; value
+let value: std::string::String = __rustier_arg_0; value
 				})();
 				__rustier_output
 				};

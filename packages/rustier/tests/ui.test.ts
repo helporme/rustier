@@ -1,85 +1,26 @@
 import { execFileSync } from 'node:child_process'
-import { globSync, mkdirSync, readFileSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, expect, test } from 'vitest'
-import { Server, type BackendOptions } from '../../../crates/server/dist/rustier-server.js'
+import { Server } from '../../../crates/server/dist/rustier-server.js'
 import { applyEdits } from '../src/edits.ts'
+import { runtimeSnapshot, uiBackends, uiFixtures, uiPlatforms, type Platform } from './ui-fixtures.ts'
 
-const fixtures = fileURLToPath(new URL('./ui/', import.meta.url))
 const rootDir = fileURLToPath(new URL('../.rustier/ui/', import.meta.url))
 const repoPath = fileURLToPath(new URL('../../../', import.meta.url))
 const wasmTarget = 'wasm32-unknown-unknown'
-const runtimeSnapshot = 'runtime.rs'
-const backends = {
-  wasm: { type: 'wasm', loading: 'node-js', mem64: false },
-  node: { type: 'node' },
-} satisfies Record<string, BackendOptions>
-type Platform = keyof typeof backends
-type Output = 'abi' | 'abi_target' | 'transformed' | 'runtime' | 'mir' | 'diagnostics' | 'manifest'
-
-const allPlatforms = Object.keys(backends) as Platform[]
 const servers = new Map<Platform, Server>()
 
 beforeAll(() => {
   mkdirSync(rootDir, { recursive: true })
-  for (const platform of allPlatforms) {
+  for (const platform of uiPlatforms) {
     servers.set(platform, new Server({
       rootDir,
-      profiles: { [platform]: { backend: backends[platform], procMacros: true } },
+      profiles: { [platform]: { backend: uiBackends[platform], procMacros: true } },
     }))
   }
 })
-
-function directivesFor(source: string) {
-  const platforms = new Set<Platform>()
-  const outputs = new Set<Output>(['diagnostics'])
-  let runtimePath = `./${runtimeSnapshot}`
-  let sourceType = 'js'
-  const lines = source.split('\n')
-  if (lines[0].startsWith('#!')) lines.shift()
-
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    if (!trimmed.startsWith('//@')) break
-
-    const directive = trimmed.slice(3).trim()
-    switch (directive) {
-      case 'abi':
-      case 'abi_target':
-      case 'transformed':
-      case 'runtime':
-      case 'mir':
-      case 'manifest':
-        outputs.add(directive)
-        break
-      case 'no_diagnostics':
-        outputs.delete('diagnostics')
-        break
-      default:
-        if (directive.startsWith('source_type:')) {
-          sourceType = directive.slice('source_type:'.length).trim()
-          if (!['js', 'jsx', 'ts', 'tsx'].includes(sourceType)) throw new Error(`Unknown UI source type: ${sourceType}`)
-          break
-        }
-        if (directive.startsWith('runtime_path:')) {
-          runtimePath = directive.slice('runtime_path:'.length).trim()
-          if (!runtimePath) throw new Error('Empty UI runtime path')
-          break
-        }
-        if (!directive.startsWith('platform:')) throw new Error(`Unknown UI directive: ${trimmed}`)
-        for (const name of directive.slice('platform:'.length).split(',')) {
-          const platform = name.trim()
-          if (!Object.hasOwn(backends, platform)) {
-            throw new Error(`Unknown UI platform: ${JSON.stringify(platform)}`)
-          }
-          platforms.add(platform as Platform)
-        }
-    }
-  }
-  return { platforms: platforms.size ? [...platforms] : allPlatforms, outputs, runtimePath, sourceType }
-}
 
 function emitMir(bridge: string, platform: Platform): string {
   const output = join(bridge, 'bridge.mir')
@@ -95,16 +36,10 @@ function emitMir(bridge: string, platform: Platform): string {
   return [`// Optimized MIR for ${description} macro exports`, ...exports].join('\n\n')
 }
 
-const cases = globSync('**/*.js', {
-  cwd: fixtures,
-  exclude: allPlatforms.map(platform => `**/${platform}/transformed.js`),
-}).sort()
+const cases = uiFixtures().map(fixture => [fixture.file, fixture] as const)
 
-test.each(cases)('%s', async (fixture) => {
-  const source = readFileSync(join(fixtures, fixture), 'utf8').replaceAll('\r\n', '\n')
-  const name = fixture.split(sep).join('/').slice(0, -'.js'.length)
+test.each(cases)('%s', async (_file, { name, source, platforms, outputs, runtimePath, sourceType }) => {
   const snapshotDir = `./ui/${name}`
-  const { platforms, outputs, runtimePath, sourceType } = directivesFor(source)
   const id = `${name}.${sourceType}`
   expect(outputs.size, 'fixture must request at least one output').toBeGreaterThan(0)
 

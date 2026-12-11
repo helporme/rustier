@@ -56,9 +56,9 @@ unsafe extern "C" fn __rustier_030003ff12318a317ca57323256a351bef68b13746a54e111
 
 				let __rustier_output =(|| -> ::rustier_runtime::JsValue {
 
-				    let mut value = std::vec::Vec::<u32>::new();
-				    value.push(__rustier_arg_0);
-				    value.to_js(__rustier_env).unwrap()
+    let mut value = std::vec::Vec::<u32>::new();
+    value.push(__rustier_arg_0);
+    value.to_js(__rustier_env).unwrap()
 
 				})();
 				::rustier_runtime::transport::JsValueHandle::from(

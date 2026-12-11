@@ -21,7 +21,7 @@
     "build/dev": "tsdown --env.runtimeSource local",
     "build/release": "tsdown",
     "test": "pnpm run build/dev && pnpm --dir ../../crates/server run build:dev && vitest run && pnpm --filter library-example run build",
-    "test:ui": "pnpm --dir ../../crates/server run build:dev && vitest run --project ui",
+    "test:ui": "pnpm --dir ../../crates/server run build:dev && vitest run --project \"ui*\"",
     "check": "tsc --noEmit",
     "publish:bindings": "node ./npm/publish.mjs",
     "prepublishOnly": "npm run build/release && npm run publish:bindings"

@@ -1,7 +1,9 @@
 //@ platform: wasm, node
 //@ transformed
 //@ abi_target
+//@ run
 
+import { expect, test } from 'vitest';
 import { env, rs } from 'rustier';
 
 export const array = input => rs`
@@ -9,3 +11,7 @@ export const array = input => rs`
     value.push(${input});
     value.to_js(${env}).unwrap()
 `;
+
+test('converts a Vec to a JavaScript array', () => {
+    expect(array(42)).toEqual([42]);
+});

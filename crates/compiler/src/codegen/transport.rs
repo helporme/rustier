@@ -1,5 +1,5 @@
 use crate::{
-    codegen::fragment::{FragmentOnce, fragment},
+    codegen::fragment::{FragmentOnce, Printer, fragment},
     db::Db,
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -88,7 +88,7 @@ impl<'db> TransportFunction<'db> {
         self,
         db: &'db dyn Db,
         backend: &TransportBackend,
-        render_body: impl FnOnce(&str, &[String]) -> String,
+        render_body: impl FnOnce(&str, &[String], &mut Printer),
     ) -> String {
         match backend {
             TransportBackend::Node(backend) => {

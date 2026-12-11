@@ -107,7 +107,7 @@ impl<'db> Runtime<'db> {
             TransportTypeRs::Void,
             true,
         );
-        bind.render_rs_adapter_with_body(db, backend, |env, args| {
+        bind.render_rs_adapter_with_body(db, backend, |env, args, p| {
             let fields = comma_list(imports.iter().zip(args).map(
                 |(name, arg)| frag!({name}: ::rustier_runtime::transport::NodeFunction::bind({arg})?),
             ));
@@ -121,7 +121,7 @@ impl<'db> Runtime<'db> {
                 }}@
                 Ok(())
             }})())
-            .print()
+            .apply(p)
         })
         .apply(p);
         Some(bind)

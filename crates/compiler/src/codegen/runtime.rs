@@ -186,7 +186,7 @@ impl<'db> Runtime<'db> {
         TransportFunction::handle_drop(db).render_rs_adapter_with_body(
             db,
             backend,
-            |_, arguments| {
+            |_, arguments, p| {
                 let pointer = &arguments[0];
 
                 frag!(unsafe {
@@ -194,7 +194,7 @@ impl<'db> Runtime<'db> {
                         ::rustier_runtime::rust_handles::RustHandle::drop_raw({ pointer });
                     }
                 })
-                .print()
+                .apply(p)
             },
         )
     }
@@ -298,17 +298,19 @@ impl RsType {
 impl<'db> RsMacro<'db> {
     pub(super) fn render_body(self, db: &'db dyn Db) -> impl FragmentOnce {
         fragment(move |p| {
-            let mut input = 0;
-            for part in self.body(db) {
-                match part {
-                    RsPart::Text(text) => text.apply(p),
-                    RsPart::Input => {
-                        frag!(__rustier_arg_ { input }).apply(p);
-                        input += 1;
+            p.write_unindented(|p| {
+                let mut input = 0;
+                for part in self.body(db) {
+                    match part {
+                        RsPart::Text(text) => text.apply(p),
+                        RsPart::Input => {
+                            frag!(__rustier_arg_ { input }).apply(p);
+                            input += 1;
+                        }
+                        RsPart::Env => frag!(__rustier_env).apply(p),
                     }
-                    RsPart::Env => frag!(__rustier_env).apply(p),
                 }
-            }
+            });
         })
     }
 
@@ -325,7 +327,7 @@ impl<'db> RsMacro<'db> {
 
     fn render_rs_ffi(self, db: &'db dyn Db, backend: &TransportBackend) -> String {
         TransportFunction::lower(db, self.symbol(db), self.signature(db))
-            .render_rs_adapter_with_body(db, backend, |env, arguments| {
+            .render_rs_adapter_with_body(db, backend, |env, arguments, p| {
                 let ret_type = fragment(|p| {
                     if self.returns_result(db) {
                         self.render_result_type(db).apply(p);
@@ -397,14 +399,14 @@ impl<'db> RsMacro<'db> {
                     {conversions}@
                     let __rustier_output = {"(|| -> "}{ret_type}{" {\n"}{body}{"\n})();"}@
                     {output}
-                ).print();
+                );
 
                 if self.inputs(db).iter().any(|ty| matches!(ty, RsType::RustHandle { .. })) {
                     frag!((|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError> {{
                         {body}
-                    }})()).print()
+                    }})()).apply(p)
                 } else {
-                    body
+                    body.apply(p)
                 }
             })
     }

@@ -52,7 +52,7 @@ unsafe extern "C" fn __rustier_b0bd5aa85fa4fb9a4339717951a0ceaac1fc904c601e74eb2
 				)as f32;
 
 				let __rustier_output =(|| -> f32 {
-				let value: f32 = __rustier_arg_0; value
+let value: f32 = __rustier_arg_0; value
 				})();
 				(
 					__rustier_output

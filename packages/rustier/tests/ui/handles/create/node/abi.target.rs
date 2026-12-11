@@ -53,9 +53,9 @@ unsafe extern "C" fn __rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6
 
 				let __rustier_output =(|| -> _ {
 
-				    let mut value = std::vec::Vec::<u32>::new();
-				    value.push(__rustier_arg_0);
-				    value
+    let mut value = std::vec::Vec::<u32>::new();
+    value.push(__rustier_arg_0);
+    value
 
 				})();
 				::rustier_runtime::rust_handles::RustHandle::new(

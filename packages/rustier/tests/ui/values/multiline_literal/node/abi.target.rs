@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d8d21aff9294816c(
+unsafe extern "C" fn __rustier_f33ed3994301417d69750ecfdd5e29292e14d12fe8d80a7d39a029c954c7f27a(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -38,28 +38,18 @@ unsafe extern "C" fn __rustier_7a5f35563d2dc2e6452618644a53d75fe47cc84f6ab85f92d
 				)]
 				use ::rustier_js_proc::__js_in_rs as js;
 
-				let __rustier_output =(|| -> () {
-				let _ = r#"first
-				second"#;
+				let __rustier_output =(|| -> ::std::string::String {
+r#"first
+  second
+
+third"#.to_owned()
 				})();
 				__rustier_output
 				};
-				{
-					let mut undefined = ::std::ptr::null_mut();
-					let status = unsafe{
-						__rustier_napi::napi_get_undefined(
-							env, &mut undefined
-						)
-					};
-					if status != __rustier_napi::Status::napi_ok{
-						unsafe{
-							__rustier_napi::napi_throw_error(
-								env, ::std::ptr::null(), c"Could not obtain undefined".as_ptr()
-							);
-						}
-						return ::std::ptr::null_mut();
-					}
-					undefined
+				unsafe{
+					__rustier_env_handle.new_string(
+						&__rustier_output
+					).into_napi_value()as __rustier_napi::napi_value
 				}
 			}
 		)
