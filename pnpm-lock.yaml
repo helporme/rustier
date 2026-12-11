@@ -46,10 +46,6 @@ importers:
         version: 6.0.3
 
   examples/library:
-    dependencies:
-      library-example-bindings-unknown-unknown-unknown:
-        specifier: 0.1.2
-        version: link:npm/unknown-unknown-unknown
     devDependencies:
       rustier:
         specifier: workspace:*
@@ -60,49 +56,6 @@ importers:
       typescript:
         specifier: ^6.0.2
         version: 6.0.3
-
-  examples/library/npm/darwin-arm64: {}
-
-  examples/library/npm/darwin-x64: {}
-
-  examples/library/npm/linux-arm64-gnu: {}
-
-  examples/library/npm/linux-arm64-musl: {}
-
-  examples/library/npm/linux-x64-gnu: {}
-
-  examples/library/npm/linux-x64-musl: {}
-
-  examples/library/npm/unknown-unknown-unknown:
-    optionalDependencies:
-      library-example-bindings-darwin-arm64:
-        specifier: 0.1.2
-        version: link:../darwin-arm64
-      library-example-bindings-darwin-x64:
-        specifier: 0.1.2
-        version: link:../darwin-x64
-      library-example-bindings-linux-arm64-gnu:
-        specifier: 0.1.2
-        version: link:../linux-arm64-gnu
-      library-example-bindings-linux-arm64-musl:
-        specifier: 0.1.2
-        version: link:../linux-arm64-musl
-      library-example-bindings-linux-x64-gnu:
-        specifier: 0.1.2
-        version: link:../linux-x64-gnu
-      library-example-bindings-linux-x64-musl:
-        specifier: 0.1.2
-        version: link:../linux-x64-musl
-      library-example-bindings-win32-arm64-msvc:
-        specifier: 0.1.2
-        version: link:../win32-arm64-msvc
-      library-example-bindings-win32-x64-msvc:
-        specifier: 0.1.2
-        version: link:../win32-x64-msvc
-
-  examples/library/npm/win32-arm64-msvc: {}
-
-  examples/library/npm/win32-x64-msvc: {}
 
   examples/nuxt:
     dependencies:
