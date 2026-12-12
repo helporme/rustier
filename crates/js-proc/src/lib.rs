@@ -126,7 +126,7 @@ pub fn __expand_js(tokens: TokenStream) -> TokenStream {
 #[doc(hidden)]
 #[proc_macro]
 pub fn __js_in_rs(tokens: TokenStream) -> TokenStream {
-    let call = expand(quote!(::rustier_runtime), tokens.into());
+    let call = expand(quote!(::rustier), tokens.into());
     quote!(#call.at(__rustier_env)).into()
 }
 
@@ -160,10 +160,10 @@ fn expand(
         .map(|i| format_ident!("arg_{i}"))
         .collect();
     quote!(({
-        struct Call { #(#args: #runtime::js_call::Input),* }
+        struct Call { #(#args: #runtime::__private::Input),* }
 
         unsafe extern "Rust" {
-            fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::js_call::Input),*)
+            fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::__private::Input),*)
                 -> ::std::result::Result<#runtime::JsValue, #runtime::JsCallError>;
         }
 
@@ -184,7 +184,7 @@ fn expand(
                 fn assert_static<T: 'static>(_: &T) {}
                 #(assert_static(&#args);)*
             }
-            Call { #(#args: #runtime::js_call::Input::new(#args)),* }
+            Call { #(#args: #runtime::__private::Input::new(#args)),* }
         }
     })(#({ #inputs }),*))
 }

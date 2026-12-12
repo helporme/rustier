@@ -135,7 +135,7 @@ impl<'db> Runtime<'db> {
             if self.has_js_handle_inputs(db) {
                 frag!(
                     Err(handle) => {{
-                        let pointer = ::rustier_runtime::JsValue::string(env, handle.as_raw().to_string());@
+                        let pointer = ::rustier::JsValue::string(env, handle.as_raw().to_string());@
                         let value = import___rustier_new_handle(env, [pointer])?;@
                         handle.into_raw();@
                         Ok(value)
@@ -147,10 +147,9 @@ impl<'db> Runtime<'db> {
             }
         });
         frag!(
-            fn __rustier_input(env: ::rustier_runtime::JsEnv, input: ::rustier_runtime::js_call::Input)
-            -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {{
-                let env_handle = __RustierEnvHandle::from(env);@
-                match input.into_value(env_handle) {{
+            fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input)
+            -> Result<::rustier::JsValue, ::rustier::JsCallError> {{
+                match input.into_value(env) {{
                     Ok(value) => Ok(value),@
                     {opaque}
                 }}
@@ -192,7 +191,7 @@ impl<'db> Runtime<'db> {
 
                 frag!(unsafe {
                     {
-                        ::rustier_runtime::rust_handles::RustHandle::drop_raw({ pointer });
+                        __rustier_bridge::RustHandle::drop_raw({ pointer });
                     }
                 })
                 .apply(p)
@@ -220,8 +219,7 @@ impl<'db> JsMacro<'db> {
     }
 
     fn render_rs_boundary(self, db: &'db dyn Db) -> impl FragmentOnce {
-        let params =
-            (0..self.input_count(db)).map(|i| frag!(, arg_{i}: ::rustier_runtime::js_call::Input));
+        let params = (0..self.input_count(db)).map(|i| frag!(, arg_{i}: __rustier_bridge::Input));
         let params = fragment(move |p| {
             for param in params {
                 param.apply(p);
@@ -231,8 +229,8 @@ impl<'db> JsMacro<'db> {
             comma_list((0..self.input_count(db)).map(|i| frag!(__rustier_input(env, arg_ { i })?)));
         frag!(
             #[unsafe(no_mangle)]@
-            pub extern "Rust" fn ~{self.symbol(db)}(env: ::rustier_runtime::JsEnv{params})
-            -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {{
+            pub extern "Rust" fn ~{self.symbol(db)}(env: ::rustier::JsEnv{params})
+            -> Result<::rustier::JsValue, ::rustier::JsCallError> {{
                 import_{self.symbol(db)}(env, [{args}])
             }}@
         )
@@ -245,7 +243,7 @@ impl RsType {
             Self::String => frag!(::std::string::String),
             Self::Bool => frag!(bool),
             Self::Void => frag!(()),
-            Self::JsValue => frag!(::rustier_runtime::JsValue),
+            Self::JsValue => frag!(::rustier::JsValue),
             Self::I8 => frag!(i8),
             Self::I16 => frag!(i16),
             Self::I32 => frag!(i32),
@@ -269,9 +267,12 @@ impl RsType {
 
     fn render_from_transport(&self, value: impl FragmentOnce) -> impl FragmentOnce {
         fragment(move |p| match self {
-            Self::Void | Self::Bool | Self::String => value.apply(p),
-            Self::JsValue => frag!(::rustier_runtime::JsValue::from({ value })).apply(p),
-            Self::F64 | Self::BigInt(_) => value.apply(p),
+            Self::Void
+            | Self::Bool
+            | Self::String
+            | Self::JsValue
+            | Self::F64
+            | Self::BigInt(_) => value.apply(p),
             Self::RustHandle { .. } => unreachable!(),
             Self::I8 | Self::I16 | Self::I32 | Self::U8 | Self::U16 | Self::U32 | Self::F32 => {
                 let target = self.render();
@@ -282,12 +283,14 @@ impl RsType {
 
     fn render_to_transport(&self, value: impl FragmentOnce) -> impl FragmentOnce {
         fragment(move |p| match self {
-            Self::Void | Self::Bool | Self::String => value.apply(p),
-            Self::JsValue => frag!(::rustier_runtime::transport::JsValueHandle::from({ value })).apply(p),
-            Self::F64 | Self::BigInt(_) => value.apply(p),
+            Self::Void
+            | Self::Bool
+            | Self::String
+            | Self::JsValue
+            | Self::F64
+            | Self::BigInt(_) => value.apply(p),
             Self::RustHandle { .. } => {
-                frag!(::rustier_runtime::rust_handles::RustHandle::new({ value }).into_raw())
-                    .apply(p);
+                frag!(__rustier_bridge::RustHandle::new({ value }).into_raw()).apply(p);
             }
             Self::I8 | Self::I16 | Self::I32 | Self::U8 | Self::U16 | Self::U32 | Self::F32 => {
                 frag!(({ value }) as f64).apply(p)
@@ -354,10 +357,10 @@ impl<'db> RsMacro<'db> {
 
                             frag!(
                                 let __rustier_owned_{index} = unsafe {{
-                                    ::rustier_runtime::rust_handles::RustHandle::clone_from_raw({argument})
+                                    __rustier_bridge::RustHandle::clone_from_raw({argument})
                                 }};@
                                 let mut __rustier_guard_{index} = __rustier_owned_{index}.{method}::<_>()
-                                    .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
+                                    .map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))?;@
                                 let __rustier_arg_{index} = {value};@
                             ).apply(p);
                             continue;
@@ -377,7 +380,7 @@ impl<'db> RsMacro<'db> {
                                 .map(|__rustier_output| {output})
                                 .map_err(|error| {{
                                     let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static> = error.into();@
-                                    ::rustier_runtime::transport::TransportError::Dynamic(error.to_string())
+                                    __rustier_bridge::TransportError::Dynamic(error.to_string())
                                 }})
                         ).apply(p);
                     } else if self.can_return_error(db) {
@@ -389,12 +392,12 @@ impl<'db> RsMacro<'db> {
 
                 let env = (self.body(db).iter().any(|part| matches!(part, RsPart::Env))
                     || !self.js_macros(db).is_empty())
-                .then(|| frag!(let __rustier_env = ::rustier_runtime::JsEnv::from({env});@));
+                .then(|| frag!(let __rustier_env = {env};@));
 
                 let body = frag!(
                     {env}
                     #[allow(unused_imports)]@
-                    use ::rustier::{{FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}};@
+                    use ::rustier::prelude::*;@
                     #[allow(unused_imports)]@
                     use ::rustier_js_proc::__js_in_rs as js;@
                     {conversions}@
@@ -403,7 +406,7 @@ impl<'db> RsMacro<'db> {
                 );
 
                 if self.inputs(db).iter().any(|ty| matches!(ty, RsType::RustHandle { .. })) {
-                    frag!((|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError> {{
+                    frag!((|| -> ::std::result::Result<_, __rustier_bridge::TransportError> {{
                         {body}
                     }})()).apply(p)
                 } else {
@@ -515,7 +518,7 @@ impl<'db> RsMacro<'db> {
             .zip(&arguments)
             .map(|(type_, argument)| match type_.js() {
                 JsType::Undefined => "undefined".into(),
-                JsType::RustHandle => frag!({argument}[" __UNSAFE_ptr"]).print(),
+                JsType::RustHandle => frag!({ argument }[" __UNSAFE_ptr"]).print(),
                 JsType::Any
                 | JsType::Number
                 | JsType::BigInt

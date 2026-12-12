@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_1d04fa7c78bfa6cb59efb896abbdfd0978abc3183bacc4edd
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -51,24 +51,22 @@ unsafe extern "C" fn __rustier_1d04fa7c78bfa6cb59efb896abbdfd0978abc3183bacc4edd
 				};
 				let __rustier_output ={
 				(
-					|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError>{
+					|| -> ::std::result::Result<_, __rustier_bridge::TransportError>{
 						#[allow(
 							unused_imports
 						)]
-						use ::rustier::{
-							FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-						};
+						use ::rustier::prelude::*;
 						#[allow(
 							unused_imports
 						)]
 						use ::rustier_js_proc::__js_in_rs as js;
 						let __rustier_owned_0= unsafe{
-							::rustier_runtime::rust_handles::RustHandle::clone_from_raw(
+							__rustier_bridge::RustHandle::clone_from_raw(
 								__rustier_handle_0
 							)
 						};
 						let mut __rustier_guard_0= __rustier_owned_0.take::<_>().map_err(
-							|error| ::rustier_runtime::transport::TransportError::Dynamic(
+							|error| __rustier_bridge::TransportError::Dynamic(
 								error.to_string()
 							)
 						)?;
@@ -94,8 +92,8 @@ unsafe extern "C" fn __rustier_1d04fa7c78bfa6cb59efb896abbdfd0978abc3183bacc4edd
 					)=> value, Err(
 						error
 					)=>{
-						__rustier_env_handle.throw_error(
-							error
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
 						return ::std::ptr::null_mut();
 					}
@@ -157,7 +155,7 @@ unsafe extern "C" fn __rustier_5f05daa3cd50ec47bb6f8a4d88560d25a1ec6a0106952bffc
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -165,9 +163,7 @@ unsafe extern "C" fn __rustier_5f05daa3cd50ec47bb6f8a4d88560d25a1ec6a0106952bffc
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -176,7 +172,7 @@ unsafe extern "C" fn __rustier_5f05daa3cd50ec47bb6f8a4d88560d25a1ec6a0106952bffc
 				let __rustier_output =(|| -> _ {
 vec![1u32, 2, 3]
 				})();
-				::rustier_runtime::rust_handles::RustHandle::new(
+				__rustier_bridge::RustHandle::new(
 					__rustier_output
 				).into_raw()
 				};

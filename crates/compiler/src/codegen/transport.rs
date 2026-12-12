@@ -29,7 +29,7 @@ impl TransportTypeRs {
             Self::I128 => "i128",
             Self::U128 => "u128",
             Self::Void => "()",
-            Self::JsValueHandle => "::rustier_runtime::transport::JsValueHandle",
+            Self::JsValue => "::rustier::JsValue",
         }
     }
 }

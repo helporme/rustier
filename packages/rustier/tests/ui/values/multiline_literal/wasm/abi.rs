@@ -9,9 +9,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -26,11 +24,9 @@ third"#.to_owned()
 __rustier_output
 };
 
-__RustierValueHandle::string(
-	unsafe{
-		__RustierEnvHandle::from_raw(
-			0
-		)
-	}, &__rustier_output
-).into_raw()
+__rustier_bridge::into_raw(
+	::rustier::JsValue::string(
+		__rustier_bridge::env(), &__rustier_output
+	)
+)
 }

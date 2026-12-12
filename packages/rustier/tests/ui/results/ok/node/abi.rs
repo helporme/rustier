@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_395de53abf492fff7083cc90534229c1825096fca55564644
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -30,9 +30,7 @@ unsafe extern "C" fn __rustier_395de53abf492fff7083cc90534229c1825096fca55564644
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -49,7 +47,7 @@ Ok(20u32)
 					|error|{
 						let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
 						= error.into();
-						::rustier_runtime::transport::TransportError::Dynamic(
+						__rustier_bridge::TransportError::Dynamic(
 							error.to_string()
 						)
 					}
@@ -61,8 +59,8 @@ Ok(20u32)
 					)=> value, Err(
 						error
 					)=>{
-						__rustier_env_handle.throw_error(
-							error
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
 						return ::std::ptr::null_mut();
 					}

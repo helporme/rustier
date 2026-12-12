@@ -17,9 +17,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -32,11 +30,9 @@ let value: i128 = __rustier_arg_0; value
 __rustier_output
 };
 
-__RustierValueHandle::i128(
-	unsafe{
-		__RustierEnvHandle::from_raw(
-			0
-		)
-	}, __rustier_output
-).into_raw()
+__rustier_bridge::into_raw(
+	__rustier_bridge::i128(
+		__rustier_bridge::env(), __rustier_output
+	)
+)
 }

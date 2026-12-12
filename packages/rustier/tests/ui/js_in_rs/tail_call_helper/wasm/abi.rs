@@ -8,19 +8,11 @@ pub unsafe extern "C" fn __rustier_819352a3f6c70257b733931acec8b7af56439652985d8
 let __rustier_handle_0= __rustier_raw_0;
 
 let __rustier_output ={
-let __rustier_env = ::rustier_runtime::JsEnv::from(
-	unsafe{
-		__RustierEnvHandle::from_raw(
-			0
-		)
-	}
-);
+let __rustier_env =__rustier_bridge::env();
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -29,7 +21,7 @@ let __rustier_arg_0=(
 	__rustier_handle_0
 )as u32;
 
-let __rustier_output =(|| -> ::std::result::Result<::rustier_runtime::JsValue,_> {
+let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
 
   fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsCallError> {
     rustier::js!(return { value: @{input} }).at(env)
@@ -40,14 +32,12 @@ let __rustier_output =(|| -> ::std::result::Result<::rustier_runtime::JsValue,_>
 
 })();
 __rustier_output.map(
-	|__rustier_output|::rustier_runtime::transport::JsValueHandle::from(
-		__rustier_output
-	)
+	|__rustier_output|__rustier_output
 ).map_err(
 	|error|{
 		let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
 		= error.into();
-		::rustier_runtime::transport::TransportError::Dynamic(
+		__rustier_bridge::TransportError::Dynamic(
 			error.to_string()
 		)
 	}
@@ -60,15 +50,13 @@ let __rustier_output = match __rustier_output{
 	)=> value, Err(
 		error
 	)=>{
-		unsafe{
-			__RustierEnvHandle::from_raw(
-				0
-			)
-		}.set_error(
+		__rustier_bridge::set_error(
 			error
 		);
 		return ::std::default::Default::default();
 	}
 };
-__rustier_output.into_raw()
+__rustier_bridge::into_raw(
+	__rustier_output
+)
 }

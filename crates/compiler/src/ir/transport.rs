@@ -55,7 +55,7 @@ pub enum TransportTypeRs {
     I128,
     U128,
     Void,
-    JsValueHandle,
+    JsValue,
 }
 
 impl From<RsType> for TransportTypeRs {
@@ -64,7 +64,7 @@ impl From<RsType> for TransportTypeRs {
             RsType::String => Self::String,
             RsType::Bool => Self::Bool,
             RsType::Void => Self::Void,
-            RsType::JsValue => Self::JsValueHandle,
+            RsType::JsValue => Self::JsValue,
             RsType::RustHandle { .. } | RsType::BigInt(BigIntType::Usize) => Self::Usize,
             RsType::BigInt(BigIntType::I64) => Self::I64,
             RsType::BigInt(BigIntType::U64) => Self::U64,
@@ -118,7 +118,7 @@ impl TransportTypeRs {
             Self::I128 => TransportTypeJs::BigInt(BigIntType::I128),
             Self::U128 => TransportTypeJs::BigInt(BigIntType::U128),
             Self::Void => TransportTypeJs::Undefined,
-            Self::JsValueHandle => TransportTypeJs::Any,
+            Self::JsValue => TransportTypeJs::Any,
         }
     }
 }

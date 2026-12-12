@@ -31,7 +31,8 @@ pub(super) fn render_transport_preamble_js(
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     frag!(
         #[allow(unused_imports)]@
-        use ::rustier_runtime::transport::{{JsEnvHandle as __RustierEnvHandle, JsValueHandle as __RustierValueHandle, napi_sys as __rustier_napi}};@
+        use ::rustier::{{__private as __rustier_bridge, platform::node::JsValueExt as _}};@
+        use __rustier_bridge::napi_sys as __rustier_napi;@
     )
 }
 
@@ -48,13 +49,13 @@ fn buffer_exports(db: &dyn Db) -> [TransportFunction<'_>; 2] {
             db,
             "__rustier_buffer_alloc",
             vec![TransportTypeRs::F64; 2],
-            TransportTypeRs::JsValueHandle,
+            TransportTypeRs::JsValue,
             true,
         ),
         TransportFunction::new(
             db,
             "__rustier_buffer_free",
-            vec![TransportTypeRs::JsValueHandle],
+            vec![TransportTypeRs::JsValue],
             TransportTypeRs::Void,
             true,
         ),
@@ -68,7 +69,7 @@ pub(super) fn render_registration<'db>(
 ) -> String {
     let state = match bind_imports {
         Some(_) => frag!(
-            let Ok(data) = (unsafe {{ __RustierEnvHandle::allocate_static_data(env, __RustierBridgeState::new()) }}) else {{
+            let Ok(data) = (unsafe {{ __rustier_bridge::allocate_static_data(env, __RustierBridgeState::new()) }}) else {{
                 unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not allocate Rustier bridge state".as_ptr()); }}@
                 return ::std::ptr::null_mut();@
             }};@
@@ -128,27 +129,12 @@ impl TransportBackendNode {
         let [alloc, free] = buffer_exports(db);
         let alloc = self.render_rs_adapter_with_body(alloc, db, |env, args, p| {
             let [kind, count] = args else { unreachable!() };
-            frag!((|| {{
-                let kind = ::rustier_runtime::JsBufferKind::from_raw({kind}~as u32)
-                    .ok_or(::rustier_runtime::transport::TransportError::Static("invalid buffer kind"))?;@
-                let mut buffer = ::rustier_runtime::transport::JsBufferHandle::new({env}, kind, {count}~as usize)
-                    .map_err(::rustier_runtime::JsCallError::from)
-                    .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
-                buffer.as_js_handle({env})
-                    .map_err(::rustier_runtime::JsCallError::from)
-                    .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))
-            }})()).apply(p);
+            frag!(__rustier_bridge::allocate_buffer({env}, {kind}~as u32, {count}~as usize))
+                .apply(p);
         });
         let free = self.render_rs_adapter_with_body(free, db, |_, args, p| {
             let [value] = args else { unreachable!() };
-            frag!((|| {{
-                if let Some(buffer) = ::rustier_runtime::transport::JsBufferHandle::from_js_handle({value}) {{
-                    unsafe {{ buffer.free() }}
-                        .map_err(::rustier_runtime::JsCallError::from)
-                        .map_err(|error| ::rustier_runtime::transport::TransportError::Dynamic(error.to_string()))?;@
-                }}@
-                Ok(())
-            }})()).apply(p);
+            frag!(unsafe { { __rustier_bridge::free_buffer({ value }) } }).apply(p);
         });
         frag!({alloc}@{free}@)
     }
@@ -170,7 +156,7 @@ impl TransportBackendNode {
                 let __rustier_output = match __rustier_output {{
                     Ok(value) => value,
                     Err(error) => {{
-                        __rustier_env_handle.throw_error(error);@
+                        __rustier_bridge::throw_error(__rustier_env_handle, error);@
                         return ::std::ptr::null_mut();@
                     }}
                 }};@
@@ -181,7 +167,7 @@ impl TransportBackendNode {
                 match type_ {
                     TransportTypeRs::String => frag!(
                         let __rustier_handle_{index} = unsafe {{
-                            __RustierValueHandle::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
+                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
                         }}.to_string().expect("Expected a JavaScript string");@
                     ).apply(p),
                     TransportTypeRs::Bool => frag!(
@@ -198,7 +184,7 @@ impl TransportBackendNode {
                     ).apply(p),
                     TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(
                         let __rustier_handle_{index} = unsafe {{
-                            __RustierValueHandle::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
+                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
                         }}.as_{type_.rust_name()}().expect("Expected a validated bigint");@
                     ).apply(p),
                     TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64 => {
@@ -226,9 +212,9 @@ impl TransportBackendNode {
                             panic!("Expected a JavaScript number");@
                         }}
                     ).apply(p),
-                    TransportTypeRs::JsValueHandle => frag!(
+                    TransportTypeRs::JsValue => frag!(
                         let __rustier_handle_{index} = unsafe {{
-                            __RustierValueHandle::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
+                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
                         }};@
                     ).apply(p),
                 }
@@ -238,8 +224,7 @@ impl TransportBackendNode {
             match function.ret_type(db) {
             TransportTypeRs::String => frag!(unsafe {
                 {
-                    __RustierValueHandle::string(__rustier_env_handle, &__rustier_output)
-                        .into_napi_value() as __rustier_napi::napi_value
+                    __rustier_bridge::into_napi_value(::rustier::JsValue::string(__rustier_env_handle, &__rustier_output))
                 }
             })
             .apply(p),
@@ -266,7 +251,7 @@ impl TransportBackendNode {
                 undefined
             }}).apply(p),
             kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => frag!(
-                unsafe {{ __RustierValueHandle::{kind.rust_name()}(__rustier_env_handle, __rustier_output).into_napi_value() as __rustier_napi::napi_value }}
+                unsafe {{ __rustier_bridge::into_napi_value(__rustier_bridge::{kind.rust_name()}(__rustier_env_handle, __rustier_output)) }}
             ).apply(p),
             kind @ (TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64) => {
                 let (suffix, raw) = if kind == TransportTypeRs::I64 { ("int64", "i64") } else { ("uint64", "u64") };
@@ -296,8 +281,8 @@ impl TransportBackendNode {
                 }}
             )
             .apply(p),
-            TransportTypeRs::JsValueHandle => frag!(unsafe {
-                { __rustier_output.into_napi_value() as __rustier_napi::napi_value }
+            TransportTypeRs::JsValue => frag!(unsafe {
+                { __rustier_bridge::into_napi_value(__rustier_output) }
             })
             .apply(p),
         }
@@ -318,7 +303,7 @@ impl TransportBackendNode {
                         unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not read Rustier callback info".as_ptr()); }}@
                         return ::std::ptr::null_mut();@
                     }}@
-                    let __rustier_env_handle = unsafe {{ __RustierEnvHandle::from_raw(env, data) }};@
+                    let __rustier_env_handle = unsafe {{ __rustier_bridge::env_from_raw(env, data) }};@
                     {conversions}
                     let __rustier_output = {"{\n"}{body}{"\n};"}@
                     {unwrap}

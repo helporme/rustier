@@ -9,6 +9,7 @@ use crate::{db::RootDatabase, ir::rs::RsProgram};
 
 const RUNTIME: &str = r#"
     pub use js::{JsEnv, JsValue};
+    pub mod prelude { pub use crate::{FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}; }
     pub struct JsCallError;
     pub trait JsMacro {}
     pub trait FromJs {}
@@ -104,7 +105,7 @@ pub(super) fn programs<const N: usize>(dependencies: [&str; N]) -> (RootDatabase
                 .unwrap();
         }
 
-        for name in ["rustier", "rustier_runtime", "rustier_js_proc"] {
+        for name in ["rustier", "rustier_js_proc"] {
             graph
                 .add_dep(
                     root,

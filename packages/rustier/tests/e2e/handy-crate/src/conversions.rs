@@ -1,7 +1,7 @@
-use rustier::{FromJs, JsCallError, JsValue, ToJs, js};
+use rustier::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-#[derive(js::FromJs, js::ToJs)]
+#[derive(rustier::convert::FromJs, rustier::convert::ToJs)]
 #[js(case = "camelCase")]
 pub struct Record<T> {
     some_value: T,

@@ -2,5 +2,5 @@
 # Cargo packages and verifies them together, then uploads in dependency order.
 [workspace]
 resolver = "3"
-members = ["js-syntax", "js-proc", "runtime", "rustier"]
+members = ["js-syntax", "js-proc", "rustier"]
 exclude = ["compiler", "server", "workspace"]

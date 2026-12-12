@@ -11,9 +11,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]

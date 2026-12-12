@@ -6,7 +6,8 @@ use std::{
     slice,
 };
 
-use crate::{JsBufferElement, JsCallError};
+use super::JsBufferElement;
+use crate::JsCallError;
 
 /// An owned allocation with an initialized prefix of `len` numeric elements.
 /// Only that prefix is exposed when ownership moves to a JavaScript buffer.

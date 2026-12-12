@@ -183,7 +183,7 @@ impl<'a> Product<'a> {
 
     fn write(&self, rt: &TokenStream, tag: Option<(&str, &str)>) -> TokenStream {
         let init = if self.positional {
-            quote!(#rt::__convert::array(env)?)
+            quote!(#rt::__private::array(env)?)
         } else {
             quote!(#rt::JsValue::object(env))
         };
@@ -197,23 +197,23 @@ impl<'a> Product<'a> {
              }| {
                 let value = match mode {
                     Mode::Skip => return None,
-                    Mode::Handle => quote!(#rt::__convert::write_handle(#binding, env)?),
+                    Mode::Handle => quote!(#rt::__private::write_handle(#binding, env)?),
                     Mode::Convert => quote!(<#ty as #rt::ToJs>::to_js(#binding, env)?),
                 };
-                Some(quote!(#rt::__convert::put(&out, #key, #value)?;))
+                Some(quote!(#rt::__private::put(&out, #key, #value)?;))
             },
         );
         let wrap = self.positional.then(|| {
             quote!(
                 let values = out;
                 let out = #rt::JsValue::object(env);
-                #rt::__convert::put(&out, "values", values)?;
+                #rt::__private::put(&out, "values", values)?;
             )
         });
         let tagged = tag.map(|(key, name)| {
             quote!(
                 #wrap
-                #rt::__convert::put(&out, #key, #rt::JsValue::string(env, #name))?;
+                #rt::__private::put(&out, #key, #rt::JsValue::string(env, #name))?;
             )
         });
         quote!({
@@ -246,9 +246,9 @@ impl<'a> Product<'a> {
                 .iter()
                 .filter(|f| !matches!(f.mode, Mode::Skip))
                 .count();
-            quote!(#rt::__convert::check_length(&value, #len)?;)
+            quote!(#rt::__private::check_length(&value, #len)?;)
         } else {
-            quote!(#rt::__convert::check_object(&value)?;)
+            quote!(#rt::__private::check_object(&value)?;)
         };
         let fields = self.fields.iter().map(
             |Field {
@@ -260,13 +260,13 @@ impl<'a> Product<'a> {
              }| {
                 let expr = match mode {
                     Mode::Skip => quote!(::core::default::Default::default()),
-                    Mode::Handle => quote!(#rt::__convert::read_handle::<#ty>(&value, #key)?),
+                    Mode::Handle => quote!(#rt::__private::read_handle::<#ty>(&value, #key)?),
                     Mode::Convert if self.positional => quote!(<#ty as #rt::FromJs>::from_js(
-                    #rt::__convert::own_field(&value, #key)?.ok_or_else(||
+                    #rt::__private::own_field(&value, #key)?.ok_or_else(||
                         #rt::JsCallError::new(concat!("missing array element ", #key))
                     )?
                 )?),
-                    Mode::Convert => quote!(#rt::__convert::read_field::<#ty>(&value, #key)?),
+                    Mode::Convert => quote!(#rt::__private::read_field::<#ty>(&value, #key)?),
                 };
                 quote!(#member: #expr)
             },
@@ -377,7 +377,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                     }
                     (Direction::Read, true) => {
                         let payload = product.positional.then(|| quote!(
-                            let value = #rt::__convert::own_field(&value, "values")?
+                            let value = #rt::__private::own_field(&value, "values")?
                                 .ok_or_else(|| #rt::JsCallError::new("missing tuple variant payload"))?;
                         ));
                         let read = product.read(&ctor, &rt);
@@ -389,7 +389,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 Direction::Write => quote!(match self { #(#arms,)* }),
                 Direction::Read => {
                     let discriminant = if tagged {
-                        quote!(#rt::__convert::own_field(&value, #tag)?.and_then(|v| v.to_string()))
+                        quote!(#rt::__private::own_field(&value, #tag)?.and_then(|v| v.to_string()))
                     } else {
                         quote!(value.to_string())
                     };

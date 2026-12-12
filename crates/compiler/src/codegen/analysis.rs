@@ -94,9 +94,9 @@ impl<'db> RsMacro<'db> {
                     "__rustier_check"
                 };
                 frag!(
-                    fn ~{name}(__rustier_env: ::rustier_runtime::JsEnv) ~{"{"}@
+                    fn ~{name}(__rustier_env: ::rustier::JsEnv) ~{"{"}@
                     #[allow(unused_imports)]@
-                    use ::rustier::{{FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}};@
+                    use ::rustier::prelude::*;@
                     #[allow(unused_imports)]@
                     use ::rustier_js_proc::__js_in_rs as js;@
                     let __rustier_snippet = |

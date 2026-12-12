@@ -9,9 +9,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -20,7 +18,7 @@ use ::rustier_js_proc::__js_in_rs as js;
 let __rustier_output =(|| -> _ {
 vec![1u32, 2, 3]
 })();
-::rustier_runtime::rust_handles::RustHandle::new(
+__rustier_bridge::RustHandle::new(
 	__rustier_output
 ).into_raw()
 };
@@ -38,24 +36,22 @@ let __rustier_handle_0= __rustier_raw_0;
 
 let __rustier_output ={
 (
-	|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError>{
+	|| -> ::std::result::Result<_, __rustier_bridge::TransportError>{
 		#[allow(
 			unused_imports
 		)]
-		use ::rustier::{
-			FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-		};
+		use ::rustier::prelude::*;
 		#[allow(
 			unused_imports
 		)]
 		use ::rustier_js_proc::__js_in_rs as js;
 		let __rustier_owned_0= unsafe{
-			::rustier_runtime::rust_handles::RustHandle::clone_from_raw(
+			__rustier_bridge::RustHandle::clone_from_raw(
 				__rustier_handle_0
 			)
 		};
 		let mut __rustier_guard_0= __rustier_owned_0.borrow::<_>().map_err(
-			|error| ::rustier_runtime::transport::TransportError::Dynamic(
+			|error| __rustier_bridge::TransportError::Dynamic(
 				error.to_string()
 			)
 		)?;
@@ -82,11 +78,7 @@ let __rustier_output = match __rustier_output{
 	)=> value, Err(
 		error
 	)=>{
-		unsafe{
-			__RustierEnvHandle::from_raw(
-				0
-			)
-		}.set_error(
+		__rustier_bridge::set_error(
 			error
 		);
 		return ::std::default::Default::default();

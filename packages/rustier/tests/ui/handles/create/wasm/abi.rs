@@ -11,9 +11,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -29,7 +27,7 @@ let __rustier_output =(|| -> _ {
     value
 
 })();
-::rustier_runtime::rust_handles::RustHandle::new(
+__rustier_bridge::RustHandle::new(
 	__rustier_output
 ).into_raw()
 };

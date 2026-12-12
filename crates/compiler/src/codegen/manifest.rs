@@ -1,10 +1,6 @@
 use std::collections::BTreeMap;
 
-const BUILTIN_CRATES: [(&str, &str); 3] = [
-    ("rustier", "rustier"),
-    ("rustier_runtime", "runtime"),
-    ("rustier_js_proc", "js-proc"),
-];
+const BUILTIN_CRATES: [(&str, &str); 2] = [("rustier", "rustier"), ("rustier_js_proc", "js-proc")];
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(untagged, deny_unknown_fields)]

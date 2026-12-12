@@ -9,9 +9,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -28,7 +26,7 @@ __rustier_output.map(
 	|error|{
 		let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
 		= error.into();
-		::rustier_runtime::transport::TransportError::Dynamic(
+		__rustier_bridge::TransportError::Dynamic(
 			error.to_string()
 		)
 	}
@@ -41,11 +39,7 @@ let __rustier_output = match __rustier_output{
 	)=> value, Err(
 		error
 	)=>{
-		unsafe{
-			__RustierEnvHandle::from_raw(
-				0
-			)
-		}.set_error(
+		__rustier_bridge::set_error(
 			error
 		);
 		return ::std::default::Default::default();

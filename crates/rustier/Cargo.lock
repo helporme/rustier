@@ -644,7 +644,8 @@ checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
 name = "rustier"
 version = "0.1.2"
 dependencies = [
- "rustier_runtime",
+ "napi-sys",
+ "rustier_js_proc",
 ]
 
 [[package]]
@@ -670,14 +671,6 @@ dependencies = [
  "oxc_parser",
  "oxc_span",
  "proc-macro2",
-]
-
-[[package]]
-name = "rustier_runtime"
-version = "0.1.2"
-dependencies = [
- "napi-sys",
- "rustier_js_proc",
 ]
 
 [[package]]

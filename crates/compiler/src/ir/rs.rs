@@ -60,7 +60,7 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    fn facade(self, db: &dyn Db) -> Option<ra_ap_hir::Module> {
+    fn rustier_module(self, db: &dyn Db) -> Option<ra_ap_hir::Module> {
         ra_ap_hir::Crate::from(self.root(db))
             .dependencies(db)
             .into_iter()
@@ -70,7 +70,7 @@ impl RsProgram {
 
     #[salsa::tracked]
     fn js_macro_definition(self, db: &dyn Db) -> Option<ra_ap_hir::Macro> {
-        self.facade(db)?
+        self.rustier_module(db)?
             .scope(db, None)
             .into_iter()
             .find_map(|(name, def)| match def {
@@ -81,7 +81,7 @@ impl RsProgram {
 
     #[salsa::tracked]
     fn js_value_struct(self, db: &dyn Db) -> Option<ra_ap_hir_def::StructId> {
-        self.facade(db)?
+        self.rustier_module(db)?
             .scope(db, None)
             .into_iter()
             .find_map(|(name, def)| match def {

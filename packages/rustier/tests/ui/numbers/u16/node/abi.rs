@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -40,9 +40,7 @@ unsafe extern "C" fn __rustier_57f3858544e62c874e5682973ba129d13eaa973a44e77a17f
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]

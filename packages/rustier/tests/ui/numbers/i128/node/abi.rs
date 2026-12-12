@@ -22,13 +22,13 @@ unsafe extern "C" fn __rustier_a8a0db77f7bd009567fd70e7fbbb3ee1bdbedb162dd85c770
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
 				let __rustier_handle_0= unsafe{
-					__RustierValueHandle::from_napi_value(
-						__rustier_args[0]as usize, __rustier_env_handle
+					::rustier::JsValue::from_napi_value(
+						__rustier_env_handle, __rustier_args[0]
 					)
 				}.as_i128().expect(
 					"Expected a validated bigint"
@@ -37,9 +37,7 @@ unsafe extern "C" fn __rustier_a8a0db77f7bd009567fd70e7fbbb3ee1bdbedb162dd85c770
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -52,9 +50,11 @@ let value: i128 = __rustier_arg_0; value
 				__rustier_output
 				};
 				unsafe{
-					__RustierValueHandle::i128(
-						__rustier_env_handle, __rustier_output
-					).into_napi_value()as __rustier_napi::napi_value
+					__rustier_bridge::into_napi_value(
+						__rustier_bridge::i128(
+							__rustier_env_handle, __rustier_output
+						)
+					)
 				}
 			}
 		)

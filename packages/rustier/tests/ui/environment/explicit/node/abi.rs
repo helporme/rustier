@@ -22,34 +22,30 @@ unsafe extern "C" fn __rustier_b37986d85421c4a48ce103eefa91049770b5eb191baab3c2c
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
 				let __rustier_output ={
-				let __rustier_env = ::rustier_runtime::JsEnv::from(
-					__rustier_env_handle
-				);
+				let __rustier_env =__rustier_env_handle;
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
 				use ::rustier_js_proc::__js_in_rs as js;
 
-				let __rustier_output =(|| -> ::rustier_runtime::JsValue {
+				let __rustier_output =(|| -> ::rustier::JsValue {
 let env: JsEnv = __rustier_env; JsValue::number(env, 42)
 				})();
-				::rustier_runtime::transport::JsValueHandle::from(
-					__rustier_output
-				)
+				__rustier_output
 				};
 				unsafe{
-					__rustier_output.into_napi_value()as __rustier_napi::napi_value
+					__rustier_bridge::into_napi_value(
+						__rustier_output
+					)
 				}
 			}
 		)

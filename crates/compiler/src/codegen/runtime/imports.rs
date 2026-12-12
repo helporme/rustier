@@ -60,27 +60,24 @@ impl<'db> Runtime<'db> {
         for name in imports {
             let body = match backend {
                 TransportBackend::Node(_) => frag!(
-                    let handle = __RustierEnvHandle::from(_env);@
-                    let imports = unsafe {{ handle.static_data::<__RustierBridgeState>() }}
-                        .and_then(|state| state.get()).ok_or_else(::rustier_runtime::JsCallError::unbound)?;@
-                    let value = imports.{name}.call(args.map(__RustierValueHandle::from)).map_err(::rustier_runtime::JsValue::from)?;@
-                    Ok(value.into())
+                    let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(&_env) }}
+                        .and_then(|state| state.get()).ok_or_else(::rustier::JsCallError::unbound)?;@
+                    imports.{name}.call(args)
                 ).print(),
                 TransportBackend::Wasm(_) => frag!(
                     #[link(wasm_import_module = "rustier:js")]@
                     unsafe extern "C" {{
                         fn call_{name}(args: *const u32, count: usize, failed: *mut u32) -> u32;@
                     }}@
-                    let handles = args.map(__RustierValueHandle::from);@
-                    let raw = handles.each_ref().map(__RustierValueHandle::as_raw);@
+                    let raw = args.each_ref().map(::rustier::platform::wasm::JsValueExt::as_raw);@
                     let mut failed = 0;@
-                    let result = unsafe {{ __RustierValueHandle::from_raw(call_{name}(raw.as_ptr(), N, &mut failed)) }};@
-                    if failed == 0 {{ Ok(result.into()) }} else {{ Err(::rustier_runtime::JsCallError::from(::rustier_runtime::JsValue::from(result))) }}
+                    let result = unsafe {{ __rustier_bridge::from_raw(call_{name}(raw.as_ptr(), N, &mut failed)) }};@
+                    if failed == 0 {{ Ok(result) }} else {{ Err(::rustier::JsCallError::from(result)) }}
                 ).print(),
             };
             frag!(
-                fn import_{name}<const N: usize>(_env: ::rustier_runtime::JsEnv, args: [::rustier_runtime::JsValue; N])
-                -> Result<::rustier_runtime::JsValue, ::rustier_runtime::JsCallError> {{ {body} }}@
+                fn import_{name}<const N: usize>(_env: ::rustier::JsEnv, args: [::rustier::JsValue; N])
+                -> Result<::rustier::JsValue, ::rustier::JsCallError> {{ {body} }}@
             ).apply(p);
         }
 
@@ -90,7 +87,7 @@ impl<'db> Runtime<'db> {
         let fields = comma_list(
             imports
                 .iter()
-                .map(|name| frag!({name}: ::rustier_runtime::transport::NodeFunction)),
+                .map(|name| frag!({name}: __rustier_bridge::NodeFunction)),
         );
         frag!(
             struct __RustierImports {{ {fields} }}@
@@ -100,17 +97,17 @@ impl<'db> Runtime<'db> {
         let bind = TransportFunction::new(
             db,
             "__rustier_bind",
-            vec![TransportTypeRs::JsValueHandle; imports.len()],
+            vec![TransportTypeRs::JsValue; imports.len()],
             TransportTypeRs::Void,
             true,
         );
         bind.render_rs_adapter_with_body(db, backend, |env, args, p| {
             let fields = comma_list(imports.iter().zip(args).map(
-                |(name, arg)| frag!({name}: ::rustier_runtime::transport::NodeFunction::bind({arg})?),
+                |(name, arg)| frag!({name}: __rustier_bridge::NodeFunction::bind({arg})?),
             ));
-            frag!((|| -> Result<(), ::rustier_runtime::transport::TransportError> {{
-                let state = unsafe {{ {env}.static_data::<__RustierBridgeState>() }}.ok_or(
-                    ::rustier_runtime::transport::TransportError::Static("Missing Rustier static data")
+            frag!((|| -> Result<(), __rustier_bridge::TransportError> {{
+                let state = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(&{env}) }}.ok_or(
+                    __rustier_bridge::TransportError::Static("Missing Rustier static data")
                 )?;@
                 if state.get().is_none() {{
                     let imports = __RustierImports {{ {fields} }};@

@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_030003ff12318a317ca57323256a351bef68b13746a54e111
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -37,15 +37,11 @@ unsafe extern "C" fn __rustier_030003ff12318a317ca57323256a351bef68b13746a54e111
 						"Expected a JavaScript number"
 					);
 				}let __rustier_output ={
-				let __rustier_env = ::rustier_runtime::JsEnv::from(
-					__rustier_env_handle
-				);
+				let __rustier_env =__rustier_env_handle;
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -54,19 +50,19 @@ unsafe extern "C" fn __rustier_030003ff12318a317ca57323256a351bef68b13746a54e111
 					__rustier_handle_0
 				)as u32;
 
-				let __rustier_output =(|| -> ::rustier_runtime::JsValue {
+				let __rustier_output =(|| -> ::rustier::JsValue {
 
     let mut value = std::vec::Vec::<u32>::new();
     value.push(__rustier_arg_0);
     value.to_js(__rustier_env).unwrap()
 
 				})();
-				::rustier_runtime::transport::JsValueHandle::from(
-					__rustier_output
-				)
+				__rustier_output
 				};
 				unsafe{
-					__rustier_output.into_napi_value()as __rustier_napi::napi_value
+					__rustier_bridge::into_napi_value(
+						__rustier_output
+					)
 				}
 			}
 		)

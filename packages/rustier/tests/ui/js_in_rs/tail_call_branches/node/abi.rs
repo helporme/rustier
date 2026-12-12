@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -37,20 +37,16 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 						"Expected a JavaScript number"
 					);
 				}let __rustier_handle_1= unsafe{
-					__RustierValueHandle::from_napi_value(
-						__rustier_args[1]as usize, __rustier_env_handle
+					::rustier::JsValue::from_napi_value(
+						__rustier_env_handle, __rustier_args[1]
 					)
 				};
 				let __rustier_output ={
-				let __rustier_env = ::rustier_runtime::JsEnv::from(
-					__rustier_env_handle
-				);
+				let __rustier_env =__rustier_env_handle;
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -58,11 +54,9 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 				let __rustier_arg_0=(
 					__rustier_handle_0
 				)as i32;
-				let __rustier_arg_1=::rustier_runtime::JsValue::from(
-					__rustier_handle_1
-				);
+				let __rustier_arg_1=__rustier_handle_1;
 
-				let __rustier_output =(|| -> ::std::result::Result<::rustier_runtime::JsValue,_> {
+				let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
 
   let input: i32 = __rustier_arg_0;
   let callback: JsValue = __rustier_arg_1;
@@ -78,14 +72,12 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 
 				})();
 				__rustier_output.map(
-					|__rustier_output|::rustier_runtime::transport::JsValueHandle::from(
-						__rustier_output
-					)
+					|__rustier_output|__rustier_output
 				).map_err(
 					|error|{
 						let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
 						= error.into();
-						::rustier_runtime::transport::TransportError::Dynamic(
+						__rustier_bridge::TransportError::Dynamic(
 							error.to_string()
 						)
 					}
@@ -97,14 +89,16 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 					)=> value, Err(
 						error
 					)=>{
-						__rustier_env_handle.throw_error(
-							error
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
 						return ::std::ptr::null_mut();
 					}
 				};
 				unsafe{
-					__rustier_output.into_napi_value()as __rustier_napi::napi_value
+					__rustier_bridge::into_napi_value(
+						__rustier_output
+					)
 				}
 			}
 		)

@@ -1,58 +1,7 @@
 //! Deferred JavaScript calls and their owned Rust inputs.
 
-use std::{any::Any, error::Error, fmt};
-
-use crate::{
-    JsEnv, JsValue, js,
-    rust_handles::RustHandle,
-    transport::{JsEnvHandle, JsHandleError, JsValueHandle},
-};
-
-/// An error from executing a `js!` call. A thrown JavaScript string or an
-/// exception's string `message` is preserved, but not the exception object.
-#[derive(Debug)]
-pub struct JsCallError(String);
-
-impl JsCallError {
-    pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
-    }
-
-    /// Reports a call made before the native addon has bound its JavaScript imports.
-    #[doc(hidden)]
-    pub fn unbound() -> Self {
-        Self("Rustier imports have not been bound for this environment".into())
-    }
-}
-
-impl fmt::Display for JsCallError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl Error for JsCallError {}
-
-impl From<JsValue> for JsCallError {
-    fn from(thrown: JsValue) -> Self {
-        let thrown = JsValueHandle::from(thrown);
-        Self(
-            thrown
-                .to_string()
-                .or_else(|| thrown.exception_message())
-                .unwrap_or_else(|| "JavaScript snippet threw an exception".into()),
-        )
-    }
-}
-
-impl From<JsHandleError> for JsCallError {
-    fn from(error: JsHandleError) -> Self {
-        match error {
-            JsHandleError::Message(message) => Self::new(message),
-            JsHandleError::Exception(value) => Self::from(JsValue::from(value)),
-        }
-    }
-}
+use crate::{JsCallError, JsEnv, JsValue, handle::RustHandle, js, sys::js as js_imp};
+use std::any::Any;
 
 /// Inference marker used by `js!` to reject direct reference inputs. For a
 /// reference both implementations apply, so the marker cannot be inferred.
@@ -142,19 +91,20 @@ impl Input {
     /// Converts a primitive in `env` or returns an existing JavaScript value.
     /// `Err(handle)` hands an opaque value to the bridge to construct its `Rs`
     /// object; it does not mean JavaScript threw an exception.
-    pub fn into_value(self, env: JsEnvHandle) -> Result<JsValue, RustHandle> {
-        match self {
-            Self::Number(n) => Ok(JsValueHandle::number(env, n).into()),
-            Self::I64(n) => Ok(JsValueHandle::i64(env, n).into()),
-            Self::U64(n) => Ok(JsValueHandle::u64(env, n).into()),
-            Self::I128(n) => Ok(JsValueHandle::i128(env, n).into()),
-            Self::U128(n) => Ok(JsValueHandle::u128(env, n).into()),
-            Self::Boolean(b) => Ok(JsValueHandle::boolean(env, b).into()),
-            Self::Undefined => Ok(JsValueHandle::undefined(env).into()),
-            Self::String(s) => Ok(JsValueHandle::string(env, &s).into()),
-            Self::Value(v) => Ok(v),
-            Self::Rust(handle) => Err(handle),
-        }
+    pub fn into_value(self, env: JsEnv) -> Result<JsValue, RustHandle> {
+        let inner = match self {
+            Self::Number(n) => js_imp::JsValue::number(env.inner, n),
+            Self::I64(n) => js_imp::JsValue::i64(env.inner, n),
+            Self::U64(n) => js_imp::JsValue::u64(env.inner, n),
+            Self::I128(n) => js_imp::JsValue::i128(env.inner, n),
+            Self::U128(n) => js_imp::JsValue::u128(env.inner, n),
+            Self::Boolean(b) => js_imp::JsValue::boolean(env.inner, b),
+            Self::Undefined => js_imp::JsValue::undefined(env.inner),
+            Self::String(s) => js_imp::JsValue::string(env.inner, &s),
+            Self::Value(v) => return Ok(v),
+            Self::Rust(handle) => return Err(handle),
+        };
+        Ok(JsValue { inner })
     }
 }
 

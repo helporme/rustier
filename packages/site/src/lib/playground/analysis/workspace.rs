@@ -122,21 +122,11 @@ impl Workspace {
                     (name, dependency),
                     ("alloc", "core")
                         | ("std", "core" | "alloc")
-                        | ("rustier_runtime", "core" | "alloc" | "std")
-                        | (
-                            "rustier",
-                            "core" | "std" | "rustier_runtime" | "rustier_js_proc"
-                        )
+                        | ("rustier", "core" | "alloc" | "std" | "rustier_js_proc")
                         | ("playground", "core" | "alloc" | "std" | "rustier")
                         | (
                             "rustier_macros",
-                            "core"
-                                | "alloc"
-                                | "std"
-                                | "rustier"
-                                | "rustier_runtime"
-                                | "rustier_js_proc"
-                                | "playground"
+                            "core" | "alloc" | "std" | "rustier" | "rustier_js_proc" | "playground"
                         )
                 ) {
                     graph

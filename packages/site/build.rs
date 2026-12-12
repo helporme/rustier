@@ -24,7 +24,6 @@ fn main() {
         (library.join("core/src"), "/core/src"),
         (library.join("alloc/src"), "/alloc/src"),
         (library.join("std/src"), "/std/src"),
-        (crates.join("runtime/src"), "/rustier_runtime/src"),
         (crates.join("js-proc/src"), "/rustier_js_proc/src"),
         (crates.join("rustier/src"), "/rustier/src"),
     ] {

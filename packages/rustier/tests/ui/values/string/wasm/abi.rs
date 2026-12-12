@@ -6,7 +6,7 @@ pub unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc
 	__rustier_raw_0: u32
 )->u32 {
 let __rustier_handle_0= unsafe{
-	__RustierValueHandle::clone_from_raw(
+	__rustier_bridge::clone_from_raw(
 		__rustier_raw_0
 	)
 }.to_string().expect(
@@ -17,9 +17,7 @@ let __rustier_output ={
 #[allow(
 	unused_imports
 )]
-use ::rustier::{
-	FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-};
+use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
@@ -32,11 +30,9 @@ let value: std::string::String = __rustier_arg_0; value
 __rustier_output
 };
 
-__RustierValueHandle::string(
-	unsafe{
-		__RustierEnvHandle::from_raw(
-			0
-		)
-	}, &__rustier_output
-).into_raw()
+__rustier_bridge::into_raw(
+	::rustier::JsValue::string(
+		__rustier_bridge::env(), &__rustier_output
+	)
+)
 }

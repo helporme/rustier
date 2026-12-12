@@ -22,7 +22,7 @@ unsafe extern "C" fn __rustier_6b99cf2039d06fdb4d0865037bb8095f444b44b0eb373bf85
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -51,24 +51,22 @@ unsafe extern "C" fn __rustier_6b99cf2039d06fdb4d0865037bb8095f444b44b0eb373bf85
 				};
 				let __rustier_output ={
 				(
-					|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError>{
+					|| -> ::std::result::Result<_, __rustier_bridge::TransportError>{
 						#[allow(
 							unused_imports
 						)]
-						use ::rustier::{
-							FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-						};
+						use ::rustier::prelude::*;
 						#[allow(
 							unused_imports
 						)]
 						use ::rustier_js_proc::__js_in_rs as js;
 						let __rustier_owned_0= unsafe{
-							::rustier_runtime::rust_handles::RustHandle::clone_from_raw(
+							__rustier_bridge::RustHandle::clone_from_raw(
 								__rustier_handle_0
 							)
 						};
 						let mut __rustier_guard_0= __rustier_owned_0.borrow::<_>().map_err(
-							|error| ::rustier_runtime::transport::TransportError::Dynamic(
+							|error| __rustier_bridge::TransportError::Dynamic(
 								error.to_string()
 							)
 						)?;
@@ -91,8 +89,8 @@ let value: &Vec<u32> = __rustier_arg_0; value[1]
 					)=> value, Err(
 						error
 					)=>{
-						__rustier_env_handle.throw_error(
-							error
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
 						return ::std::ptr::null_mut();
 					}
@@ -154,7 +152,7 @@ unsafe extern "C" fn __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74f
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -193,24 +191,22 @@ unsafe extern "C" fn __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74f
 					);
 				}let __rustier_output ={
 				(
-					|| -> ::std::result::Result<_, ::rustier_runtime::transport::TransportError>{
+					|| -> ::std::result::Result<_, __rustier_bridge::TransportError>{
 						#[allow(
 							unused_imports
 						)]
-						use ::rustier::{
-							FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-						};
+						use ::rustier::prelude::*;
 						#[allow(
 							unused_imports
 						)]
 						use ::rustier_js_proc::__js_in_rs as js;
 						let __rustier_owned_0= unsafe{
-							::rustier_runtime::rust_handles::RustHandle::clone_from_raw(
+							__rustier_bridge::RustHandle::clone_from_raw(
 								__rustier_handle_0
 							)
 						};
 						let mut __rustier_guard_0= __rustier_owned_0.borrow_mut::<_>().map_err(
-							|error| ::rustier_runtime::transport::TransportError::Dynamic(
+							|error| __rustier_bridge::TransportError::Dynamic(
 								error.to_string()
 							)
 						)?;
@@ -237,8 +233,8 @@ unsafe extern "C" fn __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74f
 					)=> value, Err(
 						error
 					)=>{
-						__rustier_env_handle.throw_error(
-							error
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
 						return ::std::ptr::null_mut();
 					}
@@ -302,7 +298,7 @@ unsafe extern "C" fn __rustier_c9f8574ec6d3dbb2dcfc400d616a8e6de48da40f25074940e
 					return ::std::ptr::null_mut();
 				}
 				let __rustier_env_handle = unsafe{
-					__RustierEnvHandle::from_raw(
+					__rustier_bridge::env_from_raw(
 						env, data
 					)
 				};
@@ -310,9 +306,7 @@ unsafe extern "C" fn __rustier_c9f8574ec6d3dbb2dcfc400d616a8e6de48da40f25074940e
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier::{
-					FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs
-				};
+				use ::rustier::prelude::*;
 				#[allow(
 					unused_imports
 				)]
@@ -321,7 +315,7 @@ unsafe extern "C" fn __rustier_c9f8574ec6d3dbb2dcfc400d616a8e6de48da40f25074940e
 				let __rustier_output =(|| -> _ {
 vec![1u32]
 				})();
-				::rustier_runtime::rust_handles::RustHandle::new(
+				__rustier_bridge::RustHandle::new(
 					__rustier_output
 				).into_raw()
 				};

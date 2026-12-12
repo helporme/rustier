@@ -28,7 +28,6 @@ COPY crates/rustier/ ./crates/rustier/
 COPY crates/js-proc/ ./crates/js-proc/
 COPY crates/js-syntax/ ./crates/js-syntax/
 COPY crates/workspace/ ./crates/workspace/
-COPY crates/runtime/ ./crates/runtime/
 COPY packages/site-compiler-service/package.json ./packages/site-compiler-service/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 RUN cargo fetch --locked --manifest-path crates/server/Cargo.toml
@@ -51,8 +50,6 @@ COPY --from=toolchain /compiler /app/packages/site-compiler-service
 COPY --from=toolchain /app/crates/rustier /app/crates/rustier
 COPY --from=toolchain /app/crates/js-proc /app/crates/js-proc
 COPY --from=toolchain /app/crates/js-syntax /app/crates/js-syntax
-COPY --from=toolchain /app/crates/runtime/Cargo.toml /app/crates/runtime/Cargo.toml
-COPY --from=toolchain /app/crates/runtime/src /app/crates/runtime/src
 RUN mkdir -p /work /tmp /proc /dev /app/crates/compiler
 
 FROM ${NODE_IMAGE} AS compiler
