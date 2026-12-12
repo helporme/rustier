@@ -16,13 +16,15 @@ use crate::db::Db;
 impl RsProgram {
     /// Finds occurrences in the virtual crate used to type-check an inline Rust body.
     pub(crate) fn probe_js_calls(self, db: &dyn Db, probe: Crate) -> Vec<JsMacroSrc<'_>> {
-        let inline = ra_ap_hir::Crate::from(probe)
-            .dependencies(db)
-            .into_iter()
-            .find(|dep| dep.name.as_str() == "rustier_js_proc")
-            .and_then(|dep| {
-                dep.krate
-                    .root_module(db)
+        let inline = self.rustier_module(db).and_then(|root| {
+            root.scope(db, None).into_iter().find_map(|(name, def)| {
+                let ScopeDef::ModuleDef(ModuleDef::Module(module)) = def else {
+                    return None;
+                };
+                if name.as_str() != "__private" {
+                    return None;
+                }
+                module
                     .scope(db, None)
                     .into_iter()
                     .find_map(|(name, def)| match def {
@@ -33,7 +35,8 @@ impl RsProgram {
                         }
                         _ => None,
                     })
-            });
+            })
+        });
         let definitions = [inline, self.js_macro_definition(db)]
             .map(|mac| mac.map(|mac| MacroId::from(mac).definition(db)));
         let sema = Semantics::new_dyn(db);
@@ -147,7 +150,10 @@ impl<'db> JsMacroSrc<'db> {
         let (file, root) = if let ast::Expr::MacroExpr(forward) = root {
             let call = forward.macro_call()?;
             let inner = map.expansion(InFile::new(file, &call))?.into();
-            let expr = sema.parse_or_expand(inner).descendants().find_map(ast::Expr::cast)?;
+            let expr = sema
+                .parse_or_expand(inner)
+                .descendants()
+                .find_map(ast::Expr::cast)?;
             (inner, expr)
         } else {
             (file, root)

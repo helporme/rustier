@@ -13,7 +13,7 @@ use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
-use ::rustier_js_proc::__js_in_rs as js;
+use ::rustier::__private::__js_in_rs as js;
 
 let __rustier_output =(|| -> ::std::string::String {
 r#"first
@@ -25,7 +25,7 @@ __rustier_output
 };
 
 __rustier_bridge::into_raw(
-	::rustier::JsValue::string(
+	__rustier_bridge::SysValue::string(
 		__rustier_bridge::env(), &__rustier_output
 	)
 )

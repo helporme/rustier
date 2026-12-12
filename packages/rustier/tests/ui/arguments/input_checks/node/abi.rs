@@ -37,11 +37,13 @@ unsafe extern "C" fn __rustier_2208e20f2e14c100140ae8fe8a893d1424a4aa445fb00dd53
 					panic!(
 						"Expected a JavaScript number"
 					);
-				}let __rustier_handle_2= unsafe{
-					::rustier::JsValue::from_napi_value(
-						__rustier_env_handle, __rustier_args[2]
-					)
-				};
+				}let __rustier_handle_2= ::rustier::JsValue::from(
+					unsafe{
+						__rustier_bridge::SysValue::from_napi_value(
+							__rustier_args[2]as usize, __rustier_env_handle
+						)
+					}
+				);
 				let __rustier_output ={
 				#[allow(
 					unused_imports
@@ -50,7 +52,7 @@ unsafe extern "C" fn __rustier_2208e20f2e14c100140ae8fe8a893d1424a4aa445fb00dd53
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 				let __rustier_arg_0=__rustier_handle_0;
 				let __rustier_arg_1=__rustier_handle_1;
 				let __rustier_arg_2=__rustier_handle_2;
@@ -62,7 +64,7 @@ let _: () = __rustier_arg_0; let _: f64 = __rustier_arg_1; __rustier_arg_2
 				};
 				unsafe{
 					__rustier_bridge::into_napi_value(
-						__rustier_output
+						__rustier_output.into()
 					)
 				}
 			}

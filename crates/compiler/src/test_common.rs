@@ -18,6 +18,7 @@ const RUNTIME: &str = r#"
     pub struct RsValueHandle<T>(T);
     #[macro_export]
     macro_rules! __js_in_rs { () => { () }; }
+    pub mod __private { pub use crate::__js_in_rs; }
     pub mod js {
         pub struct JsValue;
         pub struct JsEnv;
@@ -105,14 +106,12 @@ pub(super) fn programs<const N: usize>(dependencies: [&str; N]) -> (RootDatabase
                 .unwrap();
         }
 
-        for name in ["rustier", "rustier_js_proc"] {
-            graph
-                .add_dep(
-                    root,
-                    DependencyBuilder::new(ra_ap_base_db::CrateName::new(name).unwrap(), aux),
-                )
-                .unwrap();
-        }
+        graph
+            .add_dep(
+                root,
+                DependencyBuilder::new(ra_ap_base_db::CrateName::new("rustier").unwrap(), aux),
+            )
+            .unwrap();
         graph
             .add_dep(
                 root,

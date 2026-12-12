@@ -13,7 +13,7 @@ use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
-use ::rustier_js_proc::__js_in_rs as js;
+use ::rustier::__private::__js_in_rs as js;
 
 let __rustier_output =(|| -> ::std::result::Result<u32,::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>> {
 Ok(20u32)

@@ -34,7 +34,7 @@ unsafe extern "C" fn __rustier_395de53abf492fff7083cc90534229c1825096fca55564644
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 
 				let __rustier_output =(|| -> ::std::result::Result<u32,::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>> {
 Ok(20u32)

@@ -42,6 +42,12 @@ services:
           action: rebuild
         - path: ../../crates/rustier/src
           action: rebuild
+        - path: ../../crates/sys/src
+          action: rebuild
+        - path: ../../crates/js/src
+          action: rebuild
+        - path: ../../crates/ext/src
+          action: rebuild
         - path: ../../crates/js-proc/src
           action: rebuild
         - path: ../../crates/js-syntax/src

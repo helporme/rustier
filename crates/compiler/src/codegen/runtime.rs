@@ -392,14 +392,14 @@ impl<'db> RsMacro<'db> {
 
                 let env = (self.body(db).iter().any(|part| matches!(part, RsPart::Env))
                     || !self.js_macros(db).is_empty())
-                .then(|| frag!(let __rustier_env = {env};@));
+                .then(|| frag!(let __rustier_env = ::rustier::JsEnv::from({env});@));
 
                 let body = frag!(
                     {env}
                     #[allow(unused_imports)]@
                     use ::rustier::prelude::*;@
                     #[allow(unused_imports)]@
-                    use ::rustier_js_proc::__js_in_rs as js;@
+                    use ::rustier::__private::__js_in_rs as js;@
                     {conversions}@
                     let __rustier_output = {"(|| -> "}{ret_type}{" {\n"}{body}{"\n})();"}@
                     {output}

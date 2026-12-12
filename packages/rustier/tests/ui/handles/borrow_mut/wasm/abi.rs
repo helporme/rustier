@@ -17,7 +17,7 @@ let __rustier_output ={
 		#[allow(
 			unused_imports
 		)]
-		use ::rustier_js_proc::__js_in_rs as js;
+		use ::rustier::__private::__js_in_rs as js;
 		let __rustier_owned_0= unsafe{
 			__rustier_bridge::RustHandle::clone_from_raw(
 				__rustier_handle_0
@@ -77,7 +77,7 @@ let __rustier_output ={
 		#[allow(
 			unused_imports
 		)]
-		use ::rustier_js_proc::__js_in_rs as js;
+		use ::rustier::__private::__js_in_rs as js;
 		let __rustier_owned_0= unsafe{
 			__rustier_bridge::RustHandle::clone_from_raw(
 				__rustier_handle_0
@@ -135,7 +135,7 @@ use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
-use ::rustier_js_proc::__js_in_rs as js;
+use ::rustier::__private::__js_in_rs as js;
 
 let __rustier_output =(|| -> _ {
 vec![1u32]

@@ -27,8 +27,8 @@ unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc0fa4
 					)
 				};
 				let __rustier_handle_0= unsafe{
-					::rustier::JsValue::from_napi_value(
-						__rustier_env_handle, __rustier_args[0]
+					__rustier_bridge::SysValue::from_napi_value(
+						__rustier_args[0]as usize, __rustier_env_handle
 					)
 				}.to_string().expect(
 					"Expected a JavaScript string"
@@ -41,7 +41,7 @@ unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc0fa4
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 				let __rustier_arg_0=__rustier_handle_0;
 
 				let __rustier_output =(|| -> ::std::string::String {
@@ -51,7 +51,7 @@ let value: std::string::String = __rustier_arg_0; value
 				};
 				unsafe{
 					__rustier_bridge::into_napi_value(
-						::rustier::JsValue::string(
+						__rustier_bridge::SysValue::string(
 							__rustier_env_handle, &__rustier_output
 						)
 					)

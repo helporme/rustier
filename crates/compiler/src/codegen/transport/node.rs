@@ -31,7 +31,7 @@ pub(super) fn render_transport_preamble_js(
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     frag!(
         #[allow(unused_imports)]@
-        use ::rustier::{{__private as __rustier_bridge, platform::node::JsValueExt as _}};@
+        use ::rustier::__private as __rustier_bridge;@
         use __rustier_bridge::napi_sys as __rustier_napi;@
     )
 }
@@ -127,14 +127,20 @@ pub(super) fn render_registration<'db>(
 impl TransportBackendNode {
     pub(super) fn render_buffers_rs(&self, db: &dyn Db) -> impl FragmentOnce {
         let [alloc, free] = buffer_exports(db);
+        let map_error = frag!(
+            .map_err(|error| __rustier_bridge::TransportError::Dynamic(::rustier::JsCallError::from(error).to_string()))
+        );
         let alloc = self.render_rs_adapter_with_body(alloc, db, |env, args, p| {
             let [kind, count] = args else { unreachable!() };
-            frag!(__rustier_bridge::allocate_buffer({env}, {kind}~as u32, {count}~as usize))
-                .apply(p);
+            frag!(
+                __rustier_bridge::allocate_buffer({env}, {kind}~as u32, {count}~as usize)
+                    .map(::rustier::JsValue::from){&map_error}
+            )
+            .apply(p);
         });
         let free = self.render_rs_adapter_with_body(free, db, |_, args, p| {
             let [value] = args else { unreachable!() };
-            frag!(unsafe { { __rustier_bridge::free_buffer({ value }) } }).apply(p);
+            frag!(unsafe {{ __rustier_bridge::free_buffer({value}.into()) }}{map_error}).apply(p);
         });
         frag!({alloc}@{free}@)
     }
@@ -167,7 +173,7 @@ impl TransportBackendNode {
                 match type_ {
                     TransportTypeRs::String => frag!(
                         let __rustier_handle_{index} = unsafe {{
-                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
+                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
                         }}.to_string().expect("Expected a JavaScript string");@
                     ).apply(p),
                     TransportTypeRs::Bool => frag!(
@@ -184,7 +190,7 @@ impl TransportBackendNode {
                     ).apply(p),
                     TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(
                         let __rustier_handle_{index} = unsafe {{
-                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
+                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
                         }}.as_{type_.rust_name()}().expect("Expected a validated bigint");@
                     ).apply(p),
                     TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64 => {
@@ -213,9 +219,9 @@ impl TransportBackendNode {
                         }}
                     ).apply(p),
                     TransportTypeRs::JsValue => frag!(
-                        let __rustier_handle_{index} = unsafe {{
-                            ::rustier::JsValue::from_napi_value(__rustier_env_handle, __rustier_args[{index}])
-                        }};@
+                        let __rustier_handle_{index} = ::rustier::JsValue::from(unsafe {{
+                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
+                        }});@
                     ).apply(p),
                 }
             }
@@ -224,7 +230,7 @@ impl TransportBackendNode {
             match function.ret_type(db) {
             TransportTypeRs::String => frag!(unsafe {
                 {
-                    __rustier_bridge::into_napi_value(::rustier::JsValue::string(__rustier_env_handle, &__rustier_output))
+                    __rustier_bridge::into_napi_value(__rustier_bridge::SysValue::string(__rustier_env_handle, &__rustier_output))
                 }
             })
             .apply(p),
@@ -250,8 +256,8 @@ impl TransportBackendNode {
                 }}@
                 undefined
             }}).apply(p),
-            kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => frag!(
-                unsafe {{ __rustier_bridge::into_napi_value(__rustier_bridge::{kind.rust_name()}(__rustier_env_handle, __rustier_output)) }}
+            TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(
+                unsafe {{ __rustier_bridge::into_napi_value(::rustier::JsValue::bigint(__rustier_env_handle.into(), __rustier_output).into()) }}
             ).apply(p),
             kind @ (TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64) => {
                 let (suffix, raw) = if kind == TransportTypeRs::I64 { ("int64", "i64") } else { ("uint64", "u64") };
@@ -282,7 +288,7 @@ impl TransportBackendNode {
             )
             .apply(p),
             TransportTypeRs::JsValue => frag!(unsafe {
-                { __rustier_bridge::into_napi_value(__rustier_output) }
+                { __rustier_bridge::into_napi_value(__rustier_output.into()) }
             })
             .apply(p),
         }

@@ -8,7 +8,9 @@ pub unsafe extern "C" fn __rustier_819352a3f6c70257b733931acec8b7af56439652985d8
 let __rustier_handle_0= __rustier_raw_0;
 
 let __rustier_output ={
-let __rustier_env =__rustier_bridge::env();
+let __rustier_env = ::rustier::JsEnv::from(
+	__rustier_bridge::env()
+);
 #[allow(
 	unused_imports
 )]
@@ -16,7 +18,7 @@ use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
-use ::rustier_js_proc::__js_in_rs as js;
+use ::rustier::__private::__js_in_rs as js;
 let __rustier_arg_0=(
 	__rustier_handle_0
 )as u32;
@@ -57,6 +59,6 @@ let __rustier_output = match __rustier_output{
 	}
 };
 __rustier_bridge::into_raw(
-	__rustier_output
+	__rustier_output.into()
 )
 }

@@ -4,6 +4,34 @@
 import { expect, test } from 'vitest'
 import { env, free, rs } from 'rustier'
 
+test('bulk primitives read only the requested range without consulting length', () => {
+  const input = new Proxy([0, 10, 20, 30, 0], {
+    get(target, key) {
+      if (!['1', '2', '3'].includes(key)) throw new Error(`unexpected read: ${String(key)}`)
+      return target[key]
+    },
+  })
+  expect(rs`
+    let value: JsValue = ${input};
+    let values = rustier::buffer::read_array::<u32>(&value, 1..4)?;
+    rustier::buffer::write_array(${env}, values)
+  `).toStrictEqual([10, 20, 30])
+})
+
+test('buffer ownership can round-trip without conversion traits', () => {
+  const bytes = rs`
+    let env: JsEnv = ${env};
+    let value = vec![3u8, 7].to_js_buffer(env).into_value(env)?;
+    let buffer = value.into_buffer::<u8>().unwrap();
+    buffer.into_value(env)
+  `
+  try {
+    expect(bytes).toStrictEqual(new Uint8Array([3, 7]))
+  } finally {
+    free(bytes)
+  }
+})
+
 test('Rust constructs initialized buffers for every supported numeric kind', () => {
   const arrays = rs`
     fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsValue, JsCallError> {

@@ -59,7 +59,7 @@ unsafe extern "C" fn __rustier_1d04fa7c78bfa6cb59efb896abbdfd0978abc3183bacc4edd
 						#[allow(
 							unused_imports
 						)]
-						use ::rustier_js_proc::__js_in_rs as js;
+						use ::rustier::__private::__js_in_rs as js;
 						let __rustier_owned_0= unsafe{
 							__rustier_bridge::RustHandle::clone_from_raw(
 								__rustier_handle_0
@@ -167,7 +167,7 @@ unsafe extern "C" fn __rustier_5f05daa3cd50ec47bb6f8a4d88560d25a1ec6a0106952bffc
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 
 				let __rustier_output =(|| -> _ {
 vec![1u32, 2, 3]

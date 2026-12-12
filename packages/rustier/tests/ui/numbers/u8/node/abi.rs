@@ -44,7 +44,7 @@ unsafe extern "C" fn __rustier_bd657947a82c69c342c1f125cccb222cfbade4531d19e9952
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 				let __rustier_arg_0=(
 					__rustier_handle_0
 				)as u8;

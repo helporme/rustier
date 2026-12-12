@@ -25,6 +25,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml rust-toolchain.toml LICENSE
 COPY crates/server/ ./crates/server/
 COPY crates/compiler/ ./crates/compiler/
 COPY crates/rustier/ ./crates/rustier/
+COPY crates/sys/ ./crates/sys/
+COPY crates/js/ ./crates/js/
+COPY crates/ext/ ./crates/ext/
 COPY crates/js-proc/ ./crates/js-proc/
 COPY crates/js-syntax/ ./crates/js-syntax/
 COPY crates/workspace/ ./crates/workspace/
@@ -48,6 +51,9 @@ COPY --from=toolchain /opt/cargo/registry /opt/cargo/registry
 COPY --from=toolchain --chown=node:node /opt/playground /opt/playground
 COPY --from=toolchain /compiler /app/packages/site-compiler-service
 COPY --from=toolchain /app/crates/rustier /app/crates/rustier
+COPY --from=toolchain /app/crates/sys /app/crates/sys
+COPY --from=toolchain /app/crates/js /app/crates/js
+COPY --from=toolchain /app/crates/ext /app/crates/ext
 COPY --from=toolchain /app/crates/js-proc /app/crates/js-proc
 COPY --from=toolchain /app/crates/js-syntax /app/crates/js-syntax
 RUN mkdir -p /work /tmp /proc /dev /app/crates/compiler

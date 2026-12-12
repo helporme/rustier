@@ -60,18 +60,18 @@ impl<'db> Runtime<'db> {
         for name in imports {
             let body = match backend {
                 TransportBackend::Node(_) => frag!(
-                    let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(&_env) }}
+                    let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(_env.as_ref()) }}
                         .and_then(|state| state.get()).ok_or_else(::rustier::JsCallError::unbound)?;@
-                    imports.{name}.call(args)
+                    Ok(imports.{name}.call(args.map(Into::into))?.into())
                 ).print(),
                 TransportBackend::Wasm(_) => frag!(
                     #[link(wasm_import_module = "rustier:js")]@
                     unsafe extern "C" {{
                         fn call_{name}(args: *const u32, count: usize, failed: *mut u32) -> u32;@
                     }}@
-                    let raw = args.each_ref().map(::rustier::platform::wasm::JsValueExt::as_raw);@
+                    let raw = args.each_ref().map(|arg| arg.as_ref().as_raw());@
                     let mut failed = 0;@
-                    let result = unsafe {{ __rustier_bridge::from_raw(call_{name}(raw.as_ptr(), N, &mut failed)) }};@
+                    let result = ::rustier::JsValue::from(unsafe {{ __rustier_bridge::from_raw(call_{name}(raw.as_ptr(), N, &mut failed)) }});@
                     if failed == 0 {{ Ok(result) }} else {{ Err(::rustier::JsCallError::from(result)) }}
                 ).print(),
             };
@@ -103,7 +103,7 @@ impl<'db> Runtime<'db> {
         );
         bind.render_rs_adapter_with_body(db, backend, |env, args, p| {
             let fields = comma_list(imports.iter().zip(args).map(
-                |(name, arg)| frag!({name}: __rustier_bridge::NodeFunction::bind({arg})?),
+                |(name, arg)| frag!({name}: __rustier_bridge::NodeFunction::bind({arg}.into())?),
             ));
             frag!((|| -> Result<(), __rustier_bridge::TransportError> {{
                 let state = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(&{env}) }}.ok_or(

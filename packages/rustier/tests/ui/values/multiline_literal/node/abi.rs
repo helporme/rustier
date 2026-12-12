@@ -34,7 +34,7 @@ unsafe extern "C" fn __rustier_f33ed3994301417d69750ecfdd5e29292e14d12fe8d80a7d3
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 
 				let __rustier_output =(|| -> ::std::string::String {
 r#"first
@@ -46,7 +46,7 @@ third"#.to_owned()
 				};
 				unsafe{
 					__rustier_bridge::into_napi_value(
-						::rustier::JsValue::string(
+						__rustier_bridge::SysValue::string(
 							__rustier_env_handle, &__rustier_output
 						)
 					)

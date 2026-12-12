@@ -27,8 +27,8 @@ unsafe extern "C" fn __rustier_65db7362223659b06067f9e4a5dfcb10c722b26a602aabdb1
 					)
 				};
 				let __rustier_handle_0= unsafe{
-					::rustier::JsValue::from_napi_value(
-						__rustier_env_handle, __rustier_args[0]
+					__rustier_bridge::SysValue::from_napi_value(
+						__rustier_args[0]as usize, __rustier_env_handle
 					)
 				}.as_u128().expect(
 					"Expected a validated bigint"
@@ -41,7 +41,7 @@ unsafe extern "C" fn __rustier_65db7362223659b06067f9e4a5dfcb10c722b26a602aabdb1
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 				let __rustier_arg_0=__rustier_handle_0;
 
 				let __rustier_output =(|| -> u128 {
@@ -51,9 +51,9 @@ let value: u128 = __rustier_arg_0; value
 				};
 				unsafe{
 					__rustier_bridge::into_napi_value(
-						__rustier_bridge::u128(
-							__rustier_env_handle, __rustier_output
-						)
+						::rustier::JsValue::bigint(
+							__rustier_env_handle.into(), __rustier_output
+						).into()
 					)
 				}
 			}

@@ -232,11 +232,11 @@ impl TransportBackendWasm {
                     }
                     TransportTypeRs::JsValue => {
                         frag!(
-                            let __rustier_handle_{index} = unsafe {{
+                            let __rustier_handle_{index} = ::rustier::JsValue::from(unsafe {{
                                 __rustier_bridge::clone_from_raw(
                                     __rustier_raw_{index}
                                 )
-                            }};@
+                            }});@
                         )
                         .apply(p);
                     }
@@ -245,23 +245,21 @@ impl TransportBackendWasm {
         });
         let export = fragment(|p| match function.ret_type(db) {
             TransportTypeRs::String => frag!(__rustier_bridge::into_raw(
-                ::rustier::JsValue::string({ env }, &__rustier_output)
+                __rustier_bridge::SysValue::string({ env }, &__rustier_output)
             ))
             .apply(p),
             TransportTypeRs::Void => frag!(()).apply(p),
-            ty @ (TransportTypeRs::I128 | TransportTypeRs::U128) => {
-                frag!(__rustier_bridge::into_raw(
-                    __rustier_bridge::{ty.rust_name()}({env}, __rustier_output)
-                ))
-                .apply(p)
-            }
+            TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(__rustier_bridge::into_raw(
+                ::rustier::JsValue::bigint({ env }.into(), __rustier_output).into()
+            ))
+            .apply(p),
             TransportTypeRs::F64
             | TransportTypeRs::Bool
             | TransportTypeRs::Usize
             | TransportTypeRs::I64
             | TransportTypeRs::U64 => frag!(__rustier_output).apply(p),
             TransportTypeRs::JsValue => {
-                frag!(__rustier_bridge::into_raw(__rustier_output)).apply(p)
+                frag!(__rustier_bridge::into_raw(__rustier_output.into())).apply(p)
             }
         });
         let ret = match function.ret_type(db) {

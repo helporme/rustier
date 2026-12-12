@@ -34,7 +34,7 @@ unsafe extern "C" fn __rustier_7f7732aed4c8ea02a056934132f7a107aac36e286b63850d8
 				#[allow(
 					unused_imports
 				)]
-				use ::rustier_js_proc::__js_in_rs as js;
+				use ::rustier::__private::__js_in_rs as js;
 
 				let __rustier_output =(|| -> ::std::result::Result<(),_> {
 Err("example error".to_owned())

@@ -21,7 +21,7 @@ use ::rustier::prelude::*;
 #[allow(
 	unused_imports
 )]
-use ::rustier_js_proc::__js_in_rs as js;
+use ::rustier::__private::__js_in_rs as js;
 let __rustier_arg_0=__rustier_handle_0;
 
 let __rustier_output =(|| -> u128 {
@@ -31,8 +31,8 @@ __rustier_output
 };
 
 __rustier_bridge::into_raw(
-	__rustier_bridge::u128(
-		__rustier_bridge::env(), __rustier_output
-	)
+	::rustier::JsValue::bigint(
+		__rustier_bridge::env().into(), __rustier_output
+	).into()
 )
 }

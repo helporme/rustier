@@ -1,0 +1,77 @@
+mod element;
+#[cfg(not(target_family = "wasm"))]
+mod node;
+#[cfg(target_family = "wasm")]
+mod wasm;
+
+use super::js::JsHandleError;
+pub use element::{JsBufferElement, JsBufferKind};
+use std::alloc::{Layout, dealloc};
+use std::ptr::NonNull;
+
+#[cfg(not(target_family = "wasm"))]
+pub use node::JsBuffer;
+#[cfg(target_family = "wasm")]
+pub use wasm::{JsBuffer, allocate_buffer_bytes, free_buffer_bytes};
+
+/// Retains the original allocation layout, including any spare vector capacity.
+#[derive(Debug)]
+struct Storage {
+    ptr: NonNull<u8>,
+    layout: Layout,
+}
+
+impl Storage {
+    fn from_vec<T: JsBufferElement>(values: Vec<T>) -> Self {
+        let layout = Layout::array::<T>(values.capacity()).unwrap();
+        let (ptr, _, _) = values.into_raw_parts();
+        Self {
+            ptr: NonNull::new(ptr.cast()).unwrap(),
+            layout,
+        }
+    }
+}
+
+impl Drop for Storage {
+    fn drop(&mut self) {
+        if self.layout.size() != 0 {
+            unsafe { dealloc(self.ptr.as_ptr(), self.layout) };
+        }
+    }
+}
+
+impl JsBufferKind {
+    fn byte_len(self, len: usize) -> Result<usize, JsHandleError> {
+        len.checked_mul(self.item_size())
+            .filter(|&bytes| bytes <= isize::MAX as usize)
+            .ok_or(JsHandleError::Message("buffer too long"))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BufferData {
+    data: NonNull<u8>,
+    byte_len: usize,
+    kind: JsBufferKind,
+}
+
+impl BufferData {
+    fn new(data: *mut u8, byte_len: usize, kind: JsBufferKind) -> Option<Self> {
+        if byte_len > isize::MAX as usize {
+            return None;
+        }
+        let data = if byte_len == 0 {
+            NonNull::<u64>::dangling().cast()
+        } else if data.addr() % kind.item_size() == 0 {
+            NonNull::new(data)?
+        } else {
+            return None;
+        };
+
+        Some(Self {
+            data,
+            byte_len,
+            kind,
+        })
+    }
+}

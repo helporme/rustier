@@ -98,7 +98,7 @@ impl<'db> RsMacro<'db> {
                     #[allow(unused_imports)]@
                     use ::rustier::prelude::*;@
                     #[allow(unused_imports)]@
-                    use ::rustier_js_proc::__js_in_rs as js;@
+                    use ::rustier::__private::__js_in_rs as js;@
                     let __rustier_snippet = |
                 )
                 .apply(p);
