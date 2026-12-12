@@ -26,7 +26,7 @@ unsafe extern "C" {
     fn __rustier_js_type_of(handle: u32) -> JsValueType;
     fn __rustier_js_number(handle: u32) -> f64;
     fn __rustier_js_boolean(handle: u32) -> bool;
-    fn __rustier_js_string_encode(handle: u32) -> u3;
+    fn __rustier_js_string_encode(handle: u32) -> u32;
     fn __rustier_js_buffer_length(handle: u32) -> f64;
     fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
     fn __rustier_js_read_buffer(handle: u32, fields: *mut [u64; 3]) -> bool;

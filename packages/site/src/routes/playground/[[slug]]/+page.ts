@@ -6,6 +6,11 @@ import { examples } from '../(components)/examples/examples';
 export const load: PageLoad = async ({ url, params }) => {
 	const code = url.searchParams.get('code');
 	if (code === null) {
+		const local = url.searchParams.get('local');
+		const blank = url.searchParams.get('blank');
+		if (local || blank) {
+			return { selection: { example: '', shared: null, local, blank }, shareError: '' };
+		}
 		const example = params.slug
 			? examples.find((example) => example.id === params.slug)
 			: examples[0];

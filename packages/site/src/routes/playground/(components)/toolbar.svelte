@@ -4,29 +4,9 @@
 	import SiteBrand from '../../(components)/site-brand.svelte';
 	import ExamplePicker from './examples/example-picker.svelte';
 	import SavePopover from './snippets/save-popover.svelte';
-	import type { SavedSnippets } from './snippets/saved-snippets.svelte';
-
-	let {
-		selected,
-		title,
-		saved,
-		pending = false,
-		saving = false,
-		copied = false,
-		saveError = '',
-		onsave,
-		onrun
-	}: {
-		selected: string;
-		title: string;
-		saved: SavedSnippets;
-		pending?: boolean;
-		saving?: boolean;
-		copied?: boolean;
-		saveError?: string;
-		onsave: (title: string, copy: boolean) => Promise<boolean>;
-		onrun: () => void;
-	} = $props();
+	import type { Playground } from './playground.svelte';
+	let { playground }: { playground: Playground } = $props();
+	const pending = $derived(playground.compilation.pending);
 </script>
 
 <header
@@ -37,12 +17,12 @@
 			<SiteBrand wordmarkClass="hidden sm:inline" />
 			<span class="sr-only">playground</span>
 		</h1>
-		<ExamplePicker {selected} {title} {saved} />
+		<ExamplePicker {playground} />
 	</div>
 	<div class="flex shrink-0 items-center gap-2">
-		<SavePopover {title} {saving} {copied} error={saveError} {onsave} />
+		<SavePopover {playground} />
 		<Button
-			onclick={onrun}
+			onclick={playground.run}
 			disabled={pending}
 			aria-busy={pending}
 			aria-label={pending ? 'Running…' : 'Run'}
@@ -53,3 +33,15 @@
 		</Button>
 	</div>
 </header>
+<div role="status" class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 text-ui">
+	{#if playground.notice}
+		<div
+			class="flex items-center gap-3 border border-rust-outline bg-rust-surface px-4 py-2 shadow-lg"
+		>
+			{playground.notice}
+			{#if playground.removed}
+				<Button variant="outline" onclick={() => playground.undo()}>Undo</Button>
+			{/if}
+		</div>
+	{/if}
+</div>

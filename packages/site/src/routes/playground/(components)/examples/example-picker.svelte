@@ -1,106 +1,95 @@
 <script lang="ts">
-	import { Check, ChevronDown, X } from '@lucide/svelte';
+	import { Check, ChevronDown, Plus } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { Button } from '#lib/ui/components/button';
 	import * as Popover from '#lib/ui/components/popover';
 	import { exampleGroups } from './examples';
-	import { sharedId, slugify } from '#lib/playground/share';
-	import type { SavedSnippets } from '../snippets/saved-snippets.svelte';
+	import type { Playground } from '../playground.svelte';
+	import { newId } from '../snippets/saved-snippets.svelte';
+	import SnippetActions from '../snippets/snippet-actions.svelte';
 
-	let { selected, title, saved }: { selected: string; title: string; saved: SavedSnippets } =
-		$props();
+	let { playground }: { playground: Playground } = $props();
 	let open = $state(false);
-	const id = $props.id();
-
-	function route(code?: string): '/playground/[[slug]]' | `/playground/[[slug]]?${string}` {
-		const params = new SvelteURLSearchParams();
-		if (code) params.set('code', code);
-		const query = params.toString();
-		return query ? `/playground/[[slug]]?${query}` : '/playground/[[slug]]';
-	}
+	let blank = $state('');
+	let drafts = $state.raw<{ id: string; title: string }[]>([]);
 </script>
 
-<Popover.Root bind:open>
+{#snippet link(name: string, id: string, kind: 'local' | 'blank' | 'example' | 'new')}
+	{@const selected =
+		kind !== 'new' && playground.selected === (kind === 'example' ? id : `${kind}:${id}`)}
+	<a
+		href={kind !== 'example'
+			? resolve(
+					`/playground/[[slug]]?${kind === 'new' ? 'blank' : kind}=${encodeURIComponent(id)}`,
+					{}
+				)
+			: resolve('/playground/[[slug]]', { slug: id })}
+		title={name}
+		onclick={() => (open = false)}
+		aria-current={selected ? 'page' : undefined}
+		class="relative flex min-h-9 min-w-0 flex-1 items-center py-1.5 pr-3 pl-8 outline-none hover:bg-java hover:text-ink focus-visible:bg-java focus-visible:text-ink aria-[current=page]:font-bold"
+	>
+		{#if kind === 'new'}
+			<Plus aria-hidden="true" class="absolute left-2 size-4" />
+		{:else if selected}
+			<Check aria-hidden="true" class="absolute left-2 size-3" />
+		{/if}
+		<span class="truncate">{name}</span>
+	</a>
+{/snippet}
+
+<Popover.Root
+	bind:open
+	onOpenChange={(next) => {
+		if (next) {
+			blank = newId();
+			drafts = playground.drafts.blanks();
+		}
+	}}
+>
 	<Popover.Trigger>
 		{#snippet child({ props })}
 			<Button
 				{...props}
 				variant="outline"
 				class="w-52 max-w-full min-w-0 shrink justify-between px-2 sm:px-3.5"
-				aria-label={`Example: ${title}`}
+				title={playground.title}
+				aria-label={`Example: ${playground.title}${playground.dirty ? ', unsaved changes' : ''}`}
 			>
-				<span class="truncate">{title}</span>
+				<span class="truncate">{playground.title}</span>
 				<ChevronDown aria-hidden="true" class="size-4 shrink-0" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content aria-label="Examples" class="p-1">
-		<nav aria-label="Playground examples">
-			{#if saved.entries.length}
-				<section aria-labelledby={`${id}-mine`}>
-					<h2 id={`${id}-mine`} class="px-3 pt-2 pb-1 font-bold text-on-ink-surface-variant">
-						My snippets
-					</h2>
-					{#each saved.entries as snippet (snippet.code)}
-						<div class="flex items-center">
-							<a
-								href={resolve(route(snippet.code), {
-									slug: slugify(snippet.source.title)
-								})}
-								onclick={() => (open = false)}
-								aria-current={selected === sharedId(snippet.code) ? 'page' : undefined}
-								class="relative flex min-h-9 min-w-0 flex-1 items-center py-1.5 pr-3 pl-8 outline-none hover:bg-java hover:text-ink focus-visible:bg-java focus-visible:text-ink aria-[current=page]:font-bold"
-							>
-								{#if selected === sharedId(snippet.code)}
-									<Check aria-hidden="true" class="absolute left-2 size-3" />
-								{/if}
-								<span class="truncate">{snippet.source.title}</span>
-							</a>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={`Forget ${snippet.source.title}`}
-								title="Forget snippet"
-								onclick={() => saved.forget(snippet.code)}
-							>
-								<X aria-hidden="true" class="size-4" />
-							</Button>
-						</div>
+		<nav aria-label="Playground examples" class="max-h-[60dvh]">
+			<section aria-label="My snippets">
+				<h2 class="px-3 pt-2 pb-1 font-bold text-on-ink-surface-variant">My snippets</h2>
+				{#each playground.saved.entries as item (item.id)}
+					<div class="flex items-center gap-1">
+						{@render link(item.title, item.id, 'local')}
+						<SnippetActions {playground} {item} ondone={() => (open = false)} />
+					</div>
+				{/each}
+				{@render link('New snippet', blank, 'new')}
+			</section>
+			{#if drafts.length}
+				<section aria-label="Unsaved drafts">
+					<h2 class="px-3 pt-2 pb-1 font-bold text-on-ink-surface-variant">Unsaved drafts</h2>
+					{#each drafts as item (item.id)}
+						{@render link(item.title, item.id, 'blank')}
 					{/each}
 				</section>
 			{/if}
-			{#each exampleGroups as group, index (group.topic)}
-				<section
-					aria-labelledby={`${id}-group-${index}`}
-					class="not-first:mt-2 not-first:border-t not-first:border-ink-outline"
-				>
-					<h2
-						id={`${id}-group-${index}`}
-						class="px-3 pt-2 pb-1 font-bold text-on-ink-surface-variant"
-					>
-						{group.topic}
-					</h2>
+			{#each exampleGroups as group (group.topic)}
+				<section aria-label={group.topic} class="mt-2 border-t border-ink-outline">
+					<h2 class="px-3 pt-2 pb-1 font-bold text-on-ink-surface-variant">{group.topic}</h2>
 					{#each group.examples as example (example.id)}
-						<a
-							href={resolve(route(), {
-								slug: example.id
-							})}
-							onclick={() => (open = false)}
-							aria-current={selected === example.id ? 'page' : undefined}
-							class="relative flex min-h-9 items-center py-1.5 pr-3 pl-8 outline-none hover:bg-java hover:text-ink focus-visible:bg-java focus-visible:text-ink aria-[current=page]:font-bold"
-						>
-							{#if selected === example.id}
-								<Check aria-hidden="true" class="absolute left-2 size-3" />
-							{/if}
-							{example.name}
-						</a>
+						{@render link(example.name, example.id, 'example')}
 					{/each}
 				</section>
 			{/each}
+			{#if playground.saved.error}<p role="alert" class="p-3">{playground.saved.error}</p>{/if}
 		</nav>
-		{#if saved.error}
-			<p role="alert" class="px-3 py-2">{saved.error}</p>
-		{/if}
 	</Popover.Content>
 </Popover.Root>

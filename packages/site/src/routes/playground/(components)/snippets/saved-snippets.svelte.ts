@@ -1,67 +1,108 @@
 import { onMount } from 'svelte';
-import { isSharedSource, MAX_SHARE_URL_LENGTH, type SharedSnippet } from '#lib/playground/share';
+import { isSharedSource, type SharedSource } from '#lib/playground/share';
 
-const STORAGE_KEY = 'rustier.shared-snippets.v2';
+const library = 'rustier.snippets.v3';
+const legacy = 'rustier.shared-snippets.v2';
 
-function isSharedSnippet(value: unknown): value is SharedSnippet {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		'code' in value &&
-		typeof value.code === 'string' &&
-		value.code.length <= MAX_SHARE_URL_LENGTH &&
-		/^v2\.[A-Za-z0-9_-]+$/.test(value.code) &&
-		'source' in value &&
-		isSharedSource(value.source)
-	);
+export type LocalSnippet = SharedSource & { id: string; updated: number };
+
+export function newId() {
+	// Unlike randomUUID, getRandomValues is also available on HTTP previews.
+	return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+		byte.toString(16).padStart(2, '0')
+	).join('');
+}
+
+function readLibrary(): LocalSnippet[] {
+	const stored = localStorage.getItem(library);
+	if (stored !== null) {
+		const entries = JSON.parse(stored);
+		if (
+			!Array.isArray(entries) ||
+			!entries.every(
+				(item) =>
+					typeof item?.id === 'string' &&
+					typeof item.title === 'string' &&
+					typeof item.typescript === 'string' &&
+					(item.rust === undefined || typeof item.rust === 'string') &&
+					(item.initialFile === undefined ||
+						item.initialFile === 'index.ts' ||
+						(item.initialFile === 'playground.rs' && typeof item.rust === 'string')) &&
+					Number.isFinite(item.updated)
+			)
+		)
+			throw new Error('Invalid library');
+		return entries;
+	}
+
+	const previous = JSON.parse(localStorage.getItem(legacy) ?? '[]');
+	if (!Array.isArray(previous) || !previous.every((item) => isSharedSource(item?.source))) {
+		throw new Error('Invalid legacy library');
+	}
+	// The old list was newest first, but had no timestamps.
+	const entries = previous.map(({ source }) => ({
+		...source,
+		id: newId(),
+		updated: 0
+	}));
+	if (entries.length) {
+		localStorage.setItem(library, JSON.stringify(entries));
+		localStorage.removeItem(legacy);
+	}
+	return entries;
 }
 
 export class SavedSnippets {
-	entries = $state<SharedSnippet[]>([]);
+	entries = $state.raw<LocalSnippet[]>([]);
 	error = $state('');
-	#ready = false;
 
 	constructor() {
 		onMount(() => {
-			try {
-				const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-				if (!Array.isArray(stored) || !stored.every(isSharedSnippet)) {
-					throw new Error('Invalid saved snippets.');
+			const refresh = (event?: StorageEvent) => {
+				if (event?.key && event.key !== library) return;
+				try {
+					this.entries = readLibrary();
+					this.error = '';
+				} catch {
+					this.error = 'Could not load My snippets. Check browser storage.';
 				}
-				for (const entry of stored) {
-					if (!this.entries.some((current) => current.code === entry.code)) {
-						this.entries.push(entry);
-					}
-				}
-				this.#ready = true;
-				this.persist();
-			} catch {
-				this.#ready = true;
-				this.error = 'Saved snippets could not be loaded. New links may not be saved.';
-			}
+			};
+			refresh();
+			window.addEventListener('storage', refresh);
+			return () => window.removeEventListener('storage', refresh);
 		});
 	}
 
-	remember(snippet: SharedSnippet) {
-		if (!this.entries.some((entry) => entry.code === snippet.code)) {
-			this.entries.unshift(snippet);
-		}
-		return this.persist();
+	find(id: string) {
+		return this.entries.find((item) => item.id === id);
 	}
 
-	forget(code: string) {
-		this.entries = this.entries.filter((entry) => entry.code !== code);
-		this.persist();
-	}
-
-	private persist() {
-		if (!this.#ready) return true;
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(this.entries));
+	// Compare against the version the user opened, not the latest list from a storage event.
+	async change(before: LocalSnippet | undefined, after: LocalSnippet | undefined) {
+		const id = before?.id ?? after?.id;
+		if (!id) return false;
+		const commit = () => {
+			const entries = readLibrary();
+			const current = entries.find((item) => item.id === id);
+			if (current?.updated !== before?.updated) {
+				this.entries = entries;
+				this.error = 'This snippet changed in another tab. Save as a copy to keep your edits.';
+				return false;
+			}
+			const next = entries.filter((item) => item.id !== id);
+			if (after) {
+				next.push(after);
+				next.sort((a, b) => b.updated - a.updated);
+			}
+			localStorage.setItem(library, JSON.stringify(next));
+			this.entries = next;
 			this.error = '';
 			return true;
+		};
+		try {
+			return navigator.locks ? await navigator.locks.request(library, commit) : commit();
 		} catch {
-			this.error = 'Changes could not be saved. Local storage may be full or unavailable.';
+			this.error = 'Could not save changes. Browser storage may be full or unavailable.';
 			return false;
 		}
 	}
