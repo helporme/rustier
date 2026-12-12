@@ -10,14 +10,31 @@ use napi_sys::{
 };
 use std::{ffi::c_void, ptr};
 
+/// Creates an environment handle for a Node-API callback.
+///
 /// # Safety
-/// `env` must be the current environment and `data` its registered callback data.
+///
+/// `env` must be live and owned by the current thread. `data` must be
+/// null or a pointer returned by [`allocate_static_data`] for `env`.
+/// Neither the handle nor values derived from it may be used once
+/// cleanup of `env` begins.
 pub unsafe fn env_from_raw(env: napi_env, data: *mut c_void) -> JsEnv {
     unsafe { JsEnv::from_raw(env, data) }
 }
 
+/// Registers `state` as callback data to be dropped when `env` is cleaned up.
+///
+/// Pass the returned pointer to [`env_from_raw`]. The cleanup hook owns
+/// the pointer; the caller must not free it.
+///
+/// # Errors
+///
+/// Returns the Node-API status code and drops `state` if registration fails.
+///
 /// # Safety
-/// `env` must be live and on its owning JavaScript thread.
+///
+/// `env` must be a live Node-API environment on the current thread.
+/// Cleanup must not have started.
 pub unsafe fn allocate_static_data<T: 'static>(
     env: napi_env,
     state: T,
@@ -25,29 +42,64 @@ pub unsafe fn allocate_static_data<T: 'static>(
     unsafe { JsEnv::allocate_static_data(env, state) }
 }
 
+/// Borrows the callback data associated with `env`.
+///
+/// Returns `None` if no data was supplied or the stored type is not `T`.
+///
 /// # Safety
-/// The borrow must end before environment cleanup.
+///
+/// The caller must be on the environment's owning thread. The borrow
+/// must end before cleanup of the environment begins.
 pub unsafe fn static_data<T: 'static>(env: &JsEnv) -> Option<&T> {
     unsafe { env.static_data() }
 }
 
+/// Throws a JavaScript exception named `RustError` in `env`.
+///
+/// # Panics
+///
+/// Panics if Node-API cannot create, name or throw the exception.
 pub fn throw_error(env: JsEnv, error: TransportError) {
     env.throw_error(error);
 }
 
+/// Consumes `value` and returns a local handle in the current Node-API scope.
+///
 /// # Safety
-/// The current scope must belong to `value`'s environment and outlive the result.
+///
+/// A handle scope for `value`'s environment must be open on the owning
+/// thread. Use the result only in that environment and before the scope
+/// closes.
 pub unsafe fn into_napi_value(value: JsValue) -> napi_sys::napi_value {
     unsafe { value.into_napi_value() as napi_sys::napi_value }
 }
 
+/// Creates a Rustier typed array containing `len` zeroed elements.
+///
+/// `kind` is the discriminant of a [`JsBufferKind`]. The length is in
+/// elements, not bytes.
+///
+/// # Errors
+///
+/// Returns an error if `kind` is unknown, the size is too large or the
+/// runtime cannot create the array.
 pub fn allocate_buffer(env: JsEnv, kind: u32, len: usize) -> Result<JsValue, JsHandleError> {
     let kind = JsBufferKind::from_raw(kind).ok_or(JsHandleError::Message("invalid buffer kind"))?;
     JsBuffer::new(env, kind, len)?.as_js_handle(env)
 }
 
+/// Detaches the backing store of a Rustier typed array.
+///
+/// Does nothing if `value` is not a live Rustier buffer.
+///
+/// # Errors
+///
+/// Returns an error if Node.js fails to detach the backing store.
+///
 /// # Safety
-/// No Rust borrow or JavaScript alias may access the storage after release.
+///
+/// All borrows of the storage must have ended. Neither Rust nor
+/// JavaScript may use any pointer or view to access the storage again.
 pub unsafe fn free_buffer(value: JsValue) -> Result<(), JsHandleError> {
     if let Some(buffer) = JsBuffer::from_js_handle(value) {
         unsafe { buffer.free()? };
@@ -55,14 +107,37 @@ pub unsafe fn free_buffer(value: JsValue) -> Result<(), JsHandleError> {
     Ok(())
 }
 
-/// A strong reference to a generated JavaScript function, bound once per addon.
+/// A JavaScript function retained across Node-API callbacks.
+///
+/// The function can be called repeatedly in its original environment.
+/// Dropping the handle releases the strong reference.
+///
+/// # Examples
+///
+/// ```
+/// use rustier_sys::{JsValue, abi::NodeFunction};
+///
+/// fn call_twice(function: JsValue) {
+///     let f = NodeFunction::bind(function).unwrap();
+///     f.call([]).unwrap();
+///     f.call([]).unwrap();
+/// }
+/// ```
 pub struct NodeFunction {
     raw: napi_ref,
     env: JsEnv,
 }
 
 impl NodeFunction {
-    /// Roots `value` directly as a function, without a JavaScript wrapper object.
+    /// Creates a strong reference to `value`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `value` is not a function.
+    ///
+    /// # Panics
+    ///
+    /// Panics if Node-API cannot inspect or retain the function.
     pub fn bind(value: JsValue) -> Result<Self, TransportError> {
         value.with_value(|env, function| {
             if call(|out| unsafe { napi_typeof(env, function, out) }) != ValueType::napi_function {
@@ -78,8 +153,15 @@ impl NodeFunction {
         })
     }
 
-    /// Calls the bound function with `undefined` as its receiver. The raw
-    /// function and argument values live only within this call's handle scope.
+    /// Calls the function with `undefined` as the receiver and `args` as
+    /// its positional arguments.
+    ///
+    /// The returned handle remains valid after the call's local scope closes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an argument belongs to another environment,
+    /// the function throws, or Node-API rejects the call.
     pub fn call<const N: usize>(&self, args: [JsValue; N]) -> Result<JsValue, JsHandleError> {
         let env = self.env.into_raw() as napi_env;
         let _scope = HandleScope {

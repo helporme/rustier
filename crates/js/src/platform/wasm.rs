@@ -1,10 +1,26 @@
+//! Access to the JavaScript value table of a WebAssembly instance.
+
 use super::sealed::Sealed;
 use crate::JsValue;
 
-/// Access to the value table of the current Wasm instance.
+/// WebAssembly-specific extensions to [`JsValue`].
 pub trait JsValueExt: Sealed {
-    /// Borrows the slot without transferring ownership. Keep the value alive
-    /// for the entire time the slot is in use.
+    /// Returns the index of this handle in the instance's value table.
+    ///
+    /// The index is borrowed, not transferred. Keep this handle alive
+    /// while using the index. Dropping it allows the slot to be reused,
+    /// even if a clone still refers to the same JavaScript object.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js as rustier;
+    /// use rustier::{JsValue, platform::wasm::JsValueExt};
+    ///
+    /// fn inspect(value: &JsValue, read: impl FnOnce(u32)) {
+    ///     read(value.as_raw());
+    /// }
+    /// ```
     fn as_raw(&self) -> u32;
 }
 

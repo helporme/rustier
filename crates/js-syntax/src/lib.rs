@@ -1,13 +1,45 @@
+//! Parsing and naming the JavaScript bodies of `js!` invocations.
+//!
+//! The compiler and the procedural macro use the same [`ParsedJsMacro`]
+//! representation so that both can compute the same link name without
+//! evaluating any Rust expressions.
+
 use oxc_ast::ast::{FunctionBody, ReturnStatement};
 use oxc_ast_visit::Visit;
 use proc_macro2::{Delimiter, LineColumn, Spacing, Span, TokenStream, TokenTree};
 
+/// A JavaScript function body and the Rust expressions passed to it.
 pub struct ParsedJsMacro {
+    /// The rendered JavaScript, with interpolations replaced by references
+    /// to positional parameters.
     pub body: String,
+    /// The contents of each `@{...}` in source order, without the braces.
     pub inputs: Vec<TokenStream>,
 }
 
 impl ParsedJsMacro {
+    /// Parses the tokens inside a `js!` invocation.
+    ///
+    /// A single brace-delimited group is returned as an object expression.
+    /// Other input is treated as a function body. This does not check the
+    /// syntax of the JavaScript or the interpolated Rust expressions.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `@` is not followed by a nonempty brace-delimited
+    /// group or a JavaScript identifier starts with `__rustier_input_`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rustier_js_syntax::{ParsedJsMacro, returns_value};
+    ///
+    /// let tokens = "{ x: @{first}, y: @{second} }".parse().unwrap();
+    /// let call = ParsedJsMacro::parse(tokens).unwrap();
+    /// assert_eq!(call.inputs[0].to_string(), "first");
+    /// assert_eq!(call.inputs[1].to_string(), "second");
+    /// assert!(returns_value(&call.body));
+    /// ```
     pub fn parse(stream: TokenStream) -> Result<Self, &'static str> {
         let expression = matches!(
             stream.clone().into_iter().collect::<Vec<_>>().as_slice(),
@@ -23,12 +55,39 @@ impl ParsedJsMacro {
     }
 }
 
-/// Stable Rust link name for a rendered JavaScript body with positional inputs.
+/// Returns the Rust link name for a rendered JavaScript function body.
+///
+/// Pass [`ParsedJsMacro::body`], not the original token stream. Calls that
+/// differ only in their interpolated Rust expressions share a link name.
+///
+/// # Examples
+///
+/// ```
+/// use rustier_js_syntax::{ParsedJsMacro, symbol};
+///
+/// let a = ParsedJsMacro::parse("return @{a}".parse().unwrap()).unwrap();
+/// let b = ParsedJsMacro::parse("return @{b}".parse().unwrap()).unwrap();
+/// assert_eq!(symbol(&a.body), symbol(&b.body));
+/// ```
 pub fn symbol(body: &str) -> String {
     format!("__rustier_js_{}", blake3::hash(body.as_bytes()).to_hex())
 }
 
-/// Whether the rendered body has a value-bearing return outside nested functions.
+/// Returns `true` if `body` contains a `return` with a value outside
+/// nested functions.
+///
+/// A single such statement suffices, even if not all paths return a value.
+/// This function does not validate the JavaScript.
+///
+/// # Examples
+///
+/// ```
+/// use rustier_js_syntax::returns_value;
+///
+/// assert!(returns_value("if (ready) return 1;"));
+/// assert!(!returns_value("return;"));
+/// assert!(!returns_value("function inner() { return 1; }"));
+/// ```
 pub fn returns_value(body: &str) -> bool {
     struct ReturnsValue(bool);
 

@@ -16,6 +16,11 @@ impl Storage {
     }
 }
 
+/// A region of WebAssembly linear memory that can back a typed array.
+///
+/// Until the first successful call to [`as_js_handle`](Self::as_js_handle),
+/// dropping a newly created buffer releases its storage. Once exposed, the
+/// allocation is registered with JavaScript and must be freed explicitly.
 #[derive(Debug)]
 pub struct JsBuffer {
     data: BufferData,
@@ -29,6 +34,11 @@ enum BufferState {
 }
 
 impl JsBuffer {
+    /// Allocates `len` zeroed elements of the given kind in linear memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the layout is invalid or the allocation fails.
     pub fn new(_env: JsEnv, kind: JsBufferKind, len: usize) -> Result<Self, JsHandleError> {
         let bytes = kind.byte_len(len)?;
         let layout = Layout::from_size_align(bytes, kind.item_size())
@@ -38,6 +48,14 @@ impl JsBuffer {
         Self::with_storage(kind, bytes, storage)
     }
 
+    /// Takes ownership of a vector's storage without copying its elements.
+    ///
+    /// The buffer retains the allocation's full capacity for deallocation
+    /// but exposes only the initialized elements.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the storage is not aligned for the element kind.
     pub fn from_vec<T: JsBufferElement>(
         _env: JsEnv,
         values: Vec<T>,
@@ -58,6 +76,8 @@ impl JsBuffer {
         })
     }
 
+    /// Returns a handle to the same allocation if `value` is a buffer
+    /// registered with this instance, or `None` otherwise.
     pub fn from_js_handle(value: JsValue) -> Option<Self> {
         let mut fields = [0u64; 3];
         if !unsafe { __rustier_js_read_buffer(value.as_raw(), &mut fields) } {
@@ -74,26 +94,46 @@ impl JsBuffer {
         })
     }
 
+    /// Returns the element type of the array.
     pub fn kind(&self) -> JsBufferKind {
         self.data.kind
     }
 
+    /// Returns the original length in elements, not bytes.
     pub fn len(&self) -> usize {
         self.data.byte_len / self.data.kind.item_size()
     }
 
+    /// Returns `true` if the original length is zero.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Returns a pointer to the start of the storage.
+    ///
+    /// Do not dereference it if the buffer is empty or freed. A read
+    /// must not conflict with a write through another view.
     pub fn ptr(&self) -> *const u8 {
         self.data.data.as_ptr()
     }
 
+    /// Returns a mutable pointer to the start of the storage.
+    ///
+    /// The restrictions on [`ptr`](Self::ptr) also apply here. A write
+    /// requires exclusive access to the affected bytes.
     pub fn mut_ptr(&mut self) -> *mut u8 {
         self.data.data.as_ptr()
     }
 
+    /// Returns a JavaScript typed array over the buffer's storage.
+    ///
+    /// The first successful call registers the allocation with JavaScript.
+    /// Later calls return handles to the same array.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the runtime cannot create the view. In that
+    /// case the buffer retains ownership of its storage.
     pub fn as_js_handle(&mut self, _env: JsEnv) -> Result<JsValue, JsHandleError> {
         let storage = match &self.state {
             BufferState::Owned(storage) => storage,
@@ -122,8 +162,16 @@ impl JsBuffer {
         Ok(value)
     }
 
+    /// Releases the allocation, removing it from the registry if necessary.
+    ///
+    /// This does not detach the typed array. Its bytes may immediately be
+    /// reused by the allocator.
+    ///
     /// # Safety
-    /// No Rust or JavaScript view of this storage may be used afterward.
+    ///
+    /// All borrows of the storage must have ended. No Rust or JavaScript
+    /// code may access the bytes again, including through subarrays or
+    /// previously obtained pointers.
     pub unsafe fn free(self) -> Result<(), JsHandleError> {
         if let BufferState::Exposed(value) = &self.state {
             unsafe { __rustier_js_free_buffer(value.as_raw()) };
@@ -132,6 +180,8 @@ impl JsBuffer {
     }
 }
 
+/// Allocates `len` zeroed bytes with alignment `align`, returning a null
+/// pointer if the layout is invalid or the allocation fails.
 #[doc(hidden)]
 pub fn allocate_buffer_bytes(len: usize, align: u32) -> *mut u8 {
     let Some(storage) = Layout::from_size_align(len, align as usize)
@@ -145,8 +195,15 @@ pub fn allocate_buffer_bytes(len: usize, align: u32) -> *mut u8 {
     ptr
 }
 
+/// Releases the storage of a registered WebAssembly buffer.
+///
 /// # Safety
-/// `data` must be a live global allocation with the exact given size and alignment.
+///
+/// `data` must be non-null and aligned to `align`. For nonzero
+/// `capacity_bytes` it must point to a live global allocation with exactly
+/// that size and alignment. The layout must be valid even for zero bytes.
+/// All borrows must have ended and the caller must relinquish all access
+/// to the allocation, including from JavaScript.
 #[doc(hidden)]
 pub unsafe fn free_buffer_bytes(data: *mut u8, capacity_bytes: usize, align: u32) {
     drop(Storage {

@@ -15,6 +15,11 @@ fn buffer_brand() -> napi_sys::napi_type_tag {
     }
 }
 
+/// A handle to a Rustier typed array backed by a Node.js `ArrayBuffer`.
+///
+/// The handle keeps the array alive, but cannot prevent JavaScript from
+/// detaching its storage. The length and pointers are recorded when the
+/// handle is created and are not updated on detachment.
 #[derive(Debug)]
 pub struct JsBuffer {
     value: JsValue,
@@ -22,6 +27,12 @@ pub struct JsBuffer {
 }
 
 impl JsBuffer {
+    /// Creates a typed array of `len` zeroed elements of the given kind.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the size exceeds [`isize::MAX`] bytes or Node.js
+    /// cannot create the backing store or the typed array.
     pub fn new(js: JsEnv, kind: JsBufferKind, len: usize) -> Result<Self, JsHandleError> {
         Self::with_backing(js, kind, len, |env, bytes| {
             let mut data = ptr::null_mut();
@@ -32,6 +43,15 @@ impl JsBuffer {
         })
     }
 
+    /// Transfers a vector's allocation to a typed array without copying.
+    ///
+    /// Only the initialized elements are exposed. The finalizer retains
+    /// the original capacity so it can free the entire allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the host disallows external array buffers or
+    /// cannot create the typed array.
     pub fn from_vec<T: JsBufferElement>(js: JsEnv, values: Vec<T>) -> Result<Self, JsHandleError> {
         unsafe extern "C" fn finalize(_: napi_env, _: *mut c_void, hint: *mut c_void) {
             drop(unsafe { Box::from_raw(hint.cast::<Storage>()) });
@@ -105,6 +125,8 @@ impl JsBuffer {
         Ok(Self { value, data })
     }
 
+    /// Returns a handle to the same storage if `value` is an attached
+    /// typed array created by this Rustier runtime, or `None` otherwise.
     pub fn from_js_handle(value: JsValue) -> Option<Self> {
         let data = value.with_value(|env, view| {
             let (native, len, data, _) = typed_array_info(env, view)?;
@@ -135,26 +157,42 @@ impl JsBuffer {
         Some(Self { value, data })
     }
 
+    /// Returns the element type of the array.
     pub fn kind(&self) -> JsBufferKind {
         self.data.kind
     }
 
+    /// Returns the original length in elements, not bytes.
     pub fn len(&self) -> usize {
         self.data.byte_len / self.data.kind.item_size()
     }
 
+    /// Returns `true` if the original length is zero.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Returns a pointer to the start of the storage.
+    ///
+    /// Do not dereference it if the array is empty or detached. A read
+    /// must not conflict with a write through another view.
     pub fn ptr(&self) -> *const u8 {
         self.data.data.as_ptr()
     }
 
+    /// Returns a mutable pointer to the start of the storage.
+    ///
+    /// The restrictions on [`ptr`](Self::ptr) also apply here. A write
+    /// requires exclusive access to the affected bytes.
     pub fn mut_ptr(&mut self) -> *mut u8 {
         self.data.data.as_ptr()
     }
 
+    /// Returns another handle to the same JavaScript typed array.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `env` is not the environment that owns the array.
     pub fn as_js_handle(&mut self, env: JsEnv) -> Result<JsValue, JsHandleError> {
         if self.value.env() != env {
             return Err(JsHandleError::Message(
@@ -164,8 +202,17 @@ impl JsBuffer {
         Ok(self.value.clone())
     }
 
+    /// Detaches the backing `ArrayBuffer`, invalidating all its views.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if Node.js fails to detach the buffer.
+    ///
     /// # Safety
-    /// No Rust or JavaScript view of this storage may be used afterward.
+    ///
+    /// All borrows of the storage must have ended. No Rust or JavaScript
+    /// code may access the bytes again, including through other views or
+    /// previously obtained pointers.
     pub unsafe fn free(self) -> Result<(), JsHandleError> {
         self.value.with_value(|env, value| {
             let Some((_, _, _, buffer)) = typed_array_info(env, value) else {

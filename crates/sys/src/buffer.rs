@@ -1,3 +1,17 @@
+//! Storage shared with JavaScript typed arrays.
+//!
+//! [`JsBuffer`] records its element type as a [`JsBufferKind`] at run
+//! time. Its length is measured in elements, but its pointers address
+//! bytes. Check the kind before interpreting those bytes as Rust values.
+//!
+//! ```
+//! use rustier_sys::JsBuffer;
+//!
+//! fn byte_len(buffer: &JsBuffer) -> usize {
+//!     buffer.len() * buffer.kind().item_size()
+//! }
+//! ```
+
 mod element;
 #[cfg(not(target_family = "wasm"))]
 mod node;

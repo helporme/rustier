@@ -1,6 +1,23 @@
 use rustier_sys::js as js_imp;
 
-/// A non-owning handle to a JavaScript environment.
+/// A handle to the environment in which JavaScript runs.
+///
+/// Copying this handle neither creates a new environment nor keeps the
+/// current one alive. Use it on the thread that owns the environment.
+/// Values from different environments cannot be used in the same call.
+///
+/// # Examples
+///
+/// Creating a value in the same environment as another value:
+///
+/// ```
+/// # use rustier_js as rustier;
+/// use rustier::JsValue;
+///
+/// fn empty_string(value: &JsValue) -> JsValue {
+///     JsValue::string(value.env(), "")
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]
 pub struct JsEnv {
     inner: js_imp::JsEnv,

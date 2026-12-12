@@ -3,6 +3,9 @@
 use crate::{JsValueType, abi::*};
 use std::{marker::PhantomData, rc::Rc};
 
+/// The JavaScript environment of the current WebAssembly instance.
+///
+/// All values in this instance belong to the same environment.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]
 pub struct JsEnv(PhantomData<Rc<()>>);
 
@@ -12,32 +15,42 @@ impl JsEnv {
     }
 }
 
+/// An owned slot in the instance's JavaScript value table.
+///
+/// Cloning the handle allocates a separate slot for the same value.
+/// Dropping the handle makes its slot available for reuse.
 #[derive(Debug)]
 pub struct JsValue(u32, PhantomData<Rc<()>>);
 
 impl JsValue {
+    /// Creates a JavaScript number from `value`.
     pub fn number(_env: JsEnv, value: f64) -> Self {
         Self(unsafe { __rustier_js_new_number(value) }, PhantomData)
     }
 
+    /// Creates a bigint from a signed 64-bit integer.
     pub fn i64(_env: JsEnv, value: i64) -> Self {
         Self(unsafe { __rustier_js_new_i64(value) }, PhantomData)
     }
 
+    /// Creates a bigint from an unsigned 64-bit integer.
     pub fn u64(_env: JsEnv, value: u64) -> Self {
         Self(unsafe { __rustier_js_new_u64(value) }, PhantomData)
     }
 
+    /// Creates a bigint from a signed 128-bit integer.
     pub fn i128(_env: JsEnv, value: i128) -> Self {
         let raw = unsafe { __rustier_js_new_i128(value as u64, (value >> 64) as i64) };
         Self(raw, PhantomData)
     }
 
+    /// Creates a bigint from an unsigned 128-bit integer.
     pub fn u128(_env: JsEnv, value: u128) -> Self {
         let raw = unsafe { __rustier_js_new_u128(value as u64, (value >> 64) as u64) };
         Self(raw, PhantomData)
     }
 
+    /// Copies `value` into a JavaScript string.
     pub fn string(_env: JsEnv, value: &str) -> Self {
         Self(
             unsafe { __rustier_js_new_string(value.as_ptr(), value.len()) },
@@ -45,10 +58,12 @@ impl JsValue {
         )
     }
 
+    /// Returns the JavaScript boolean corresponding to `value`.
     pub fn boolean(_env: JsEnv, value: bool) -> Self {
         Self(unsafe { __rustier_js_new_boolean(value) }, PhantomData)
     }
 
+    /// Creates a fresh symbol, optionally giving it a description.
     pub fn symbol(_env: JsEnv, description: Option<&str>) -> Self {
         let text = description.unwrap_or_default();
         Self(
@@ -57,42 +72,54 @@ impl JsValue {
         )
     }
 
+    /// Returns the JavaScript value `null`.
     pub fn null(_env: JsEnv) -> Self {
         Self(unsafe { __rustier_js_null() }, PhantomData)
     }
 
+    /// Returns the JavaScript value `undefined`.
     pub fn undefined(_env: JsEnv) -> Self {
         Self(unsafe { __rustier_js_undefined() }, PhantomData)
     }
 
+    /// Creates a new JavaScript object with no own properties.
     pub fn object(_env: JsEnv) -> Self {
         Self(unsafe { __rustier_js_new_object() }, PhantomData)
     }
 
-    /// Borrows the value's slot in this Wasm instance without transferring it
-    /// to JavaScript. The handle must stay alive while the slot is in use.
+    /// Returns the borrowed slot index without releasing the slot.
+    ///
+    /// Keep this handle alive until the last use of the index. To transfer
+    /// ownership instead, use [`into_raw`](Self::into_raw).
     pub fn as_raw(&self) -> u32 {
         self.0
     }
 
+    /// Returns the environment that owns this value.
     pub fn env(&self) -> JsEnv {
         JsEnv::current()
     }
 
+    /// Returns the type of the value without converting it.
     pub fn type_of(&self) -> JsValueType {
         unsafe { __rustier_js_type_of(self.0) }
     }
 
+    /// Returns the number as an `f64`, or `None` for other types.
     pub fn as_f64(&self) -> Option<f64> {
         (self.type_of() == JsValueType::Number).then(|| unsafe { __rustier_js_number(self.0) })
     }
 
+    /// Returns the bigint as an `i64`, or `None` if it is out of range
+    /// or the value is not a bigint.
     pub fn as_i64(&self) -> Option<i64> {
         let mut invalid = 0;
         let value = unsafe { __rustier_js_i64(self.0, &mut invalid) };
         (invalid == 0).then_some(value)
     }
 
+    /// Returns the bigint as a `u64`, or `None` if it is out of range
+    /// or the value is not a bigint.
     pub fn as_u64(&self) -> Option<u64> {
         let mut invalid = 0;
         let value = unsafe { __rustier_js_u64(self.0, &mut invalid) };
@@ -110,10 +137,13 @@ impl JsValue {
         })
     }
 
+    /// Returns the boolean, or `None` for other types.
     pub fn as_bool(&self) -> Option<bool> {
         (self.type_of() == JsValueType::Boolean).then(|| unsafe { __rustier_js_boolean(self.0) })
     }
 
+    /// Copies the string into a new [`String`], or returns `None` for
+    /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
         if self.type_of() != JsValueType::String {
             return None;
@@ -132,6 +162,10 @@ impl JsValue {
         Some(String::from_utf8(bytes).expect("JavaScript encoder returned invalid UTF-8"))
     }
 
+    /// Reads the `message` property of an exception.
+    ///
+    /// Returns `None` if the property is absent, is not a string or
+    /// throws an exception when read.
     pub fn exception_message(&self) -> Option<String> {
         Self(
             unsafe { __rustier_js_exception_message(self.0) },
@@ -140,6 +174,21 @@ impl JsValue {
         .to_string()
     }
 
+    /// Consumes the handle and transfers ownership of its slot to the caller.
+    ///
+    /// The caller must release the slot or pass it to [`Self::from_raw`]
+    /// to avoid leaking the reference.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rustier_sys::{JsValue, abi};
+    ///
+    /// let raw = JsValue::number(abi::env(), 2.0).into_raw();
+    /// // SAFETY: We still own the slot and have not released it.
+    /// let value = unsafe { JsValue::from_raw(raw) };
+    /// assert_eq!(value.as_f64(), Some(2.0));
+    /// ```
     pub fn into_raw(self) -> u32 {
         let raw = self.0;
 
@@ -148,19 +197,24 @@ impl JsValue {
         raw
     }
 
+    /// Takes ownership of a slot without copying the value.
+    ///
     /// # Safety
     ///
-    /// `raw` must be a live handle transferred by [`Self::into_raw`] in this
-    /// Wasm instance. Each transferred owner may be reconstructed only once,
-    /// on the owning JavaScript thread.
+    /// `raw` must identify a live slot transferred to the caller by this
+    /// instance on its owning thread. No other owner may release the slot.
+    /// In particular, a borrowed index from [`Self::as_raw`] is insufficient.
     pub unsafe fn from_raw(raw: u32) -> Self {
         Self(raw, PhantomData)
     }
 
+    /// Allocates a new slot for the value at `raw`, leaving `raw` owned
+    /// by the caller.
+    ///
     /// # Safety
     ///
-    /// `raw` must refer to a live value in this Wasm instance for the duration
-    /// of the call. The call must be made on its owning JavaScript thread.
+    /// `raw` must identify a live slot in this instance throughout the
+    /// call. The caller must be on the instance's owning JavaScript thread.
     pub unsafe fn clone_from_raw(raw: u32) -> Self {
         Self(unsafe { __rustier_js_clone_ref(raw) }, PhantomData)
     }

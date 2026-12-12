@@ -2,12 +2,27 @@ use crate::JsValue;
 use rustier_sys::JsHandleError;
 use std::{error::Error, fmt};
 
-/// An error from executing a `js!` call. A thrown JavaScript string or an
-/// exception's string `message` is preserved, but not the exception object.
+/// An error returned by a JavaScript call or a conversion.
+///
+/// When JavaScript throws a string, the string becomes the error message.
+/// For other exceptions, Rustier looks for a string-valued `message`
+/// property and falls back to a generic message. The error does not retain
+/// the exception object.
 #[derive(Debug)]
 pub struct JsCallError(String);
 
 impl JsCallError {
+    /// Creates an error with the given message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js as rustier;
+    /// use rustier::JsCallError;
+    ///
+    /// let error = JsCallError::new("expected a name");
+    /// assert_eq!(error.to_string(), "expected a name");
+    /// ```
     pub fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }

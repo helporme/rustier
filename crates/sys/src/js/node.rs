@@ -22,7 +22,11 @@ use napi_sys::{
     napi_reference_ref, napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
-/// A non-owning handle to a Node-API environment.
+/// A borrowed Node-API environment and its optional callback data.
+///
+/// Two handles compare equal if they refer to the same `napi_env`, even
+/// when their callback data differs. Copying a handle does not extend the
+/// lifetime of the environment or the data.
 #[derive(Debug, Clone, Copy)]
 pub struct JsEnv(usize, *mut c_void, PhantomData<Rc<()>>);
 
@@ -55,10 +59,21 @@ struct CallbackData<T> {
 }
 
 impl JsEnv {
-    /// Allocates data shared by the addon's entry points until environment cleanup.
+    /// Stores `state` until Node.js cleans up `env`.
+    ///
+    /// The returned pointer can be passed as callback data to
+    /// [`from_raw`](Self::from_raw). The cleanup hook owns the allocation;
+    /// the caller must not free it.
+    ///
+    /// # Errors
+    ///
+    /// If registering the cleanup hook fails, drops `state` and returns
+    /// the Node-API status code.
     ///
     /// # Safety
-    /// `env` must be the live Node environment on its owning thread.
+    ///
+    /// `env` must be a live Node-API environment on the current thread.
+    /// Cleanup must not have started.
     pub unsafe fn allocate_static_data<T: 'static>(
         env: napi_env,
         state: T,
@@ -80,27 +95,43 @@ impl JsEnv {
         Ok(data)
     }
 
-    /// Borrows the cached callback data.
+    /// Returns a reference to the callback data, or `None` if no data was
+    /// supplied or the stored value is not of type `T`.
     ///
     /// # Safety
-    /// The borrow must end before Node starts cleaning up this environment.
+    ///
+    /// Both this call and all uses of the returned reference must precede
+    /// cleanup of the environment.
     pub unsafe fn static_data<T: 'static>(&self) -> Option<&T> {
         let kind = unsafe { self.1.cast::<TypeId>().as_ref()? };
         (*kind == TypeId::of::<T>()).then(|| unsafe { &(*self.1.cast::<CallbackData<T>>()).state })
     }
 
+    /// Creates an environment handle from a Node-API callback's arguments.
+    ///
     /// # Safety
-    /// `raw` must be a live Node environment on its owning thread; `data` must
-    /// be null or callback data allocated for it by `allocate_static_data`.
-    /// Neither handle may be used after environment cleanup begins.
+    ///
+    /// `raw` must be a live `napi_env` on its owning thread. `data` must be
+    /// null or the pointer returned by [`Self::allocate_static_data`] for
+    /// that environment. Neither the handle nor values derived from it may
+    /// be used after environment cleanup begins.
     pub unsafe fn from_raw(raw: napi_env, data: *mut c_void) -> Self {
         Self(raw as usize, data, PhantomData)
     }
 
+    /// Returns the address of the underlying `napi_env`.
+    ///
+    /// This does not transfer ownership or include the callback data.
     pub fn into_raw(self) -> usize {
         self.0
     }
 
+    /// Throws a JavaScript `Error` with the name `RustError` and the
+    /// supplied message.
+    ///
+    /// # Panics
+    ///
+    /// Panics if Node-API cannot create, name or throw the exception.
     pub fn throw_error(&self, error: TransportError) {
         let env = self.into_raw() as napi_env;
         let message = error.as_ref();
@@ -128,6 +159,11 @@ impl JsEnv {
     }
 }
 
+/// A strong reference to a JavaScript value in a Node-API environment.
+///
+/// Clones refer to the same value. Dropping the last handle releases the
+/// reference. Use [`with_value`](Self::with_value) to obtain a local
+/// `napi_value` for a Node-API call.
 #[derive(Debug)]
 pub struct JsValue {
     raw: napi_ref,
@@ -136,28 +172,33 @@ pub struct JsValue {
 }
 
 impl JsValue {
+    /// Creates a JavaScript number from `value`.
     pub fn number(js: JsEnv, value: f64) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_create_double(env, value, output)
         })
     }
 
+    /// Creates a bigint from a signed 64-bit integer.
     pub fn i64(js: JsEnv, value: i64) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_sys::napi_create_bigint_int64(env, value, output)
         })
     }
 
+    /// Creates a bigint from an unsigned 64-bit integer.
     pub fn u64(js: JsEnv, value: u64) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_sys::napi_create_bigint_uint64(env, value, output)
         })
     }
 
+    /// Creates a bigint from a signed 128-bit integer.
     pub fn i128(js: JsEnv, value: i128) -> Self {
         Self::bigint_from_words(js, value.is_negative(), value.unsigned_abs())
     }
 
+    /// Creates a bigint from an unsigned 128-bit integer.
     pub fn u128(js: JsEnv, value: u128) -> Self {
         Self::bigint_from_words(js, false, value)
     }
@@ -175,18 +216,21 @@ impl JsValue {
         })
     }
 
+    /// Copies `value` into a JavaScript string.
     pub fn string(js: JsEnv, value: &str) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_create_string_utf8(env, value.as_ptr().cast(), value.len() as isize, output)
         })
     }
 
+    /// Returns the JavaScript boolean corresponding to `value`.
     pub fn boolean(js: JsEnv, value: bool) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_get_boolean(env, value, output)
         })
     }
 
+    /// Creates a fresh symbol, optionally giving it a description.
     pub fn symbol(js: JsEnv, description: Option<&str>) -> Self {
         Self::new(js, |env, output| {
             let description = description.map_or(ptr::null_mut(), |text| {
@@ -198,16 +242,19 @@ impl JsValue {
         })
     }
 
+    /// Returns the JavaScript value `null`.
     pub fn null(js: JsEnv) -> Self {
         Self::new(js, |env, output| unsafe {
             napi_sys::napi_get_null(env, output)
         })
     }
 
+    /// Returns the JavaScript value `undefined`.
     pub fn undefined(js: JsEnv) -> Self {
         Self::new(js, |env, output| unsafe { napi_get_undefined(env, output) })
     }
 
+    /// Creates a new JavaScript object with no own properties.
     pub fn object(js: JsEnv) -> Self {
         Self::new(js, |env, output| unsafe { napi_create_object(env, output) })
     }
@@ -250,10 +297,16 @@ impl JsValue {
         }
     }
 
+    /// Returns the environment that owns this value.
     pub fn env(&self) -> JsEnv {
         self.env
     }
 
+    /// Opens a handle scope and calls `read` with the environment and
+    /// a local handle to this value.
+    ///
+    /// The scope closes when `read` returns. The local handle must not
+    /// be used afterward, even if `self` is still alive.
     pub fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {
         let env = self.env.into_raw() as napi_env;
         let _scope = HandleScope {
@@ -286,6 +339,7 @@ impl JsValue {
         })
     }
 
+    /// Returns the type of the value without converting it.
     pub fn type_of(&self) -> JsValueType {
         self.with_value(|env, value| {
             match call(|output| unsafe { napi_typeof(env, value, output) }) {
@@ -303,12 +357,15 @@ impl JsValue {
         })
     }
 
+    /// Returns the number as an `f64`, or `None` for other types.
     pub fn as_f64(&self) -> Option<f64> {
         self.read(ValueType::napi_number, |env, value| {
             call(|output| unsafe { napi_get_value_double(env, value, output) })
         })
     }
 
+    /// Returns the bigint as an `i64`, or `None` if it is out of range
+    /// or the value is not a bigint.
     pub fn as_i64(&self) -> Option<i64> {
         self.with_value(|env, value| {
             let mut result = 0;
@@ -320,6 +377,8 @@ impl JsValue {
         })
     }
 
+    /// Returns the bigint as a `u64`, or `None` if it is out of range
+    /// or the value is not a bigint.
     pub fn as_u64(&self) -> Option<u64> {
         self.with_value(|env, value| {
             let mut result = 0;
@@ -353,12 +412,15 @@ impl JsValue {
         })?
     }
 
+    /// Returns the boolean, or `None` for other types.
     pub fn as_bool(&self) -> Option<bool> {
         self.read(ValueType::napi_boolean, |env, value| {
             call(|output| unsafe { napi_get_value_bool(env, value, output) })
         })
     }
 
+    /// Copies the string into a new [`String`], or returns `None` for
+    /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
         self.read(ValueType::napi_string, |env, value| {
             let length: usize = call(|output| unsafe {
@@ -384,6 +446,10 @@ impl JsValue {
         })
     }
 
+    /// Reads the `message` property of an exception.
+    ///
+    /// Returns `None` if the property is absent, is not a string or
+    /// throws an exception when read.
     pub fn exception_message(&self) -> Option<String> {
         if !matches!(self.type_of(), JsValueType::Object | JsValueType::Function) {
             return None;
@@ -397,10 +463,26 @@ impl JsValue {
         })
     }
 
+    /// Creates a strong reference to a local Node-API value.
+    ///
     /// # Safety
     ///
-    /// `raw` must be a valid `napi_value` belonging to `env` in an open handle
-    /// scope on the current JavaScript thread.
+    /// `raw` must be a valid `napi_value` in an open handle scope of
+    /// `env`. The caller must be on the owning thread and able to call
+    /// Node-API. The resulting reference must not outlive `env`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rustier_sys::JsValue;
+    ///
+    /// fn retain(value: &JsValue) -> JsValue {
+    ///     value.with_value(|_, raw| {
+    ///         // SAFETY: The local handle is in scope and belongs to this value's environment.
+    ///         unsafe { JsValue::from_napi_value(raw as usize, value.env()) }
+    ///     })
+    /// }
+    /// ```
     pub unsafe fn from_napi_value(raw: usize, env: JsEnv) -> Self {
         Self::new(env, |_, output| {
             unsafe {
@@ -411,10 +493,14 @@ impl JsValue {
         })
     }
 
+    /// Consumes the strong reference and returns a local `napi_value`
+    /// as an address.
+    ///
     /// # Safety
     ///
-    /// A handle scope for this environment must be open on the current thread.
-    /// The returned value must not be used after that scope closes.
+    /// The owning thread must have an open handle scope for this value's
+    /// environment. Use the result only in that environment and before
+    /// the scope closes.
     pub unsafe fn into_napi_value(self) -> usize {
         let env = self.env.into_raw() as napi_env;
         let value = self.value(env);

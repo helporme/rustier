@@ -1,56 +1,60 @@
+//! Derive macros for converting structs and enums to and from JavaScript.
+//!
+//! Import these macros from `rustier` together with the traits they
+//! implement. Both derives understand the same `#[js]` attributes.
+
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use rustier_js_syntax::ParsedJsMacro;
 
 mod derive;
 
-/// Implements `rustier::ToJs` for a struct or enum.
+/// Derives `rustier::ToJs` for a struct or enum.
 ///
-/// # Example
+/// A struct with named fields becomes an object with one property per
+/// field. A tuple struct becomes an array in field order, even if it has
+/// only one field. A unit struct becomes an empty object.
+///
+/// An enum with only unit variants becomes a string containing the variant
+/// name. If any variant has fields, every variant becomes an object with a
+/// `type` property naming the variant. Named fields are properties of that
+/// object. Tuple fields go in an array under the `values` property.
+///
+/// # Attributes
+///
+/// * `#[js(case = "camelCase")]` or `#[js(case = "snake_case")]` on a
+///   struct or enum changes the spelling of named fields and variants.
+///   By default, the Rust names are used.
+/// * `#[js(rename = "name")]` on a named field or variant overrides `case`.
+/// * `#[js(tag = "kind")]` on an enum changes the tag from `type` to `kind`.
+/// * `#[js(skip)]` omits a field. In a tuple, the following elements
+///   shift left to fill the gap.
+/// * `#[js(handle)]` moves the field into an opaque Rust handle instead of
+///   converting it. Its type must be `'static` but need not implement `ToJs`.
+///
+/// Names must be unique after renaming and must not conflict with the tag.
+/// A field cannot have both `skip` and `handle`.
+///
+/// # Examples
+///
+/// The following value becomes `{ fileName: "notes.txt", size: 12 }`:
 ///
 /// ```
 /// use rustier::{JsCallError, JsEnv, JsValue, ToJs};
 ///
 /// #[derive(ToJs)]
 /// #[js(case = "camelCase")]
-/// struct Cat {
-///     #[js(handle)]
-///     pet_name: String,
-///     #[js(rename = "_age")]
-///     age: u8,
-///     #[js(skip)]
-///     cached_weight: Option<f64>,
+/// struct FileInfo {
+///     file_name: String,
+///     #[js(rename = "size")]
+///     byte_count: u32,
 /// }
 ///
-/// fn cat(env: JsEnv) -> Result<JsValue, JsCallError> {
-///     // Produces { petName: <handle of rust value>, _age: 1 }
-///     Cat { pet_name: "Fluffy".into(), age: 1, cached_weight: None }.to_js(env)
+/// fn info(env: JsEnv) -> Result<JsValue, JsCallError> {
+///     let file = FileInfo { file_name: "notes.txt".into(), byte_count: 12 };
+///     file.to_js(env)
 /// }
 /// ```
-///
-/// # Attributes
-///
-/// - `#[js(case = "camelCase")]` or `#[js(case = "snake_case")]`
-///
-///   On a struct or enum, write named fields and variants in the selected case.
-///   Without this attribute, keep their Rust names.
-///
-/// - `#[js(tag = "kind")]`
-///
-///   On an enum with data, write the variant name to `"kind"` instead of `"type"`.
-///
-/// - `#[js(rename = "name")]`
-///
-///   Write a named field or variant with this exact name, overriding `case`.
-///   Tuple fields cannot be renamed.
-///
-/// - `#[js(skip)]`
-///
-///   Omit this field.
-///
-/// - `#[js(handle)]`
-///
-///   Move this field value into js as handle of rust value. The field type must be `'static`.
 #[proc_macro_derive(ToJs, attributes(js))]
 pub fn derive_to_js(input: TokenStream) -> TokenStream {
     derive::expand(syn::parse_macro_input!(input), derive::Direction::Write)
@@ -58,52 +62,58 @@ pub fn derive_to_js(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Implements `rustier::FromJs` for a struct or enum.
+/// Derives `rustier::FromJs` for a struct or enum.
 ///
-/// # Example
+/// Named fields are read from the object's own properties. Inherited
+/// properties do not count, and extra properties are ignored. A missing
+/// `Option<T>` field becomes `None`. Other required fields must be present
+/// even if their type accepts `undefined`.
+///
+/// A tuple struct requires an array with exactly one element per field
+/// that is not skipped. Each element must be an own property of the array.
+/// A unit struct requires an object.
+///
+/// An enum with only unit variants is read from a string. Otherwise the
+/// variant name is read from the object's `type` property. Named fields
+/// are read from the same object and tuple fields from its `values` array.
+/// An unknown variant name is an error.
+///
+/// # Attributes
+///
+/// * `#[js(case = "camelCase")]` or `#[js(case = "snake_case")]` on a
+///   struct or enum changes how field and variant names are matched.
+/// * `#[js(rename = "name")]` gives a named field or variant an exact
+///   spelling, overriding `case`.
+/// * `#[js(tag = "kind")]` reads the variant name from `kind` instead of `type`.
+/// * `#[js(skip)]` initializes the field with [`Default::default`] without
+///   reading a property or consuming an array element.
+/// * `#[js(handle)]` takes a value of the field's type out of a Rust
+///   handle. The type must be `'static` but need not implement `FromJs`.
+///   The property must be present and the handle must not be empty or
+///   borrowed. A field cannot have both `skip` and `handle`.
+///
+/// Taking a value from a handle is not undone if a later field fails
+/// to convert.
+///
+/// # Examples
+///
+/// Reading `{ kind: "move", values: [3, 4] }` produces `Command::Move(3, 4)`.
+/// The unit variant is also tagged: `{ kind: "stop" }`.
 ///
 /// ```
 /// use rustier::{FromJs, JsCallError, JsValue};
 ///
 /// #[derive(FromJs)]
-/// #[js(tag = "kind")]
-/// enum Batch<T> {
-///     Empty,
-///     #[js(rename = "one")]
-///     One(#[js(handle)] T),
-///     Many { items: Vec<T> },
+/// #[js(tag = "kind", case = "camelCase")]
+/// enum Command {
+///     Move(i32, i32),
+///     Stop,
 /// }
 ///
-/// fn read_batch(value: JsValue) -> Result<Batch<u8>, JsCallError> {
-///     // { kind: "one", values: [<handle of 8>] } bcomes Batch::One(8)
-///     // { kind: "Many", items: [7, 8] } becomes Batch::Many { items: vec![7, 8] }.
-///     Batch::from_js(value)
+/// fn read_command(value: JsValue) -> Result<Command, JsCallError> {
+///     Command::from_js(value)
 /// }
 /// ```
-///
-/// # Attributes
-///
-/// - `#[js(case = "camelCase")]` or `#[js(case = "snake_case")]`
-///
-///   On a struct or enum, match named fields and variants in the selected case.
-///   Without this attribute, match their Rust names.
-///
-/// - `#[js(tag = "kind")]`
-///
-///   On an enum with data, read the variant name from `"kind"` instead of `"type"`.
-///
-/// - `#[js(rename = "name")]`
-///
-///   Match a named field or variant by this exact name, overriding `case`.
-///
-/// - `#[js(skip)]`
-///
-///   Initialize this field with `Default::default()` instead of reading a property
-///   or array element. The field type needs to implement `Default`.
-///
-/// - `#[js(handle)]`
-///
-///   Read this field value from a handle of rust value. The field type must be `'static`.
 #[proc_macro_derive(FromJs, attributes(js))]
 pub fn derive_from_js(input: TokenStream) -> TokenStream {
     derive::expand(syn::parse_macro_input!(input), derive::Direction::Read)

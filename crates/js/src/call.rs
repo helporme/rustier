@@ -18,27 +18,32 @@ pub(crate) fn expose_handle(handle: RustHandle, env: JsEnv) -> Result<JsValue, J
     js!(return @{input}).at(env)
 }
 
-/// An evaluated interpolation held by a deferred `js!` call until execution.
+/// An argument captured by [`js!`] before the JavaScript function is called.
 pub enum Input {
-    /// A supported Rust integer or float represented as a JavaScript number.
+    /// A JavaScript number.
     Number(f64),
+    /// A signed 64-bit integer passed as a bigint.
     I64(i64),
+    /// An unsigned 64-bit integer passed as a bigint.
     U64(u64),
+    /// A signed 128-bit integer passed as a bigint.
     I128(i128),
+    /// An unsigned 128-bit integer passed as a bigint.
     U128(u128),
-    /// A Rust boolean.
+    /// A JavaScript boolean.
     Boolean(bool),
-    /// Rust `()`, passed to JavaScript as `undefined`.
+    /// The JavaScript value `undefined`, corresponding to `()`.
     Undefined,
-    /// An owned Rust string.
+    /// A string to copy into JavaScript.
     String(String),
-    /// An existing JavaScript value, passed without changing its identity.
+    /// A value already held by the JavaScript environment.
     Value(JsValue),
-    /// An opaque Rust value whose ownership will pass to a JavaScript `Rs` handle.
+    /// A Rust value to expose through an opaque handle.
     Rust(RustHandle),
 }
 
 impl Input {
+    /// Captures the result of an interpolation without calling JavaScript.
     pub fn new<T: 'static + OwnedInput<M>, M>(value: T) -> Self {
         let any = &value as &dyn Any;
         macro_rules! numbers {
@@ -83,9 +88,10 @@ impl Input {
         Self::Rust(RustHandle::new(owned.unwrap()))
     }
 
-    /// Converts a primitive in `env` or returns an existing JavaScript value.
-    /// `Err(handle)` hands an opaque value to the bridge to construct its `Rs`
-    /// object; it does not mean JavaScript threw an exception.
+    /// Creates a primitive in `env` or returns an existing JavaScript value.
+    ///
+    /// Returns `Err(handle)` if the caller must first create a JavaScript
+    /// object to hold the Rust value.
     pub fn into_value(self, env: JsEnv) -> Result<JsValue, RustHandle> {
         Ok(match self {
             Self::Number(n) => JsValue::number(env, n),
@@ -102,11 +108,44 @@ impl Input {
     }
 }
 
-/// A deferred, single-use JavaScript call.
+/// A call constructed by the [`js!`] macro.
+///
+/// Use this trait to return a call from a function without specifying the
+/// environment in which it will run.
+///
+/// # Examples
+///
+/// ```
+/// # use rustier_js as rustier;
+/// use rustier::{JsMacro, JsValue, js};
+///
+/// fn square(n: f64) -> impl JsMacro<Output = JsValue> {
+///     js!(return @{n} * @{n})
+/// }
+/// ```
 pub trait JsMacro {
-    /// [`JsValue`] for a body with a value-bearing return, otherwise `()`.
+    /// The type returned on success.
+    ///
+    /// This is [`JsValue`] if the body contains a `return` with a value,
+    /// and `()` otherwise. Returns in nested functions do not count.
     type Output;
 
-    /// Executes the body in `env`.
+    /// Executes the call in `env`, consuming the captured arguments.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the call cannot be made in `env` or if the
+    /// JavaScript function throws an exception.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{JsEnv, js};
+    /// # fn example(env: JsEnv) {
+    /// let call = js!(throw new Error("not ready"));
+    /// let error = call.at(env).unwrap_err();
+    /// assert_eq!(error.to_string(), "not ready");
+    /// # }
+    /// ```
     fn at(self, env: JsEnv) -> Result<Self::Output, JsCallError>;
 }

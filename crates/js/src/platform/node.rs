@@ -1,10 +1,15 @@
+//! Access to Node-API environments and values.
+
 use super::sealed::Sealed;
 use crate::{JsEnv, JsValue};
 use rustier_sys::abi::napi_sys::{napi_env, napi_value};
 
-/// Node-API interoperability for JavaScript environments.
+/// Node-API extensions to [`JsEnv`].
 pub trait JsEnvExt: Sealed {
-    /// Borrows the Node environment on its owning JavaScript thread.
+    /// Returns the underlying `napi_env` without transferring ownership.
+    ///
+    /// Use the handle only on the owning JavaScript thread and before
+    /// environment cleanup begins.
     fn as_napi_env(&self) -> napi_env;
 }
 
@@ -14,13 +19,40 @@ impl JsEnvExt for JsEnv {
     }
 }
 
-/// Node-API interoperability for JavaScript values.
+/// Node-API extensions to [`JsValue`].
 pub trait JsValueExt: Sealed {
-    /// The raw value is valid only for the duration of `f`.
+    /// Calls `f` with the environment and a local handle to this value.
+    ///
+    /// The handle scope closes when `f` returns. Do not use the raw
+    /// `napi_value` outside the closure. To retain it, create a
+    /// [`JsValue`] with [`from_napi_value`](Self::from_napi_value).
     fn with_napi_value<R>(&self, f: impl FnOnce(napi_env, napi_value) -> R) -> R;
 
+    /// Creates an owned handle to a Node-API value.
+    ///
+    /// The new handle keeps the value alive after the current handle
+    /// scope closes.
+    ///
     /// # Safety
-    /// `value` must be a live value in an open scope of `env` on its owning thread.
+    ///
+    /// `value` must be a valid `napi_value` in an open handle scope of
+    /// `env`. The call must be made on the environment's owning thread
+    /// while Node-API calls are permitted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js as rustier;
+    /// use rustier::{JsValue, platform::node::JsValueExt};
+    ///
+    /// fn retain(value: &JsValue) -> JsValue {
+    ///     let env = value.env();
+    ///     value.with_napi_value(|_, raw| {
+    ///         // SAFETY: `raw` belongs to `env` and its scope is still open.
+    ///         unsafe { JsValue::from_napi_value(env, raw) }
+    ///     })
+    /// }
+    /// ```
     unsafe fn from_napi_value(env: JsEnv, value: napi_value) -> Self;
 }
 
