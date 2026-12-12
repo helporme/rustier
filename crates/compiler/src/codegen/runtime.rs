@@ -15,6 +15,7 @@ use crate::{
     ir::transport::{TransportFunction, TransportTypeRs},
 };
 
+mod buffers;
 mod imports;
 
 pub fn runtime_exports<'db>(db: &'db dyn Db, runtime: Runtime<'db>) -> Vec<String> {
@@ -51,6 +52,7 @@ impl<'db> Runtime<'db> {
             } else {
                 frag!(const __rustier_has_handle = () => false;@).apply(p);
             }
+            buffers::render_buffer_types(backend).apply(p);
             include_str!("runtime/buffers.mjs").apply(p);
             render_buffers_js(backend).apply(p);
             self.render_js_imports(db, backend, &imports).apply(p);

@@ -18,7 +18,8 @@ const backends = {
 const resizableWasmMemory = 'toResizableBuffer' in WebAssembly.Memory.prototype
 const wasmExecArgv = process.execArgv.filter(arg => arg === '--experimental-wasm-rab-integration')
 if (resizableWasmMemory) {
-  const rustflags = `-C link-arg=--max-memory=${32 * 1024 * 1024}`
+  const maxMiB = process.env.RUSTIER_BENCH_EXTENDED ? 256 : 32
+  const rustflags = `-C link-arg=--max-memory=${maxMiB * 1024 * 1024}`
   process.env.CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS ??= rustflags
   process.env.CARGO_TARGET_WASM64_UNKNOWN_UNKNOWN_RUSTFLAGS ??= rustflags
 }

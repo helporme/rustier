@@ -21,7 +21,7 @@ const convertRecord = input => rs`
   Record::from_js(value)?.to_js(${env})
 `
 
-test('converts a large array and rejects invalid or inherited elements', () => {
+test('reads inherited elements and validates holes as undefined', () => {
   const input = Array.from({ length: 4097 }, (_, index) => index)
   input[4096] = 0xffffffff
   expect(convertArray(input)).toStrictEqual(input)
@@ -29,14 +29,30 @@ test('converts a large array and rejects invalid or inherited elements', () => {
   for (const invalid of [-1, 0x100000000, 1.5, '1', null, NaN, Infinity, undefined]) {
     expect(() => convertArray([invalid])).toThrow('expected u32')
   }
-  const sparse = Object.setPrototypeOf(Array(1), { 0: 42 })
-  expect(() => convertArray(sparse)).toThrow('missing array element 0')
+  expect(convertArray(Object.setPrototypeOf(Array(1), { 0: 42 }))).toStrictEqual([42])
+  expect(() => convertArray(Array(1))).toThrow('expected u32')
 })
 
-test('writes generic array elements as own data properties without invoking inherited setters', () => {
-  const write = () => rs`
+test('generic vectors, fixed arrays and tuples also use ordinary indexing', () => {
+  const input = Object.setPrototypeOf(Array(2), { 0: 'hello' })
+  expect(rs`
+    let value: JsValue = ${input};
+    type Pair = (String, Option<String>);
+    let vector = Vec::<Option<String>>::from_js(value.clone())?;
+    let array = <[Option<String>; 2]>::from_js(value.clone())?;
+    let tuple = Pair::from_js(value)?;
+    (vector, array, tuple).to_js(${env})
+  `).toStrictEqual([['hello', undefined], ['hello', undefined], ['hello', undefined]])
+})
+
+test.each([
+  ['generic', () => rs`
     (0..129).map(|i| i.to_string()).collect::<Vec<_>>().to_js(${env})
-  `
+  `, String],
+  ['numeric', () => rs`
+    (0u32..129).collect::<Vec<_>>().to_js(${env})
+  `, Number],
+])('writes %s array elements without invoking inherited setters', (_, write, item) => {
   const original = Object.getOwnPropertyDescriptor(Array.prototype, '128')
   let output
   Object.defineProperty(Array.prototype, '128', {
@@ -51,29 +67,24 @@ test('writes generic array elements as own data properties without invoking inhe
   }
   expect(Array.isArray(output)).toBe(true)
   expect(Object.getPrototypeOf(output)).toBe(Array.prototype)
-  expect(output).toStrictEqual(Array.from({ length: 129 }, (_, index) => String(index)))
+  expect(output).toStrictEqual(Array.from({ length: 129 }, (_, index) => item(index)))
   expect(Object.getOwnPropertyDescriptor(output, '128')).toStrictEqual({
-    value: '128', enumerable: true, writable: true, configurable: true,
+    value: item(128), enumerable: true, writable: true, configurable: true,
   })
 })
 
-test('reads array descriptors in order and stops after the first invalid value', () => {
+test('reads length once and stops indexing after the first invalid value', () => {
   const visited = []
   const array = new Proxy([1, 2, 3], {
     get(target, key, receiver) {
-      if (key !== 'length') throw new Error('unexpected get')
+      visited.push(key)
+      if (key === '1') return -1
       return Reflect.get(target, key, receiver)
     },
-    getOwnPropertyDescriptor(target, key) {
-      visited.push(String(key))
-      const descriptor = Reflect.getOwnPropertyDescriptor(target, key)
-      if (key === '0') delete target[0]
-      if (key === '1') return { configurable: true, get() { return -1 } }
-      return descriptor
-    },
+    getOwnPropertyDescriptor() { throw new Error('unexpected descriptor lookup') },
   })
   expect(() => convertArray(array)).toThrow('expected u32')
-  expect(visited).toEqual(['0', '1'])
+  expect(visited).toEqual(['length', '0', '1'])
 })
 
 test('uses the captured descriptor and writes __proto__ as an own data field', () => {

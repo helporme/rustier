@@ -36,8 +36,11 @@ const vectors = [
   `],
 ]
 
-// The two largest inputs span multiple 4,096-element conversion chunks.
-for (const length of [0, 4, 64, 1024, 16 * 1024, 128 * 1024]) {
+const lengths = process.env.RUSTIER_BENCH_EXTENDED
+  ? [...Array.from({ length: 17 }, (_, i) => i), 64, 1024, 16 * 1024, 128 * 1024, 2 ** 20, 2 ** 22]
+  : [0, 4, 64, 1024, 16 * 1024, 128 * 1024]
+
+for (const length of lengths) {
   describe(`JS array → Vec (${length} items)`, () => {
     for (const [kind, value, fromJs] of vectors) {
       const input = Array.from({ length }, () => value)

@@ -31,10 +31,16 @@ macro_rules! buffer_elements {
     )+};
 }
 
-buffer_elements!(
-    i8 => I8, u8 => U8, i16 => I16, u16 => U16, i32 => I32, u32 => U32,
-    i64 => I64, u64 => U64, f32 => F32, f64 => F64,
-);
+macro_rules! for_buffer_elements {
+    ($apply:ident) => {
+        $apply!(
+            i8 => I8, u8 => U8, i16 => I16, u16 => U16, i32 => I32, u32 => U32,
+            i64 => I64, u64 => U64, f32 => F32, f64 => F64,
+        );
+    };
+}
+pub(crate) use for_buffer_elements;
+for_buffer_elements!(buffer_elements);
 
 /// A non-owning handle to a JavaScript environment.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]
@@ -288,6 +294,41 @@ impl<T: JsBufferElement> JsBuffer<T> {
     /// No Rust borrow or JavaScript view of this storage may be used afterward.
     pub unsafe fn free(self) -> Result<(), JsCallError> {
         Ok(unsafe { self.handle.free()? })
+    }
+}
+
+/// Transfers owned storage to a Rustier buffer, boxing arrays and slices first.
+pub trait ToJsBuffer<T: JsBufferElement>: Sized {
+    fn try_to_js_buffer(self, env: JsEnv) -> Result<JsBuffer<T>, JsCallError>;
+
+    /// Panics if the JavaScript environment rejects the allocation.
+    fn to_js_buffer(self, env: JsEnv) -> JsBuffer<T> {
+        self.try_to_js_buffer(env)
+            .expect("failed to transfer buffer allocation")
+    }
+}
+
+impl<T: JsBufferElement> ToJsBuffer<T> for Vec<T> {
+    fn try_to_js_buffer(self, env: JsEnv) -> Result<JsBuffer<T>, JsCallError> {
+        JsBuffer::from_allocation(env, self.into())
+    }
+}
+
+impl<T: JsBufferElement> ToJsBuffer<T> for Box<[T]> {
+    fn try_to_js_buffer(self, env: JsEnv) -> Result<JsBuffer<T>, JsCallError> {
+        JsBuffer::from_allocation(env, self.into())
+    }
+}
+
+impl<T: JsBufferElement, const N: usize> ToJsBuffer<T> for [T; N] {
+    fn try_to_js_buffer(self, env: JsEnv) -> Result<JsBuffer<T>, JsCallError> {
+        Box::<[T]>::from(self).try_to_js_buffer(env)
+    }
+}
+
+impl<T: JsBufferElement> ToJsBuffer<T> for &[T] {
+    fn try_to_js_buffer(self, env: JsEnv) -> Result<JsBuffer<T>, JsCallError> {
+        Box::<[T]>::from(self).try_to_js_buffer(env)
     }
 }
 

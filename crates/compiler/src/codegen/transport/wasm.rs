@@ -97,7 +97,6 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
     };
 
     frag!(
-        const __rustier_buffer_types_by_kind = [...__rustier_buffer_types.values()];@
         const __rustier_buffer_allocations = new Map();@
         const __rustier_get_buffer = __rustier_buffer_allocations.get.bind(__rustier_buffer_allocations);@
         const __rustier_register_buffer = __rustier_buffer_allocations.set.bind(__rustier_buffer_allocations);@
@@ -106,15 +105,17 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
         const __rustier_resizable_buffer = typeof __rustier_buffer_memory.toResizableBuffer === "function"
             ? __rustier_buffer_memory.toResizableBuffer.bind(__rustier_buffer_memory) : undefined;@
         let __rustier_buffer_backing;@
+        function __rustier_current_buffer() {{
+            if (__rustier_resizable_buffer !== undefined) {{
+                __rustier_buffer_backing ??= __rustier_resizable_buffer();@
+            }}
+            return __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
+        }}@
         function __rustier_attach_wasm_buffer(kind, count, address, capacityBytes, align) {{
             const type = __rustier_buffer_types_by_kind[kind];@
             const bytes = count * type.size;@
             const offset = {decode_address};@
-            if (__rustier_resizable_buffer !== undefined) {{
-                __rustier_buffer_backing ??= __rustier_resizable_buffer();@
-            }}
-            const backing = __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
-            const view = new type.constructor(backing, offset, count);@
+            const view = new type.constructor(__rustier_current_buffer(), offset, count);@
             __rustier_register_buffer(view, {{ address: {encode_address}, capacityBytes, align, offset, bytes, kind }});@
             return view;@
         }}@

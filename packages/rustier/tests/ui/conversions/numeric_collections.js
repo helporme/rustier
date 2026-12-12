@@ -57,6 +57,45 @@ test('round-trips numeric vectors as plain arrays and enforces each element type
   expect(() => convert(values.with(9, ['42']))).toThrow('expected f64')
 })
 
+test('numeric fixed arrays preserve length checks and element validation', () => {
+  const convert = input => rs`
+    let value: JsValue = ${input};
+    <[i16; 3]>::from_js(value)?.to_js(${env})
+  `
+  expect(convert([-32768, 0, 32767])).toStrictEqual([-32768, 0, 32767])
+  expect(() => convert([1, 2])).toThrow('expected array length 3, got 2')
+  expect(() => convert([1, 2, 32768])).toThrow('expected i16')
+  expect(() => convert(new Int16Array(3))).toThrow('expected an array')
+})
+
+test('small numeric arrays preserve JS number and bigint values', () => {
+  expect(rs`
+    let env: JsEnv = ${env};
+    js!(return [
+      @{[i64::MIN].to_js(env)?},
+      @{[0u64, u64::MAX].to_js(env)?},
+      @{vec![-0.0f32, f32::NAN, f32::INFINITY].to_js(env)?},
+      @{[0u32, 1, 2, u32::MAX].to_js(env)?},
+    ])
+  `).toStrictEqual([[-(1n << 63n)], [0n, (1n << 64n) - 1n], [-0, NaN, Infinity], [0, 1, 2, 0xffffffff]])
+})
+
+test('numeric vector conversion handles a partial last chunk and getter errors', () => {
+  const convert = input => rs`
+    let value: JsValue = ${input};
+    let items = Vec::<u32>::from_js(value)?;
+    [items.len() as u32, items[0], items[items.len() - 2], items[items.len() - 1]].to_js(${env})
+  `
+  const length = 2 * (64 * 1024 / 4) + 1
+  const values = Array.from({ length }, (_, i) => i)
+  expect(convert(values)).toStrictEqual([length, 0, length - 2, length - 1])
+  Object.defineProperty(values, length - 1, { get() { throw new Error('last element') } })
+  expect(() => convert(values)).toThrow('last element')
+  delete values[length - 1]
+  expect(() => convert(values)).toThrow('expected u32')
+  expect(() => convert(Array(0xffffffff))).toThrow('expected u32')
+})
+
 test('Rust releases empty buffers and rejects the wrong registered element type', () => {
   expect(rs`
     let env: JsEnv = ${env};

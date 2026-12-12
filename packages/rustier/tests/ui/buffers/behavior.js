@@ -78,6 +78,31 @@ test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with 
   }
 })
 
+test('to_js_buffer reuses vector storage and boxes arrays and slices', () => {
+  const views = rs`
+    use rustier::ToJsBuffer;
+    let env: JsEnv = ${env};
+    let mut values = Vec::with_capacity(64);
+    values.extend([10u32, 20, 30]);
+    let ptr = values.as_ptr();
+    let words = values.to_js_buffer(env);
+    assert_eq!(words.as_ptr(), ptr);
+    let bytes = [1u8, 2, 3];
+    js!(return [
+      @{words.to_js(env)?},
+      @{bytes.to_js_buffer(env).to_js(env)?},
+      @{bytes[1..].to_js_buffer(env).to_js(env)?},
+    ])
+  `
+  try {
+    expect(views).toStrictEqual([
+      new Uint32Array([10, 20, 30]), new Uint8Array([1, 2, 3]), new Uint8Array([2, 3]),
+    ])
+  } finally {
+    for (const view of views) free(view)
+  }
+})
+
 test('transfers fresh, boxed and empty allocations', () => {
   const views = rs`
     let env: JsEnv = ${env};
