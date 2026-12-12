@@ -8,7 +8,7 @@
 
 	let { children }: LayoutProps = $props();
 
-	setLucideProps({ strokeWidth: 3 });
+	setLucideProps({ strokeWidth: 2 });
 	setupPageTransitions();
 </script>
 
@@ -18,5 +18,5 @@
 </svelte:head>
 
 <!-- Match --color-rust-surface in lib/ui/theme.css; browser metadata needs concrete colors. -->
-<ModeWatcher modeStorageKey="rustier-theme" themeColors={{ light: '#f7ebe0', dark: '#3a302b' }} />
+<ModeWatcher modeStorageKey="rustier-theme" themeColors={{ light: '#fff9ec', dark: '#231b18' }} />
 {@render children()}

@@ -87,7 +87,7 @@
 
 <figure
 	aria-label={`Playground snippet: ${filename}`}
-	class="min-w-0 overflow-hidden rounded-lg border border-ink-outline bg-ink-surface-bright"
+	class="min-w-0 overflow-hidden rounded-lg border border-ink-outline bg-ink-surface-bright max-sm:[--spacing-code-editor-inset:0.75rem] max-sm:[--text-code:clamp(0.75rem,calc(4.5vw-0.15rem),0.875rem)]"
 	style:view-transition-name={transitionName}
 >
 	<Tabs.Root
@@ -102,7 +102,7 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-9 rounded-sm border-0 md:size-7"
+					class="size-8 rounded-sm border-0"
 					aria-label="Open in playground"
 					title="Open in playground"
 					disabled={opening}
@@ -113,7 +113,7 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-9 rounded-sm border-0 md:size-7"
+					class="size-8 rounded-sm border-0"
 					aria-label="Copy snippet code"
 					title="Copy snippet code"
 					onclick={copy}
@@ -126,14 +126,17 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-9 rounded-sm border-0 md:size-7"
+					class="size-8 rounded-sm border-0"
 					aria-label="Run snippet"
 					title="Run snippet"
 					aria-controls={compilation.status === 'idle' ? undefined : id}
-					disabled={compilation.pending}
+					loading={compilation.pending}
 					onclick={run}
 				>
-					<Play class="size-4 fill-current" aria-hidden="true" />
+					{#if !compilation.pending}<Play
+							class="size-3.5 fill-current text-rust"
+							aria-hidden="true"
+						/>{/if}
 				</Button>
 			{/snippet}
 		</SourceTabs>

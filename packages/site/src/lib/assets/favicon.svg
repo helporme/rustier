@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-	<title>Rustier</title>
-	<rect x="6" y="6" width="52" height="52" rx="8" fill="#f3d66a" stroke="#292720" stroke-width="2.7"/>
-	<path d="M23 7h26q8 0 8 8v15q-10-3-16-9Z" fill="#d08765" stroke="#292720" stroke-width="2.7" stroke-linejoin="round"/>
-	<g fill="none" stroke="#292720" stroke-linecap="round" stroke-linejoin="round">
-		<path d="m32 11-4 7m13-1-4 8m12-2-4 8" stroke-width="2.3"/>
-		<path d="M12 0v12c0 5-2 8-7 8-2 0-4-1-5-3M32 2c-2-2-4-2-6-2-4 0-6 2-6 5 0 7 13 3 13 10 0 3-3 5-7 5-3 0-5-1-7-3" transform="translate(15 32)" stroke-width="4.4"/>
-	</g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="6 6 88 88" role="img" aria-label="Rustier"><title>Rustier</title><g stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><rect x="6" y="6" width="88" height="88" rx="0" fill="#f7e04b"/><path d="M6 6H78V17H56V28H45V39H34V50H17V61H6Z" fill="#f46535"/><path d="M6 6H50V17H28V28H17V39H6Z" fill="#a94426"/><path d="M56 34h6v6h-6zM23 56h6v6h-6zM39 17h6v6h-6zM78 17h9v9h-9z" fill="#a94426"/><rect x="17" y="17" width="6" height="6" rx="0" fill="#f7e04b"/><g transform="translate(35 52) scale(6.35)"><path d="M2 0H3V4H2V5H0V3H1V4H2ZM5 0H8V1H5V2H7V3H5V2H4V1H5ZM7 3H8V4H7V5H4V4H7Z" fill="#292720"/></g></g></svg>

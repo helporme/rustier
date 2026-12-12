@@ -1,25 +1,25 @@
 @font-face {
-	font-family: 'Lilita One';
+	font-family: 'Jersey 25';
 	font-style: normal;
 	font-weight: 400;
 	font-display: swap;
-	src: url('/fonts/lilita-one-latin-400-normal.woff2') format('woff2');
+	src: url('/fonts/jersey-25-latin-400-normal.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Nunito Sans';
+	font-family: 'DM Sans';
 	font-style: normal;
-	font-weight: 200 1000;
+	font-weight: 100 1000;
 	font-display: swap;
-	src: url('/fonts/nunito-sans-latin-wght-normal.woff2') format('woff2');
+	src: url('/fonts/dm-sans-latin-wght-normal.woff2') format('woff2');
 }
 
 @font-face {
-	font-family: 'Nunito Sans';
+	font-family: 'DM Sans';
 	font-style: italic;
-	font-weight: 200 1000;
+	font-weight: 100 1000;
 	font-display: swap;
-	src: url('/fonts/nunito-sans-latin-wght-italic.woff2') format('woff2');
+	src: url('/fonts/dm-sans-latin-wght-italic.woff2') format('woff2');
 }
 
 @font-face {
@@ -55,30 +55,30 @@
 }
 
 @theme static {
-	--font-brand: 'Lilita One', 'Cooper Black', 'Arial Rounded MT Bold', ui-rounded, sans-serif;
-	--font-body: 'Nunito Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-brand: 'Jersey 25', var(--font-body), sans-serif;
+	--font-body: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 	--font-code:
 		'Iosevka', 'Iosevka Term', ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas,
 		'Liberation Mono', monospace;
 	--font-sans: var(--font-body);
 	--font-mono: var(--font-code);
 
-	--text-ui: 0.8125rem;
+	--text-ui: 0.875rem;
 	--text-ui--line-height: 1.5;
-	--text-reading: 1.125rem;
+	--text-reading: 1.0625rem;
 	--text-reading--line-height: 1.8;
 	--spacing-toolbar: 3.75rem;
-	--spacing-editor-tab: 2.25rem;
+	--spacing-editor-tab: 2.75rem;
 	--spacing-editor-tab-mobile: 2.75rem;
 	--spacing-reading-inset: calc(var(--spacing-toolbar) + 1rem);
-	--text-code: 0.9375rem;
+	--text-code: 1rem;
 	--text-code--line-height: 1.5;
 	--spacing-code-editor-inset: 1.125rem;
 	--text-line-number: 0.75rem;
 	--text-line-number--line-height: calc(var(--text-code) * var(--text-code--line-height));
-	--text-wordmark: 1.75rem;
+	--text-wordmark: 2rem;
 	--text-wordmark--line-height: 1;
-	--text-wordmark-prominent: 2rem;
+	--text-wordmark-prominent: 2.25rem;
 	--text-wordmark-prominent--line-height: 1;
 
 	--color-*: initial;
@@ -93,88 +93,85 @@
 	--color-on-java-surface-variant: light-dark(#82785e, #b8ab98);
 	--color-java-outline: light-dark(#edd88c, #9e8c53);
 
-	--color-rust: light-dark(#cf7752, #d08765);
-	--color-on-rust: var(--color-ink);
+	--color-rust: light-dark(#b5451c, #ffa476);
+	--color-on-rust: light-dark(#fffefa, #321907);
 	--color-on-rust-variant: #47382c;
-	--color-rust-surface: light-dark(#f7ebe0, #3a302b);
-	--color-rust-surface-dim: light-dark(#efdece, #302621);
+	--color-rust-surface: light-dark(#fff9ec, #231b18);
+	--color-rust-surface-dim: light-dark(#faebd1, #32241d);
 	--color-on-rust-surface: light-dark(#47382c, #dfbcaa);
 	--color-on-rust-surface-dim: light-dark(#47382c, #f4eae2);
-	--color-on-rust-surface-variant: light-dark(#7e715e, #b4a397);
-	--color-rust-outline: light-dark(#d6a589, #8d6450);
+	--color-on-rust-surface-variant: light-dark(#765f50, #b4a397);
+	--color-rust-outline: light-dark(#d69872, #8d6450);
 
-	/* Theme roles swap; the Java and Rust families keep their identities. */
-	--color-primary: light-dark(var(--color-java), var(--color-rust));
-	--color-on-primary: light-dark(var(--color-on-java), var(--color-on-rust));
-	--color-on-primary-variant: light-dark(
-		var(--color-on-java-variant),
-		var(--color-on-rust-variant)
-	);
-	--color-primary-surface: light-dark(var(--color-java-surface), var(--color-rust-surface));
-	--color-primary-surface-dim: light-dark(
-		var(--color-java-surface-dim),
-		var(--color-rust-surface-dim)
-	);
-	--color-on-primary-surface: light-dark(
-		var(--color-on-java-surface),
-		var(--color-on-rust-surface)
-	);
-	--color-on-primary-surface-dim: light-dark(
-		var(--color-on-java-surface-dim),
-		var(--color-on-rust-surface-dim)
-	);
-	--color-on-primary-surface-variant: light-dark(
-		var(--color-on-java-surface-variant),
-		var(--color-on-rust-surface-variant)
-	);
-	--color-primary-outline: light-dark(var(--color-java-outline), var(--color-rust-outline));
-
-	--color-secondary: light-dark(var(--color-rust), var(--color-java));
-	--color-on-secondary: light-dark(var(--color-on-rust), var(--color-on-java));
-	--color-on-secondary-variant: light-dark(
-		var(--color-on-rust-variant),
-		var(--color-on-java-variant)
-	);
-	--color-secondary-surface: light-dark(var(--color-rust-surface), var(--color-java-surface));
-	--color-secondary-surface-dim: light-dark(
-		var(--color-rust-surface-dim),
-		var(--color-java-surface-dim)
-	);
-	--color-on-secondary-surface: light-dark(
-		var(--color-on-rust-surface),
-		var(--color-on-java-surface)
-	);
-	--color-on-secondary-surface-dim: light-dark(
-		var(--color-on-rust-surface-dim),
-		var(--color-on-java-surface-dim)
-	);
-	--color-on-secondary-surface-variant: light-dark(
-		var(--color-on-rust-surface-variant),
-		var(--color-on-java-surface-variant)
-	);
-	--color-secondary-outline: light-dark(var(--color-rust-outline), var(--color-java-outline));
+	--color-primary-edge: light-dark(#802d13, #ae522b);
+	--shadow-sheet: 0 6px 0 light-dark(#efdfc2, #170f0b);
+	--text-hero: clamp(4.5rem, 8.6vw, 7.8rem);
+	--text-hero--line-height: 0.82;
+	--text-heading: clamp(2.75rem, 5vw, 4rem);
+	--text-heading--line-height: 1;
+	--color-primary: var(--color-rust);
+	--color-on-primary: var(--color-on-rust);
+	--color-on-primary-variant: var(--color-on-rust-variant);
+	--color-primary-surface: var(--color-rust-surface);
+	--color-primary-surface-dim: var(--color-rust-surface-dim);
+	--color-on-primary-surface: var(--color-on-rust-surface);
+	--color-on-primary-surface-dim: var(--color-on-rust-surface-dim);
+	--color-on-primary-surface-variant: var(--color-on-rust-surface-variant);
+	--color-primary-outline: var(--color-rust-outline);
+	--color-secondary: var(--color-java);
+	--color-on-secondary: var(--color-on-java);
+	--color-on-secondary-variant: var(--color-on-java-variant);
+	--color-secondary-surface: var(--color-java-surface);
+	--color-secondary-surface-dim: var(--color-java-surface-dim);
+	--color-on-secondary-surface: var(--color-on-java-surface);
+	--color-on-secondary-surface-dim: var(--color-on-java-surface-dim);
+	--color-on-secondary-surface-variant: var(--color-on-java-surface-variant);
+	--color-secondary-outline: var(--color-java-outline);
 
 	/* Ink is the neutral color family. */
 	--color-ink: #292720;
 	--color-on-ink: #fffef8;
 	--color-on-ink-variant: #b1a69d;
-	--color-ink-surface: light-dark(#f3f0e5, #1d1b1a);
-	--color-ink-surface-bright: light-dark(#fffef8, #292625);
-	--color-on-ink-surface: light-dark(#292720, #ece7e2);
-	--color-on-ink-surface-variant: light-dark(#756e5d, #b1a69d);
-	--color-ink-outline: light-dark(#e2dccb, #49413b);
+	--color-ink-surface: light-dark(#faf1df, #191513);
+	--color-ink-surface-bright: light-dark(#fffefa, #2b221e);
+	--color-on-ink-surface: light-dark(#392518, #fff5e3);
+	--color-on-ink-surface-variant: light-dark(#6d5749, #c8b7ab);
+	--color-ink-outline: light-dark(#e2d2b9, #584439);
 
 	/* Keep editor-specific colors under the --color-editor-* prefix. */
-	--color-editor-keyword: light-dark(#a34628, var(--color-on-primary-surface));
-	--color-editor-type: light-dark(#80513b, var(--color-on-primary-surface));
-	--color-editor-string: light-dark(#746000, var(--color-on-secondary-surface));
-	--color-editor-number: light-dark(#915512, var(--color-on-secondary-surface));
-	--color-editor-function: light-dark(#8b3f35, var(--color-on-primary-surface));
+	--color-editor-keyword: light-dark(#b43b16, #ffa476);
+	--color-editor-type: light-dark(#6832ae, #d6adfd);
+	--color-editor-string: light-dark(#046750, #8bdac8);
+	--color-editor-number: light-dark(#9e481c, #ffcb71);
+	--color-editor-function: light-dark(#204695, #a5bffa);
 	--color-editor-comment: light-dark(#716a59, var(--color-on-ink-surface-variant));
 	--color-editor-warning: light-dark(#805c00, #efcf78);
 	--color-editor-error: light-dark(#a33a32, #f2a28e);
 	--color-editor-selection: color-mix(in srgb, var(--color-primary), transparent 70%);
 	--color-editor-active-line: color-mix(in srgb, var(--color-ink-surface), transparent 70%);
+}
+
+:root {
+	/* Harbor illustration */
+	--port-sky: light-dark(#ffefc9, #30325a);
+	--port-midnight: #1d2037;
+	--port-dusk: light-dark(#ffda90, #464573);
+	--port-horizon: light-dark(#ffb665, #b66976);
+	--port-clouds: light-dark(#fffae0, #696491);
+	--port-distant: light-dark(#f1ac60, #494064);
+	--port-city: light-dark(#d87942, #302a49);
+	--port-windows: light-dark(#f9bc73, #ffbf78);
+	--port-shore: light-dark(#c16032, #211d36);
+	--port-water: light-dark(#f2965b, #686198);
+	--port-waves: light-dark(#c65c3e, #41436f);
+	--port-deep: light-dark(#80383a, #212342);
+	--port-glints: light-dark(#ffbd63, #b4b1eb);
+	--port-ripples: light-dark(#ff9c55, #787aba);
+	--port-reflected-cargo: light-dark(#ed6e35, #d26052);
+	--port-foam: light-dark(#ffe1a0, #adafe3);
+	--port-reflection: light-dark(#ffe59e, #f8e4ba);
+	--port-quay: light-dark(#55281e, #161326);
+	--port-pier: light-dark(#783220, #372946);
 }
 
 :root {

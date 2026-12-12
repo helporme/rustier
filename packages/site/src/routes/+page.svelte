@@ -1,67 +1,119 @@
-<script lang="ts">
-	import { ArrowUpRight } from '@lucide/svelte';
+<script lang="ts" module>
+	import { ArrowRight } from '@lucide/svelte';
+	import { scrollY } from 'svelte/reactivity/window';
+	import manual from '#lib/assets/manual.svg';
+	import playground from '#lib/assets/playground.svg';
 	import { resolve } from '$app/paths';
+	import { GithubIcon, Logo } from '#lib/ui/components/icons';
 	import { Button } from '#lib/ui/components/button';
-	import { ViteIcon, TsdownIcon, WasmIcon, NodeIcon } from '#lib/ui/components/icons';
-	import SiteHeader from './(components)/site-header.svelte';
 	import { PlaygroundSnippet } from '#lib/ui/components/playground-snippet';
 	import { examples } from './playground/(components)/examples/examples';
-	import Waves from './(components)/waves.svelte';
+	import SiteHeader from './(components)/site-header.svelte';
+	import Harbor from './(components)/harbor.svelte';
+	import HowItWorks from './(components)/how-it-works.svelte';
+	import UseCases from './(components)/use-cases.svelte';
+	import Setup from './(components)/setup.svelte';
+	import Questions from './(components)/questions.svelte';
+</script>
+
+<script lang="ts">
+	const scrolled = $derived((scrollY.current ?? 0) > 0);
 </script>
 
 <svelte:head>
-	<title>JavaScript, but rustier</title>
+	<title>Rustier JavaScript</title>
 	<meta
 		name="description"
-		content="Import Rust code in JavaScript. Rustier adapts ownership and borrowing to JavaScript’s object model, with Vite and tsdown plugins for WASM and native Node.js addons."
+		content="Write Rust in JavaScript and TypeScript. Build WebAssembly with Vite or a native Node.js addon with tsdown. Try an expression in the Rustier playground."
 	/>
 </svelte:head>
 
-<div class="flex min-h-dvh flex-col overflow-clip bg-rust-surface text-on-ink-surface">
-	<SiteHeader prominent />
-	<main
-		id="introduction"
-		class="mx-auto grid w-full max-w-screen-2xl flex-1 items-start gap-10 px-6 py-8 lg:grid-cols-2 lg:gap-12 lg:px-18 lg:py-18"
+<main
+	id="home"
+	class="bg-rust-surface text-on-ink-surface [--home-header:4.5rem] sm:[--home-header:5rem] [&>section]:scroll-mt-toolbar"
+>
+	<!-- Keep the header's space in the page constant as it shrinks. -->
+	<div
+		class={[
+			'sticky top-0 z-30 bg-rust-surface motion-safe:transition-[height,margin-bottom] motion-safe:duration-200',
+			scrolled
+				? 'mb-[calc(var(--home-header)-var(--spacing-toolbar))] h-toolbar shadow-[0_1px_0_var(--color-ink-outline)]'
+				: 'h-(--home-header)'
+		]}
 	>
-		<div class="min-w-0 space-y-6 sm:space-y-8">
-			<h1
-				class="font-brand text-5xl leading-none tracking-tight sm:text-6xl lg:text-5xl xl:text-7xl"
-			>
-				Making JavaScript <span class="block text-rust">rustier</span>
-			</h1>
-			<div class="space-y-5">
-				<p class="text-base leading-relaxed sm:text-xl">
-					<strong class="font-extrabold">Rustier lets you import Rust code in JavaScript,</strong>
-					adapting ownership and borrowing to JavaScript’s object model.
+		<SiteHeader prominent />
+	</div>
+	<div
+		class="relative isolate flex min-h-[calc(100dvh-var(--home-header))] flex-col overflow-clip [--port:clamp(7.5rem,15.5svh,14rem)] md:[--port:clamp(9rem,24svh,16rem)] lg:[--port:clamp(9rem,26svh,18rem)]"
+	>
+		<div
+			id="introduction"
+			class="mx-auto grid w-[90%] max-w-6xl flex-1 items-center gap-6 pt-2 pb-[calc(var(--port)+0.5rem)] md:grid-cols-[0.93fr_1.07fr] md:gap-[4%] md:pt-5 md:pb-[calc(var(--port)+1.5rem)] lg:grid-cols-[1fr_1.06fr] lg:gap-[6%] lg:pt-10 lg:pb-[calc(var(--port)+3rem)]"
+		>
+			<div class="min-w-0 text-center md:text-left">
+				<h1
+					class="font-brand text-[clamp(4rem,17vw,5rem)] leading-[0.83] sm:max-md:text-[10.75vw] md:text-hero"
+				>
+					<span class="block text-rust sm:max-md:inline">Rustier</span> JavaScript
+				</h1>
+				<p
+					class="mx-auto mt-4 max-w-[46ch] text-base leading-normal font-medium text-on-rust-surface sm:text-lg md:mx-0 lg:mt-7 lg:text-xl lg:leading-relaxed"
+				>
+					Write Rust inside JavaScript or TypeScript. Rustier compiles it as part of your Vite or
+					tsdown build.
 				</p>
-				<p class="text-base leading-8 sm:text-lg">
-					Use it as a <a
-						href="https://vite.dev"
-						class="font-extrabold whitespace-nowrap hover:underline"
-						><ViteIcon class="mr-1" />Vite</a
+				<div class="mt-4 inline-grid w-full max-w-[21rem] grid-cols-2 gap-3 lg:mt-8 lg:max-w-96">
+					<Button href="#start" size="lg" class="px-1 max-lg:gap-1.5 max-lg:text-sm sm:px-2"
+						>Getting started <ArrowRight class="size-4 shrink-0" aria-hidden="true" /></Button
 					>
-					or
-					<a href="https://tsdown.dev" class="font-extrabold whitespace-nowrap hover:underline"
-						><TsdownIcon class="mr-1" />tsdown</a
+					<Button
+						href={resolve('/playground/[[slug]]', {})}
+						size="lg"
+						variant="outline"
+						class="px-1 max-lg:gap-1.5 max-lg:text-sm sm:px-2"
+						><img src={playground} alt="" class="size-5 shrink-0" /> Playground</Button
 					>
-					plugin to target
-					<span class="font-extrabold whitespace-nowrap"><WasmIcon class="mr-1" />WASM</span>
-					or native
-					<span class="font-extrabold whitespace-nowrap"
-						><NodeIcon class="mr-1" />Node.js addons.</span
-					>
-				</p>
-				<div class="flex flex-wrap gap-3">
-					<Button href={resolve('/playground/[[slug]]', {})} size="lg">
-						Try the playground <ArrowUpRight aria-hidden="true" class="size-4" />
-					</Button>
-					<Button href={resolve('/docs')} size="lg" variant="outline">Read the docs</Button>
 				</div>
 			</div>
+			<div
+				class="mx-auto w-full max-w-xl min-w-0 rounded-lg shadow-sheet md:max-lg:[--text-code:0.875rem] md:max-lg:[--text-line-number--line-height:1.3125rem]"
+			>
+				<PlaygroundSnippet
+					source={examples[0].typescript}
+					filename="main.ts"
+					transitionName="playground-source"
+				/>
+			</div>
 		</div>
-		<div class="min-w-0 lg:pt-8">
-			<PlaygroundSnippet source={examples[0].typescript} transitionName="playground-source" />
+		<Harbor />
+	</div>
+	<HowItWorks />
+	<UseCases />
+	<Setup />
+	<Questions />
+	<footer class="border-t border-ink-outline">
+		<div
+			class="mx-auto flex w-[90%] max-w-6xl flex-wrap items-center gap-4 py-8 text-ui font-bold sm:gap-7"
+		>
+			<a
+				href="#home"
+				aria-label="Rustier home"
+				class="mr-auto flex items-center gap-2 font-brand text-wordmark font-normal"
+			>
+				<Logo class="size-7" aria-hidden="true" />Rustier
+			</a>
+			<a class="flex items-center gap-2 hover:text-rust" href={resolve('/docs')}
+				><img src={manual} alt="" class="h-5 w-6 shrink-0" />Docs</a
+			>
+			<a
+				class="flex items-center gap-2 hover:text-rust"
+				href="https://github.com/helporme/rustier"
+				aria-label="GitHub"
+				title="GitHub"
+				><GithubIcon class="size-[1.125rem]" aria-hidden="true" /><span class="hidden sm:inline"
+					>GitHub</span
+				></a
+			>
 		</div>
-	</main>
-	<Waves />
-</div>
+	</footer>
+</main>

@@ -2,6 +2,7 @@
 	import type { CodeLanguage } from '#lib/ui/components/code-editor';
 	import type { Analysis } from '#lib/playground/analysis';
 	import { Terminal, TriangleAlert } from '@lucide/svelte';
+	import crab from '#lib/assets/playground-crab.svg';
 	import javascriptIcon from '#lib/assets/javascript.svg';
 	import rustIcon from '#lib/assets/rust.svg';
 
@@ -46,26 +47,29 @@
 
 <section
 	aria-label="Playground output"
-	class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-ink-surface-bright [view-transition-name:playground-output]"
+	class="@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-ink-surface-bright [view-transition-name:playground-output]"
 >
 	<Tabs.Root bind:value={selected} class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-		<Tabs.List aria-label="Output tabs">
+		<Tabs.List
+			aria-label="Output tabs"
+			class="@max-[28rem]:[&_button]:px-1.5 @max-[26rem]:[&_button]:text-xs"
+		>
 			<Tabs.Trigger value="results">
-				<Terminal aria-hidden="true" class="size-4 shrink-0" />
+				<Terminal aria-hidden="true" class="hidden size-4 shrink-0 @min-[35rem]:block" />
 				Results
 			</Tabs.Trigger>
 			{#each analysisTabs as tab (tab.id)}
 				<Tabs.Trigger value={tab.id}>
 					<span
 						aria-hidden="true"
-						class="size-4 shrink-0 bg-current"
+						class="hidden size-4 shrink-0 bg-current @min-[35rem]:block"
 						style:mask={`url(${JSON.stringify(tab.icon)}) center / contain no-repeat`}
 					></span>
 					{tab.label}
 				</Tabs.Trigger>
 			{/each}
 			<Tabs.Trigger value="diagnostics">
-				<TriangleAlert aria-hidden="true" class="size-4 shrink-0" />
+				<TriangleAlert aria-hidden="true" class="hidden size-4 shrink-0 @min-[35rem]:block" />
 				Diagnostics
 			</Tabs.Trigger>
 		</Tabs.List>
@@ -75,7 +79,20 @@
 			</p>
 		{/if}
 		<Tabs.Content value="results">
-			<ExecutionOutput {compilation} />
+			{#if compilation.status === 'idle'}
+				<div class="grid h-full place-items-center overflow-auto p-4 text-center">
+					<div>
+						<img src={crab} alt="" class="mx-auto mb-4 h-16 md:h-24" />
+						<h2 class="font-brand text-3xl leading-none md:text-4xl">Ready to run</h2>
+						<p class="mx-auto mt-2 max-w-[32ch] text-ui text-on-ink-surface-variant">
+							Select <strong class="text-rust">Run</strong> to compile your Rust and see the console output
+							here.
+						</p>
+					</div>
+				</div>
+			{:else}
+				<ExecutionOutput {compilation} />
+			{/if}
 		</Tabs.Content>
 		{#if selected !== 'results' && analyzer.error}
 			<div role="alert" class="border-b border-ink-outline px-4 py-2 text-ui">

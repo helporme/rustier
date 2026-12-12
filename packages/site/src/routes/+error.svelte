@@ -1,4 +1,5 @@
 <script lang="ts">
+	import crab from '#lib/assets/dock-crab.svg';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/ui/components/button';
@@ -15,6 +16,7 @@
 <div class="min-h-dvh bg-rust-surface text-on-ink-surface">
 	<SiteHeader />
 	<main class="mx-auto max-w-screen-md px-6 py-18">
+		<img src={crab} alt="" class="mb-6 h-12" />
 		<p class="font-code text-lg text-on-rust-surface">Error {page.status}</p>
 		<h1 class="mt-3 font-brand text-5xl leading-none tracking-tight">{title}</h1>
 		<p class="mt-5 max-w-prose text-lg leading-relaxed">

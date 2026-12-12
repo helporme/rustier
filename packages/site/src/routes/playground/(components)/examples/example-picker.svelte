@@ -27,7 +27,7 @@
 		title={name}
 		onclick={() => (open = false)}
 		aria-current={selected ? 'page' : undefined}
-		class="relative flex min-h-9 min-w-0 flex-1 items-center py-1.5 pr-3 pl-8 outline-none hover:bg-java hover:text-ink focus-visible:bg-java focus-visible:text-ink aria-[current=page]:font-bold"
+		class="relative flex min-h-9 min-w-0 flex-1 items-center rounded-md py-1.5 pr-3 pl-8 outline-none hover:bg-rust-surface-dim hover:text-rust focus-visible:bg-rust-surface-dim focus-visible:text-rust aria-[current=page]:font-bold aria-[current=page]:text-rust"
 	>
 		{#if kind === 'new'}
 			<Plus aria-hidden="true" class="absolute left-2 size-4" />
@@ -52,7 +52,7 @@
 			<Button
 				{...props}
 				variant="outline"
-				class="w-52 max-w-full min-w-0 shrink justify-between px-2 sm:px-3.5"
+				class="h-10 w-56 max-w-full min-w-0 shrink justify-between rounded-sm bg-ink-surface-bright px-2 sm:px-3.5"
 				title={playground.title}
 				aria-label={`Example: ${playground.title}${playground.dirty ? ', unsaved changes' : ''}`}
 			>

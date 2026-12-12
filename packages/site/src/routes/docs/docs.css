@@ -5,15 +5,15 @@
 }
 
 .docs-article {
-	@apply min-w-0 text-reading;
+	@apply min-w-0 text-reading wrap-anywhere;
 	h1 {
-		@apply mb-4 font-brand text-4xl leading-none tracking-tight wrap-anywhere xl:text-5xl;
+		@apply mb-4 font-brand text-5xl leading-[0.95] text-balance xl:text-6xl;
 	}
 	h1 + p {
-		@apply mb-6 max-w-prose text-xl leading-relaxed;
+		@apply mb-7 max-w-prose text-lg leading-relaxed text-on-rust-surface;
 	}
 	h2 {
-		@apply mt-8 mb-3 border-t border-ink-outline pt-5 text-2xl font-extrabold tracking-tight md:text-3xl;
+		@apply mt-10 mb-3 text-2xl font-bold tracking-tight md:text-[1.75rem];
 	}
 	h3 {
 		@apply mt-5 mb-2 text-lg font-extrabold;
@@ -33,16 +33,16 @@
 		@apply my-1;
 	}
 	a {
-		@apply underline decoration-rust-outline underline-offset-4 hover:decoration-current;
+		@apply font-semibold text-rust underline decoration-rust-outline underline-offset-4 hover:decoration-current;
 	}
 	:is(h1, h2, h3) a {
-		@apply no-underline hover:underline;
+		@apply [font-weight:inherit] text-inherit no-underline hover:underline;
 	}
 	:not(pre) > code {
-		@apply rounded-sm bg-ink-surface-bright px-1 font-code text-base;
+		@apply rounded-sm bg-ink-surface px-1 font-code text-[0.94em];
 	}
 	.code-block pre {
-		@apply min-w-0 overflow-x-auto px-4 py-4 font-code text-base leading-relaxed;
+		@apply min-w-0 overflow-x-auto px-4 py-4 font-code text-sm leading-relaxed sm:text-base;
 	}
 	.tok.keyword {
 		@apply text-editor-keyword;

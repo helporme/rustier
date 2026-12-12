@@ -3,6 +3,7 @@
 
 	const tokens = [
 		'primary',
+		'primary-edge',
 		'on-primary',
 		'on-primary-variant',
 		'primary-surface',
@@ -63,8 +64,8 @@
 	<h2 id="theme" class="font-brand text-2xl">Theme</h2>
 	<div class="flex flex-wrap items-center gap-8">
 		<Logo class="size-24" />
-		<p class="font-brand text-wordmark">Lilita One — Rustier</p>
-		<p class="font-body">Nunito Sans — interface text</p>
+		<p class="font-brand text-wordmark">Jersey 25 — Rustier</p>
+		<p class="font-body">DM Sans — interface text</p>
 		<p class="font-code text-code">Iosevka — let answer = 42;</p>
 	</div>
 	<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">

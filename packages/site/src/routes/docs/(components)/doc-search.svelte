@@ -30,10 +30,10 @@
 	bind:open
 	bind:query
 	shouldFilter={false}
-	triggerClass="[view-transition-name:rustier-header-search]"
+	triggerClass="sm:w-44 sm:justify-between lg:w-72 [view-transition-name:rustier-header-search]"
 >
 	{#snippet trigger()}
-		<span class="hidden sm:inline">Search docs</span><kbd
+		<span class="mr-auto hidden sm:inline">Search docs</span><kbd
 			class="hidden rounded border border-ink-outline px-1 font-code text-ui text-on-ink-surface-variant sm:inline"
 			>{shortcut}</kbd
 		>

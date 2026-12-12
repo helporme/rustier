@@ -23,9 +23,7 @@
 	/>
 </svelte:head>
 
-<div
-	class="flex h-dvh min-h-0 flex-col overflow-hidden border-b border-ink-outline bg-rust-surface text-on-ink-surface"
->
+<div class="flex h-dvh min-h-0 flex-col overflow-hidden bg-rust-surface text-on-ink-surface">
 	<Toolbar {playground} />
 	{#if playground.draftError || playground.saved.error}
 		<p role="alert" class="border-b border-ink-outline px-6 py-2 text-ui">
@@ -35,7 +33,10 @@
 	{#if data.shareError}
 		<p role="alert" class="border-b border-ink-outline px-6 py-2 text-ui">{data.shareError}</p>
 	{/if}
-	<main aria-label="Playground editors" class="min-h-0 flex-1">
+	<main
+		aria-label="Playground editors"
+		class="min-h-0 flex-1 overflow-hidden border-t border-ink-outline bg-ink-surface-bright max-sm:[--text-code:0.875rem] max-sm:[--text-line-number--line-height:1.3125rem]"
+	>
 		<PlaygroundWorkspace {playground} />
 	</main>
 </div>

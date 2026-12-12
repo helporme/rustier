@@ -36,23 +36,28 @@
 	<div class="my-6"><PlaygroundSnippet source={code} filename={title} /></div>
 {:else}
 	<div
-		class="code-block group relative my-6 overflow-hidden rounded-lg border border-ink-outline bg-ink-surface-bright"
+		class="code-block my-7 overflow-hidden rounded-lg border border-ink-outline bg-ink-surface-bright"
 	>
-		{#if !nocopy && code !== undefined}
-			<Button
-				variant="ghost"
-				size="icon"
-				class="absolute top-2 right-2 z-10 rounded-sm border-0 bg-ink-surface hover:bg-ink-outline pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100"
-				aria-label={title ? `Copy code of ${title}` : 'Copy code'}
-				title="Copy code"
-				onclick={copy}
+		{#if title || (!nocopy && code !== undefined)}
+			<div
+				class="flex items-center justify-between border-b border-ink-outline bg-ink-surface px-4 py-1.5"
 			>
-				{#if status === 'Copied'}<Check aria-hidden="true" class="size-4" />{:else}<Copy
-						aria-hidden="true"
-						class="size-4"
-					/>{/if}
-			</Button>
-		{/if}
+				<span class="font-code text-ui font-bold">{title ?? 'Code'}</span>
+				{#if !nocopy && code !== undefined}
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={title ? `Copy code of ${title}` : 'Copy code'}
+						title="Copy code"
+						onclick={copy}
+					>
+						{#if status === 'Copied'}<Check aria-hidden="true" class="size-4" />{:else}<Copy
+								aria-hidden="true"
+								class="size-4"
+							/>{/if}
+					</Button>
+				{/if}
+			</div>{/if}
 		{@render children?.()}
 		{#if caption}<div class="px-4 pb-3 text-ui text-on-ink-surface-variant">{caption}</div>{/if}
 		<span role="status" class={status === 'Copy failed' ? 'block px-4 pb-3 text-ui' : 'sr-only'}

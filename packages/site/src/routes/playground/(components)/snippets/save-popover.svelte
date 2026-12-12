@@ -106,15 +106,16 @@
 {#if local}
 	<Button
 		bind:ref={saveButton}
-		variant="ghost"
+		variant="outline"
 		size="icon"
-		class="size-10"
+		class="size-10 rounded-sm bg-ink-surface-bright sm:w-auto sm:min-w-24 sm:px-4"
 		aria-label="Save changes"
 		title={`Save changes (${mac ? '⌘S' : 'Ctrl+S'})`}
 		disabled={!playground.dirty || playground.saving}
 		onclick={() => quickSave(false)}
 	>
 		<Save aria-hidden="true" class="size-4" />
+		<span class="hidden sm:inline">Save</span>
 	</Button>
 {/if}
 <Popover.Root
@@ -127,13 +128,17 @@
 		{#snippet child({ props })}
 			<Button
 				{...props}
-				variant="ghost"
+				variant="outline"
 				size="icon"
-				class="size-10 [view-transition-name:rustier-header-save]"
+				class={[
+					'size-10 rounded-sm bg-ink-surface-bright [view-transition-name:rustier-header-save]',
+					!local && 'sm:w-auto sm:min-w-24 sm:px-4'
+				]}
 				aria-label={local ? 'Snippet options' : 'Save snippet'}
 				title={local ? 'Snippet options' : `Save snippet (${mac ? '⌘S' : 'Ctrl+S'})`}
 			>
 				<Bookmark aria-hidden="true" class="size-4" fill={local ? 'currentColor' : 'none'} />
+				{#if !local}<span class="hidden sm:inline">Save</span>{/if}
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
@@ -183,7 +188,11 @@
 			{/if}
 			<p class="text-on-ink-surface-variant">Saved in this browser only. Use Copy link to share.</p>
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" class="grow px-2" {disabled} loading={playground.saving}>
+				<Button type="submit" class="grow rounded-sm px-2" {disabled} loading={playground.saving}>
+					{#if mode === 'new' && !playground.saving}<Bookmark
+							aria-hidden="true"
+							class="size-4"
+						/>{/if}
 					{label}
 					{#if mode === 'update'}<kbd>{mac ? '⌘S' : 'Ctrl+S'}</kbd>{/if}
 				</Button>

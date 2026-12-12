@@ -65,7 +65,7 @@
 					</div>
 					<Command.List class="max-h-[min(55dvh,26rem)] overflow-y-auto overscroll-contain p-2">
 						<Command.Viewport
-							class="[&_[data-selected]]:bg-java-surface [&_[data-selected]]:text-on-java-surface [&_[role=option]]:flex [&_[role=option]]:cursor-pointer [&_[role=option]]:flex-col [&_[role=option]]:rounded [&_[role=option]]:px-3 [&_[role=option]]:py-2"
+							class="[&_[data-selected]]:bg-rust-surface-dim [&_[data-selected]]:text-rust [&_[role=option]]:flex [&_[role=option]]:cursor-pointer [&_[role=option]]:flex-col [&_[role=option]]:rounded [&_[role=option]]:px-3 [&_[role=option]]:py-2"
 						>
 							{@render children()}
 						</Command.Viewport>

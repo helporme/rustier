@@ -52,7 +52,7 @@
 
 <Button
 	variant={menu ? 'ghost' : 'outline'}
-	class={menu ? 'justify-start px-3' : 'grow px-3'}
+	class={menu ? 'justify-start px-3' : 'grow rounded-sm bg-ink-surface-bright px-2'}
 	disabled={!source.title.trim()}
 	loading={copying}
 	onclick={copy}

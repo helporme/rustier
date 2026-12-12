@@ -33,7 +33,7 @@
 </script>
 
 <nav aria-label="On this page" {@attach track}>
-	<p class="text-base font-extrabold">On this page</p>
+	<p class="text-[0.9375rem] font-bold">On this page</p>
 	<ul class="mt-3">
 		{#each headings as heading (heading.id)}
 			<li>
@@ -41,8 +41,10 @@
 					href={'#' + heading.id}
 					aria-current={active === heading.id ? 'location' : undefined}
 					class={[
-						'block px-3 py-1 text-base leading-snug underline-offset-4',
-						active === heading.id ? 'text-on-java-surface underline' : 'hover:underline'
+						'block border-l-2 px-3 py-1.5 text-sm leading-snug',
+						active === heading.id
+							? 'border-rust font-bold text-rust'
+							: 'border-ink-outline text-on-ink-surface-variant hover:text-rust'
 					]}>{heading.text}</a
 				>
 			</li>

@@ -34,7 +34,11 @@
 		<Resizable.Pane bind:this={snap.pane} defaultSize={50} minSize={20} class="min-h-0 min-w-0">
 			{@render source()}
 		</Resizable.Pane>
-		<Resizable.Handle aria-label="Resize output pane" aria-orientation="vertical" />
+		<Resizable.Handle
+			class="w-0 before:absolute before:inset-y-0 before:w-px before:bg-ink-outline hover:before:bg-rust focus-visible:before:bg-rust data-[active=pointer]:before:bg-rust"
+			aria-label="Resize output pane"
+			aria-orientation="vertical"
+		/>
 		<Resizable.Pane defaultSize={50} minSize={20} class="min-h-0 min-w-0">
 			{@render output()}
 		</Resizable.Pane>

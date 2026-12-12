@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { Play } from '@lucide/svelte';
+	import manual from '#lib/assets/manual.svg';
+	import { resolve } from '$app/paths';
+	import { ThemeToggle } from '#lib/ui/components/theme-toggle';
 	import { Button } from '#lib/ui/components/button';
 	import SiteBrand from '../../(components)/site-brand.svelte';
 	import ExamplePicker from './examples/example-picker.svelte';
@@ -10,26 +13,36 @@
 </script>
 
 <header
-	class="flex min-h-toolbar shrink-0 items-center justify-between gap-2 border-b border-ink-outline bg-rust-surface px-3 py-2 text-on-ink-surface [view-transition-name:rustier-header] sm:gap-4 sm:px-6"
+	class="flex min-h-toolbar shrink-0 items-center justify-between gap-1.5 bg-rust-surface px-2 py-2 text-on-ink-surface [view-transition-name:rustier-header] sm:gap-4 sm:px-5 sm:py-3"
 >
-	<div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-		<h1 class="flex shrink-0 items-center gap-3">
+	<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-5">
+		<h1 class="shrink-0">
 			<SiteBrand wordmarkClass="hidden sm:inline" />
-			<span class="sr-only">playground</span>
+			<span class="sr-only">Playground</span>
 		</h1>
 		<ExamplePicker {playground} />
 	</div>
-	<div class="flex shrink-0 items-center gap-2">
+	<div class="flex shrink-0 items-center gap-1 sm:gap-2">
+		<Button
+			href={resolve('/docs')}
+			aria-label="Docs"
+			title="Docs"
+			variant="ghost"
+			class="size-10 p-0 md:w-auto md:px-3"
+			><img src={manual} alt="" class="h-5 w-6 shrink-0" /><span class="hidden md:inline">Docs</span
+			></Button
+		>
+		<ThemeToggle class="max-sm:hidden" />
 		<SavePopover {playground} />
 		<Button
 			onclick={playground.run}
-			disabled={pending}
+			loading={pending}
 			aria-busy={pending}
 			aria-label={pending ? 'Running…' : 'Run'}
-			class="w-10 px-0 [view-transition-name:rustier-header-run] min-[30rem]:w-auto min-[30rem]:px-5"
+			class="rounded-sm px-3 [view-transition-name:rustier-header-run] sm:min-w-24 sm:px-4"
 		>
-			<Play aria-hidden="true" class="size-3 fill-current" />
-			<span class="hidden min-[30rem]:inline">{pending ? 'Running…' : 'Run'}</span>
+			{#if !pending}<Play aria-hidden="true" class="size-3 fill-current" />{/if}
+			<span class="inline">{pending ? 'Running…' : 'Run'}</span>
 		</Button>
 	</div>
 </header>
