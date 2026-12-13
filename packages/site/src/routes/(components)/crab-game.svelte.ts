@@ -74,9 +74,25 @@ export class CrabGame {
 		this.#letterBounds = this.#letter.getBoundingClientRect();
 	}
 
-	// Reserve room for a run-up and a bounce, even on narrow screens.
+	// Leave room for the tallest accessory and the 24px idle hop.
+	get clearance() {
+		return (
+			Math.max(
+				...this.crabs.map(
+					(crab) => crab.size * (crab.variant === 'common' || crab.variant === 'shades' ? 1 : 1.5)
+				)
+			) + 24
+		);
+	}
+
+	// A slot fits a large newcomer and a short run-up. Reserve any extra
+	// space taken by grown crabs before deciding how many guests can join.
 	get #capacity() {
-		return Math.max(1, Math.floor(this.#width / (this.#size * 2.2)));
+		const extra = this.crabs.reduce(
+			(sum, crab) => sum + Math.max(0, 2 * crab.radius - 2 * this.#size),
+			0
+		);
+		return Math.max(1, Math.floor((this.#width - extra - 16) / (this.#size * 2.2)));
 	}
 
 	#arrange() {
@@ -84,7 +100,8 @@ export class CrabGame {
 		this.crabs = [...this.crabs].sort((a, b) => a.x - b.x);
 		const group = this.crabs.filter((crab) => !crab.leaving);
 		if (group.length === 1) {
-			group[0].home = 0;
+			const edge = group[0].radius + 8;
+			group[0].home = clamp(this.#origin, edge, this.#width - edge) - this.#origin;
 			return;
 		}
 
@@ -104,6 +121,8 @@ export class CrabGame {
 
 	#invite(winner: Crab) {
 		this.#meals++;
+		winner.meals++;
+		winner.resize(this.#size);
 		const { build, limit } = arrivals[Math.floor(Math.random() * arrivals.length)];
 		const left = this.crabs.indexOf(winner);
 		const right = this.crabs.length - left - 1;
@@ -112,7 +131,13 @@ export class CrabGame {
 		const max = Math.min(limit, spare + Math.max(left, right));
 		this.arrivalCount = max > 0 ? 1 + Math.floor(Math.random() * max) : 0;
 		const retire = Math.max(0, this.arrivalCount - spare);
-		const fromLeft = left < retire || (right >= retire && Math.random() < 0.5);
+		// Prefer keeping well-fed crabs when either edge can make room.
+		const mealsAt = (start: number) =>
+			this.crabs.slice(start, start + retire).reduce((sum, crab) => sum + crab.meals, 0);
+		const difference = mealsAt(0) - mealsAt(this.crabs.length - retire);
+		const fromLeft =
+			left < retire ||
+			(right >= retire && (difference > 0 || (!difference && Math.random() < 0.5)));
 		const direction = fromLeft ? 1 : -1;
 		const entrance = (fromLeft ? 0 : this.#width) - this.#origin;
 		let exit = entrance + direction * this.#width;
@@ -248,8 +273,9 @@ export class CrabGame {
 		if (!this.#perch) return;
 		cancelAnimationFrame(this.#frame);
 		this.#measure();
-		this.crabs = this.crabs.filter((crab) => !crab.leaving).slice(0, this.#capacity);
+		this.crabs = this.crabs.filter((crab) => !crab.leaving).sort((a, b) => b.meals - a.meals);
 		for (const crab of this.crabs) crab.resize(this.#size);
+		while (this.crabs.length > this.#capacity) this.crabs.pop();
 		this.#arrange();
 		this.#rest();
 	};

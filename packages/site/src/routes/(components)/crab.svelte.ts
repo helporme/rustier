@@ -12,6 +12,7 @@ export class Crab {
 	readonly variant: 'common' | (typeof rareVariants)[number];
 	readonly gap: number;
 	readonly maxSpeed: number;
+	meals = 0;
 	size = $state(0);
 	x = $state(0);
 	height = $state(0);
@@ -51,7 +52,9 @@ export class Crab {
 	}
 
 	resize(base: number) {
-		this.size = base + this.build * (base <= 32 ? 8 : 16);
+		// Recompute from the original build so resizing preserves every meal.
+		const initial = base + this.build * (base <= 32 ? 8 : 16);
+		this.size = Math.min(base * 3.5, 2 * Math.round((initial * 1.15 ** this.meals) / 2));
 	}
 
 	rest() {

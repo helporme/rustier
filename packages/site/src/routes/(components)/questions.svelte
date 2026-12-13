@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { Plus } from '@lucide/svelte';
+	import { CrabGame } from './crab-game.svelte';
 	import FooterCrab from './footer-crab.svelte';
 	const questions = [
 		[
@@ -17,11 +18,16 @@
 	];
 </script>
 
+<script lang="ts">
+	const game = new CrabGame();
+</script>
+
 <section id="faq" class="overflow-x-clip">
 	<div
-		class="relative mx-auto grid w-[90%] max-w-6xl items-start gap-8 pt-20 pb-24 sm:pb-28 md:grid-cols-[1fr_2fr] lg:pt-24"
+		style:--crab-space="{game.clearance}px"
+		class="relative mx-auto grid w-[90%] max-w-6xl items-start gap-8 pt-20 pb-[max(6rem,var(--crab-space))] motion-safe:transition-[padding-bottom] motion-safe:duration-300 motion-safe:ease-out sm:pb-[max(7rem,var(--crab-space))] md:grid-cols-[1fr_2fr] lg:pt-24"
 	>
-		<FooterCrab />
+		<FooterCrab {game} />
 		<div>
 			{#each questions as [question, answer] (question)}
 				<details class="group border-b border-ink-outline">

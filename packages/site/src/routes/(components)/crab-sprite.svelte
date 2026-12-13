@@ -107,24 +107,24 @@
 			transform: none;
 		}
 		19% {
-			transform: translate(-8%, -48%);
+			transform: translate(max(-8px, -8%), max(-20px, -48%));
 			animation-timing-function: ease-in;
 		}
 		22% {
 			transform: translateX(max(-7px, -10%));
 		}
 		24.5% {
-			transform: translate(-8%, -32%);
+			transform: translate(max(-8px, -8%), max(-14px, -32%));
 			animation-timing-function: ease-in;
 		}
 		70% {
-			transform: translate(-5%, -57%);
+			transform: translate(max(-8px, -5%), max(-24px, -57%));
 			animation-timing-function: ease-in;
 		}
 	}
 	@keyframes celebrate {
 		45% {
-			transform: translateY(-18%) rotate(5deg);
+			transform: translateY(max(-18px, -18%)) rotate(5deg);
 			animation-timing-function: ease-in;
 		}
 		85% {

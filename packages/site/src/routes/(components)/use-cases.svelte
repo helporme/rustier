@@ -2,7 +2,7 @@
 	import { ArrowRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import * as Tabs from '#lib/ui/components/tabs';
-	import gull from '#lib/assets/perched-gull.svg';
+	import PerchedGull from './perched-gull.svelte';
 	import CodeSample from './code-sample.svelte';
 
 	const cases = [
@@ -89,11 +89,7 @@ export function square(value: number): number {
 						>
 					</div>
 					<div class="relative mt-5 min-w-0 lg:mt-0">
-						<img
-							src={gull}
-							alt=""
-							class="pointer-events-none absolute bottom-full left-5 h-[42px] lg:h-[63px]"
-						/>
+						<PerchedGull />
 						<CodeSample title={item.file} code={item.code} />
 					</div>
 				</div>

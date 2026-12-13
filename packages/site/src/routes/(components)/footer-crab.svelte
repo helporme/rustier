@@ -1,12 +1,12 @@
 <script lang="ts" module>
 	import { Button } from '#lib/ui/components/button';
 	import seagrass from '#lib/assets/seagrass.svg';
-	import { CrabGame } from './crab-game.svelte';
+	import type { CrabGame } from './crab-game.svelte';
 	import CrabSprite from './crab-sprite.svelte';
 </script>
 
 <script lang="ts">
-	const game = new CrabGame();
+	let { game }: { game: CrabGame } = $props();
 	const hint = $props.id();
 </script>
 
@@ -82,7 +82,11 @@
 		{@const pose = game.pose(crab)}
 		<div
 			class:z-10={pose === 'sad' ? !crab.height : crab.height > 0}
-			class="absolute bottom-0 left-1/2 w-full -translate-x-1/2 translate-y-[6.25%]"
+			class={[
+				'absolute bottom-0 left-1/2 w-full -translate-x-1/2 translate-y-[6.25%]',
+				pose === 'happy' &&
+					'motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out'
+			]}
 			style:width={crab.size ? `${2 * crab.radius}px` : undefined}
 			style:transform={`translate(${crab.x}px, ${-crab.height}px)`}
 		>
