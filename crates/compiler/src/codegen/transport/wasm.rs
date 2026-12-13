@@ -249,10 +249,12 @@ impl TransportBackendWasm {
             ))
             .apply(p),
             TransportTypeRs::Void => frag!(()).apply(p),
-            TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(__rustier_bridge::into_raw(
-                ::rustier::JsValue::bigint({ env }.into(), __rustier_output).into()
-            ))
-            .apply(p),
+            kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => {
+                frag!(__rustier_bridge::into_raw(
+                    __rustier_bridge::SysValue::{kind.rust_name()}({ env }, __rustier_output)
+                ))
+                .apply(p)
+            }
             TransportTypeRs::F64
             | TransportTypeRs::Bool
             | TransportTypeRs::Usize

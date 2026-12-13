@@ -1,9 +1,39 @@
 use super::{FromJs, Result, ToJs};
-use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType};
+use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType, js};
 
-impl ToJs for u8 {
+fn primitive<T: 'static>(value: T, env: JsEnv) -> Result<JsValue> {
+    js!(return @{value}).at(env)
+}
+
+macro_rules! to_js {
+    ($($ty:ty),+ $(,)?) => {$(
+        impl ToJs for $ty {
+            fn to_js(self, env: JsEnv) -> Result<JsValue> {
+                primitive(self, env)
+            }
+        }
+    )+};
+}
+
+to_js!(u8, i8, u16, i16, u32, i32, f32, f64);
+to_js!(u64, i64, u128, i128, usize);
+to_js!(bool, String, ());
+
+impl ToJs for isize {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
+        (self as i64).to_js(env)
+    }
+}
+
+impl ToJs for char {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        self.to_string().to_js(env)
+    }
+}
+
+impl ToJs for &str {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        self.to_owned().to_js(env)
     }
 }
 
@@ -16,24 +46,12 @@ impl FromJs for u8 {
     }
 }
 
-impl ToJs for i8 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
-
 impl FromJs for i8 {
     fn from_js(value: JsValue) -> Result<Self> {
         value
             .as_i16()
             .and_then(|n| n.try_into().ok())
             .ok_or_else(|| JsCallError::new("expected i8"))
-    }
-}
-
-impl ToJs for u16 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
     }
 }
 
@@ -44,11 +62,7 @@ impl FromJs for u16 {
             .ok_or_else(|| JsCallError::new("expected u16"))
     }
 }
-impl ToJs for i16 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
+
 impl FromJs for i16 {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -56,11 +70,7 @@ impl FromJs for i16 {
             .ok_or_else(|| JsCallError::new("expected i16"))
     }
 }
-impl ToJs for u32 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
+
 impl FromJs for u32 {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -68,11 +78,7 @@ impl FromJs for u32 {
             .ok_or_else(|| JsCallError::new("expected u32"))
     }
 }
-impl ToJs for i32 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
+
 impl FromJs for i32 {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -80,11 +86,7 @@ impl FromJs for i32 {
             .ok_or_else(|| JsCallError::new("expected i32"))
     }
 }
-impl ToJs for f32 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
+
 impl FromJs for f32 {
     fn from_js(value: JsValue) -> Result<Self> {
         let n = value
@@ -97,11 +99,7 @@ impl FromJs for f32 {
         Ok(rounded)
     }
 }
-impl ToJs for f64 {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::number(env, self))
-    }
-}
+
 impl FromJs for f64 {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -109,13 +107,9 @@ impl FromJs for f64 {
             .ok_or_else(|| JsCallError::new("expected f64"))
     }
 }
-macro_rules! bigint_conversions {
-    ($($ty:ty => $wire:ty, |$v:ident| $read:expr;)+) => {$(
-        impl ToJs for $ty {
-            fn to_js(self, env: JsEnv) -> Result<JsValue> {
-                Ok(JsValue::bigint(env, self as $wire))
-            }
-        }
+
+macro_rules! from_bigint {
+    ($($ty:ty => |$v:ident| $read:expr;)+) => {$(
         impl FromJs for $ty {
             fn from_js($v: JsValue) -> Result<Self> {
                 ($read).ok_or_else(|| JsCallError::new(concat!("expected ", stringify!($ty))))
@@ -123,19 +117,16 @@ macro_rules! bigint_conversions {
         }
     )+};
 }
-bigint_conversions! {
-    u64 => u64, |v| v.as_u64();
-    i64 => i64, |v| v.as_i64();
-    u128 => u128, |v| v.as_u128();
-    i128 => i128, |v| v.as_i128();
-    usize => u64, |v| v.as_usize();
-    isize => i64, |v| v.as_i64().and_then(|n| isize::try_from(n).ok());
+
+from_bigint! {
+    u64 => |v| v.as_u64();
+    i64 => |v| v.as_i64();
+    u128 => |v| v.as_u128();
+    i128 => |v| v.as_i128();
+    usize => |v| v.as_usize();
+    isize => |v| v.as_i64().and_then(|n| isize::try_from(n).ok());
 }
-impl ToJs for bool {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::boolean(env, self))
-    }
-}
+
 impl FromJs for bool {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -143,11 +134,7 @@ impl FromJs for bool {
             .ok_or_else(|| JsCallError::new("expected bool"))
     }
 }
-impl ToJs for String {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::string(env, self))
-    }
-}
+
 impl FromJs for String {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -155,11 +142,7 @@ impl FromJs for String {
             .ok_or_else(|| JsCallError::new("expected String"))
     }
 }
-impl ToJs for char {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::string(env, self.encode_utf8(&mut [0; 4])))
-    }
-}
+
 impl FromJs for char {
     fn from_js(value: JsValue) -> Result<Self> {
         value
@@ -168,21 +151,11 @@ impl FromJs for char {
             .ok_or_else(|| JsCallError::new("expected char"))
     }
 }
-impl ToJs for () {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::undefined(env))
-    }
-}
+
 impl FromJs for () {
     fn from_js(value: JsValue) -> Result<Self> {
         matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
             .then_some(())
             .ok_or_else(|| JsCallError::new("expected null or undefined"))
-    }
-}
-
-impl ToJs for &str {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        Ok(JsValue::string(env, self))
     }
 }

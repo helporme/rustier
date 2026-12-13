@@ -51,9 +51,9 @@ let value: u128 = __rustier_arg_0; value
 				};
 				unsafe{
 					__rustier_bridge::into_napi_value(
-						::rustier::JsValue::bigint(
-							__rustier_env_handle.into(), __rustier_output
-						).into()
+						__rustier_bridge::SysValue::u128(
+							__rustier_env_handle, __rustier_output
+						)
 					)
 				}
 			}

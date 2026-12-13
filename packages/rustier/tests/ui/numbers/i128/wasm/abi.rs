@@ -31,8 +31,8 @@ __rustier_output
 };
 
 __rustier_bridge::into_raw(
-	::rustier::JsValue::bigint(
-		__rustier_bridge::env().into(), __rustier_output
-	).into()
+	__rustier_bridge::SysValue::i128(
+		__rustier_bridge::env(), __rustier_output
+	)
 )
 }

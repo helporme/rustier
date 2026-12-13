@@ -1,4 +1,4 @@
-pub use super::collections::{array, check_length};
+pub use super::collections::{array, check_length, object};
 use super::{FromJs, Result};
 use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType, RsValueHandle, js};
 

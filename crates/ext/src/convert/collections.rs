@@ -162,6 +162,11 @@ pub fn array(env: JsEnv) -> Result<JsValue> {
     js!(return []).at(env)
 }
 
+#[doc(hidden)]
+pub fn object(env: JsEnv) -> Result<JsValue> {
+    js!({}).at(env)
+}
+
 pub(super) fn length(value: &JsValue) -> Result<usize> {
     let len = js!(return Array.isArray(@{value.clone()}) ? @{value.clone()}.length : null)
         .at(value.env())?;
@@ -234,7 +239,7 @@ fn write_record<K: AsRef<str>, V: ToJs>(
     entries: impl IntoIterator<Item = (K, V)>,
     env: JsEnv,
 ) -> Result<JsValue> {
-    let object = JsValue::object(env);
+    let object = object(env)?;
     for (key, value) in entries {
         put(&object, key.as_ref(), value.to_js(env)?)?;
     }

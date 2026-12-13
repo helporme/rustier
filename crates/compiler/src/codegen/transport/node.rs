@@ -256,8 +256,12 @@ impl TransportBackendNode {
                 }}@
                 undefined
             }}).apply(p),
-            TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(
-                unsafe {{ __rustier_bridge::into_napi_value(::rustier::JsValue::bigint(__rustier_env_handle.into(), __rustier_output).into()) }}
+            kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => frag!(
+                unsafe {{
+                    __rustier_bridge::into_napi_value(
+                        __rustier_bridge::SysValue::{kind.rust_name()}(__rustier_env_handle, __rustier_output)
+                    )
+                }}
             ).apply(p),
             kind @ (TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64) => {
                 let (suffix, raw) = if kind == TransportTypeRs::I64 { ("int64", "i64") } else { ("uint64", "u64") };

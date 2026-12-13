@@ -12,10 +12,10 @@ use rustier_sys::js as js_imp;
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::JsValue;
+/// use rustier::{JsCallError, JsValue, js};
 ///
-/// fn empty_string(value: &JsValue) -> JsValue {
-///     JsValue::string(value.env(), "")
+/// fn empty_string(value: &JsValue) -> Result<JsValue, JsCallError> {
+///     js!(return "").at(value.env())
 /// }
 /// ```
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash)]

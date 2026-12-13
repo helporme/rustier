@@ -9,12 +9,12 @@ const alias = input => rs`
   RsValueHandle::<Vec<u32>>::from_js(value)?.to_js(${env})
 `
 
-test('handles and BigInts can be created without conversion traits', () => {
+test('converts the integer taken from a handle to a BigInt', () => {
   expect(rs`
     let env: JsEnv = ${env};
     let value = RsValueHandle::new(u128::MAX).into_value(env)?;
     let handle = value.into_rust_handle::<u128>().unwrap();
-    Ok::<JsValue, JsCallError>(JsValue::bigint(env, handle.take().unwrap()))
+    handle.take().unwrap().to_js(env)
   `).toBe((1n << 128n) - 1n)
 })
 

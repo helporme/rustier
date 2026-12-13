@@ -1,6 +1,7 @@
 //! Deferred JavaScript calls and their owned Rust inputs.
 
 use crate::{JsCallError, JsEnv, JsValue, handle::RustHandle, js};
+use rustier_sys::JsValue as SysValue;
 use std::any::Any;
 
 /// Inference marker used by `js!` to reject direct reference inputs. For a
@@ -93,18 +94,20 @@ impl Input {
     /// Returns `Err(handle)` if the caller must first create a JavaScript
     /// object to hold the Rust value.
     pub fn into_value(self, env: JsEnv) -> Result<JsValue, RustHandle> {
-        Ok(match self {
-            Self::Number(n) => JsValue::number(env, n),
-            Self::I64(n) => JsValue::bigint(env, n),
-            Self::U64(n) => JsValue::bigint(env, n),
-            Self::I128(n) => JsValue::bigint(env, n),
-            Self::U128(n) => JsValue::bigint(env, n),
-            Self::Boolean(b) => JsValue::boolean(env, b),
-            Self::Undefined => JsValue::undefined(env),
-            Self::String(s) => JsValue::string(env, s),
-            Self::Value(v) => v,
+        let env = env.into();
+        let value = match self {
+            Self::Number(n) => SysValue::number(env, n),
+            Self::I64(n) => SysValue::i64(env, n),
+            Self::U64(n) => SysValue::u64(env, n),
+            Self::I128(n) => SysValue::i128(env, n),
+            Self::U128(n) => SysValue::u128(env, n),
+            Self::Boolean(b) => SysValue::boolean(env, b),
+            Self::Undefined => SysValue::undefined(env),
+            Self::String(s) => SysValue::string(env, &s),
+            Self::Value(v) => return Ok(v),
             Self::Rust(handle) => return Err(handle),
-        })
+        };
+        Ok(value.into())
     }
 }
 

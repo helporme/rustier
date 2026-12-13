@@ -185,7 +185,7 @@ impl<'a> Product<'a> {
         let init = if self.positional {
             quote!(#rt::__private::array(env)?)
         } else {
-            quote!(#rt::JsValue::object(env))
+            quote!(#rt::__private::object(env)?)
         };
         let writes = self.fields.iter().filter_map(
             |Field {
@@ -206,14 +206,14 @@ impl<'a> Product<'a> {
         let wrap = self.positional.then(|| {
             quote!(
                 let values = out;
-                let out = #rt::JsValue::object(env);
+                let out = #rt::__private::object(env)?;
                 #rt::__private::put(&out, "values", values)?;
             )
         });
         let tagged = tag.map(|(key, name)| {
             quote!(
                 #wrap
-                #rt::__private::put(&out, #key, #rt::JsValue::string(env, #name))?;
+                #rt::__private::put(&out, #key, #rt::ToJs::to_js(#name, env)?)?;
             )
         });
         quote!({
@@ -368,7 +368,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 let product = Product::parse(&v.fields, &case, tagged.then_some(tag))?;
                 product.add_bounds(&ident, &mut generics, dir, &rt);
                 arms.push(match (dir, tagged) {
-                    (Direction::Write, false) => quote!(#ctor => Ok(#rt::JsValue::string(env, #name))),
+                    (Direction::Write, false) => quote!(#ctor => #rt::ToJs::to_js(#name, env)),
                     (Direction::Read, false) => quote!(#name => Ok(#ctor)),
                     (Direction::Write, true) => {
                         let pat = product.pattern(&ctor);

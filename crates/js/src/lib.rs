@@ -35,7 +35,7 @@ pub use call::JsMacro;
 pub use env::JsEnv;
 pub use error::JsCallError;
 pub use handle::RsValueHandle;
-pub use value::{JsBigInt, JsValue, JsValueType};
+pub use value::{JsValue, JsValueType};
 
 #[doc(hidden)]
 pub mod __private {

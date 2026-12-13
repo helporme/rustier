@@ -1,8 +1,8 @@
 //! Calling JavaScript from Rust and exchanging values with it.
 //!
-//! A [`JsValue`] represents a value in a JavaScript environment. To create a
-//! value, pass a [`JsEnv`] to one of the constructors on `JsValue`. To use
-//! the same environment as an existing value, call [`JsValue::env`].
+//! A [`JsValue`] represents a value in a JavaScript environment. To convert
+//! a Rust value, pass a [`JsEnv`] to [`ToJs::to_js`]. To use the same
+//! environment as an existing value, call [`JsValue::env`].
 //!
 //! The [`js!`] macro lets you use these values in JavaScript. In a Rust
 //! function, call [`at`](JsMacro::at) to run the JavaScript in the given
@@ -70,4 +70,4 @@ pub mod convert {
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use convert::{FromJs, ToJs};
 pub use handle::RsValueHandle;
-pub use js::{JsBigInt, JsCallError, JsEnv, JsMacro, JsValue, JsValueType};
+pub use js::{JsCallError, JsEnv, JsMacro, JsValue, JsValueType};

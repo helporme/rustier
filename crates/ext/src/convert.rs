@@ -133,9 +133,9 @@ pub trait FromJs: Sized {
     ///
     /// ```
     /// # use rustier_ext::FromJs;
-    /// # use rustier_js::{JsCallError, JsEnv, JsValue};
+    /// # use rustier_js::{JsCallError, JsEnv, js};
     /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
-    /// let value = JsValue::null(env);
+    /// let value = js!(return null).at(env)?;
     /// assert!(String::from_js(value.clone()).is_err());
     /// assert_eq!(Option::<String>::from_js(value)?, None);
     /// # Ok(()) }
@@ -162,7 +162,7 @@ impl<T: ToJs> ToJs for Option<T> {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
         match self {
             Some(value) => value.to_js(env),
-            None => Ok(JsValue::undefined(env)),
+            None => ().to_js(env),
         }
     }
 }

@@ -2,56 +2,27 @@ use crate::JsEnv;
 pub use rustier_sys::JsValueType;
 use rustier_sys::js as js_imp;
 
-mod sealed {
-    pub trait Integer {}
-}
-
-/// An integer accepted by [`JsValue::bigint`].
-///
-/// This trait is implemented for `i64`, `u64`, `i128` and `u128`. It cannot
-/// be implemented for other types.
-pub trait JsBigInt: sealed::Integer {
-    /// Converts `self` to a JavaScript bigint without loss of precision.
-    fn into_bigint(self, env: JsEnv) -> JsValue;
-}
-
-macro_rules! bigint {
-    ($($ty:ident),*) => {$(
-        impl sealed::Integer for $ty {}
-        impl JsBigInt for $ty {
-            fn into_bigint(self, env: JsEnv) -> JsValue {
-                js_imp::JsValue::$ty(env.into(), self).into()
-            }
-        }
-    )*};
-}
-
-bigint!(i64, u64, i128, u128);
-
 /// A reference to a value in a JavaScript environment.
 ///
 /// The value stays alive until all handles to it have been dropped and
 /// JavaScript no longer holds a reference to it. Cloning a `JsValue` creates
 /// another handle to the same value, not a deep copy.
 ///
-/// The `as_*` methods test the type of the value without coercing it.
-/// In particular, [`as_i32`](Self::as_i32) reads a JavaScript number, while
-/// [`as_i64`](Self::as_i64) reads a bigint.
-///
 /// # Examples
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsEnv, JsValue};
+/// use rustier::{JsCallError, JsEnv, js};
 ///
-/// fn check_types(env: JsEnv) {
-///     let n = JsValue::number(env, 42);
+/// fn check_types(env: JsEnv) -> Result<(), JsCallError> {
+///     let n = js!(return @{42_i32}).at(env)?;
 ///     assert_eq!(n.as_i32(), Some(42));
 ///     assert_eq!(n.as_i64(), None);
 ///
-///     let big = JsValue::bigint(env, 42_i64);
+///     let big = js!(return @{42_i64}).at(env)?;
 ///     assert_eq!(big.as_i32(), None);
 ///     assert_eq!(big.as_i64(), Some(42));
+///     Ok(())
 /// }
 /// ```
 #[derive(Debug, Clone)]
@@ -78,98 +49,6 @@ impl AsRef<js_imp::JsValue> for JsValue {
 }
 
 impl JsValue {
-    /// Creates a JavaScript number from a value convertible to `f64`.
-    ///
-    /// To represent a 64-bit or 128-bit integer exactly, use
-    /// [`bigint`](Self::bigint) instead.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// let n = JsValue::number(env, 1.5);
-    /// assert_eq!(n.as_f64(), Some(1.5));
-    /// assert_eq!(n.as_i32(), None);
-    /// # }
-    /// ```
-    pub fn number(env: JsEnv, value: impl Into<f64>) -> Self {
-        js_imp::JsValue::number(env.into(), value.into()).into()
-    }
-
-    /// Creates a JavaScript bigint with the exact value of the given integer.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// let n = JsValue::bigint(env, u128::MAX);
-    /// assert_eq!(n.as_u128(), Some(u128::MAX));
-    /// assert_eq!(n.as_i128(), None);
-    /// # }
-    /// ```
-    pub fn bigint(env: JsEnv, value: impl JsBigInt) -> Self {
-        value.into_bigint(env)
-    }
-
-    /// Copies the contents of `value` into a JavaScript string.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// let s = JsValue::string(env, "café");
-    /// assert_eq!(s.to_string().as_deref(), Some("café"));
-    /// # }
-    /// ```
-    pub fn string(env: JsEnv, value: impl AsRef<str>) -> Self {
-        js_imp::JsValue::string(env.into(), value.as_ref()).into()
-    }
-
-    /// Creates a new JavaScript symbol with the given description.
-    ///
-    /// Two calls with the same description produce distinct symbols. Passing
-    /// `None` creates a symbol without a description, as in `Symbol()`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, JsValue, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
-    /// let a = JsValue::symbol(env, Some("key"));
-    /// let b = JsValue::symbol(env, Some("key"));
-    /// let equal = js!(return @{a} === @{b}).at(env)?;
-    /// assert_eq!(equal.as_bool(), Some(false));
-    /// # Ok(()) }
-    /// ```
-    pub fn symbol(env: JsEnv, description: Option<&str>) -> Self {
-        js_imp::JsValue::symbol(env.into(), description).into()
-    }
-
-    /// Returns the JavaScript boolean corresponding to `value`.
-    pub fn boolean(env: JsEnv, value: bool) -> Self {
-        js_imp::JsValue::boolean(env.into(), value).into()
-    }
-
-    /// Returns `null` in the given environment.
-    ///
-    /// This is distinct from [`undefined`](Self::undefined).
-    pub fn null(env: JsEnv) -> Self {
-        js_imp::JsValue::null(env.into()).into()
-    }
-
-    /// Returns `undefined` in the given environment.
-    pub fn undefined(env: JsEnv) -> Self {
-        js_imp::JsValue::undefined(env.into()).into()
-    }
-
-    /// Creates a new, empty JavaScript object, as with the literal `{}`.
-    pub fn object(env: JsEnv) -> Self {
-        js_imp::JsValue::object(env.into()).into()
-    }
-
     /// Returns the environment to which this value belongs.
     pub fn env(&self) -> JsEnv {
         self.inner.env().into()
@@ -183,11 +62,11 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsValue, JsValueType};
-    /// # fn example(env: JsEnv) {
-    /// assert_eq!(JsValue::null(env).type_of(), JsValueType::Null);
-    /// assert_eq!(JsValue::object(env).type_of(), JsValueType::Object);
-    /// # }
+    /// # use rustier_js::{JsCallError, JsEnv, JsValueType, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// assert_eq!(js!(return null).at(env)?.type_of(), JsValueType::Null);
+    /// assert_eq!(js!({}).at(env)?.type_of(), JsValueType::Object);
+    /// # Ok(()) }
     /// ```
     pub fn type_of(&self) -> JsValueType {
         self.inner.type_of()
@@ -208,11 +87,11 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// let n = JsValue::number(env, f64::MAX);
+    /// # use rustier_js::{JsCallError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// let n = js!(return @{f64::MAX}).at(env)?;
     /// assert_eq!(n.as_f32(), Some(f32::INFINITY));
-    /// # }
+    /// # Ok(()) }
     /// ```
     pub fn as_f32(&self) -> Option<f32> {
         self.as_f64().map(|value| value as f32)
@@ -265,12 +144,12 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// assert_eq!(JsValue::number(env, -2).as_i32(), Some(-2));
-    /// assert_eq!(JsValue::number(env, 2.5).as_i32(), None);
-    /// assert_eq!(JsValue::string(env, "2").as_i32(), None);
-    /// # }
+    /// # use rustier_js::{JsCallError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// assert_eq!(js!(return -2).at(env)?.as_i32(), Some(-2));
+    /// assert_eq!(js!(return 2.5).at(env)?.as_i32(), None);
+    /// assert_eq!(js!(return "2").at(env)?.as_i32(), None);
+    /// # Ok(()) }
     /// ```
     pub fn as_i32(&self) -> Option<i32> {
         let value = self.as_f64()?;
@@ -311,11 +190,11 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// assert_eq!(JsValue::boolean(env, false).as_bool(), Some(false));
-    /// assert_eq!(JsValue::number(env, 0).as_bool(), None);
-    /// # }
+    /// # use rustier_js::{JsCallError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// assert_eq!(js!(return false).at(env)?.as_bool(), Some(false));
+    /// assert_eq!(js!(return 0).at(env)?.as_bool(), None);
+    /// # Ok(()) }
     /// ```
     pub fn as_bool(&self) -> Option<bool> {
         self.inner.as_bool()
@@ -330,11 +209,11 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsValue};
-    /// # fn example(env: JsEnv) {
-    /// assert_eq!(JsValue::string(env, "42").to_string(), Some("42".into()));
-    /// assert_eq!(JsValue::number(env, 42).to_string(), None);
-    /// # }
+    /// # use rustier_js::{JsCallError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// assert_eq!(js!(return "42").at(env)?.to_string(), Some("42".into()));
+    /// assert_eq!(js!(return 42).at(env)?.to_string(), None);
+    /// # Ok(()) }
     /// ```
     pub fn to_string(&self) -> Option<String> {
         self.inner.to_string()
