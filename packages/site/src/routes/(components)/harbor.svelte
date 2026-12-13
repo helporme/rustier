@@ -1,10 +1,15 @@
 <script lang="ts" module>
+	import type { Snippet } from 'svelte';
 	import ship from '#lib/assets/cargo-ship.svg';
 	import crane from '#lib/assets/port-crane.svg';
 	import HarborWater from './harbor-water.svelte';
 </script>
 
-{#snippet dockCrane(position: string)}
+<script lang="ts">
+	let { pier = false, onCrane }: { pier?: boolean; onCrane?: Snippet } = $props();
+</script>
+
+{#snippet dockCrane(position: string, visitor?: Snippet)}
 	<div class={['absolute bottom-0 aspect-[7/5]', position]}>
 		<img src={crane} alt="" class="h-full dark:brightness-70 dark:hue-rotate-[-28deg]" />
 		<svg class="absolute top-full w-full" viewBox="0 0 70 14" fill="var(--port-quay)">
@@ -19,6 +24,7 @@
 				/>
 			</g>
 		</svg>
+		{@render visitor?.()}
 	</div>
 {/snippet}
 
@@ -59,6 +65,7 @@
 
 <div
 	aria-hidden="true"
+	class:pier
 	class="harbor pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-(--port) select-none"
 >
 	<div class="sky absolute inset-x-0 bottom-0 h-[160%] dark:hidden"></div>
@@ -72,6 +79,7 @@
 			/>
 			<g class="hidden dark:block" fill="var(--port-reflection)">
 				<path
+					transform={pier ? 'translate(0 11)' : undefined}
 					d="M183 9h6v1h-3v2h-2v2h-1v6h1v2h2v2h3v1h6v-1h2v2h-2v2h-3v1h-9v-1h-3v-2h-2v-3h-1v-8h1v-2h2v-2h3z"
 				/>
 				{#each Array(48).keys() as i (i)}
@@ -164,7 +172,7 @@
 		<HarborWater />
 	</div>
 	<div class="absolute inset-x-0 bottom-(--water) h-[62%]">
-		{@render dockCrane('-left-[3%] h-[78%] sm:left-[3%] sm:h-full')}
+		{@render dockCrane('-left-[3%] h-[78%] sm:left-[3%] sm:h-full', onCrane)}
 		{@render dockCrane('left-[18%] hidden h-[64%] opacity-70 lg:block')}
 		{@render dockCrane('right-0 h-[88%] -scale-x-100 sm:right-[6%] sm:h-[96%]')}
 	</div>
@@ -257,6 +265,18 @@
 	}
 	svg {
 		shape-rendering: crispEdges;
+	}
+	.pier .ship {
+		left: 70%;
+		--pixel: 2px;
+	}
+	.pier .gulls {
+		left: 26%;
+	}
+	@media (width < 48rem) {
+		.pier .ship {
+			display: none;
+		}
 	}
 	.quay {
 		background: var(--port-quay);

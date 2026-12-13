@@ -152,6 +152,19 @@
 }
 
 :root {
+	/* Cargo Break */
+	--cargo-edge: #702f1d;
+	--cargo-red: #ed6026;
+	--cargo-rust: #b53f1c;
+	--cargo-copper: #ff9a45;
+	--cargo-gold: #ffc649;
+	--cargo-ochre: #de7827;
+	--cargo-yellow: #ffe797;
+	--crab-legs: #992f17;
+	--spark-coral: #ff714b;
+	--spark-mint: #7de6d1;
+	--spark-lilac: #c1a0ff;
+
 	/* Harbor illustration */
 	--port-sky: light-dark(#ffefc9, #30325a);
 	--port-midnight: #1d2037;
