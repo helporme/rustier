@@ -70,4 +70,4 @@ pub mod convert {
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use convert::{FromJs, ToJs};
 pub use handle::RsValueHandle;
-pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType, RustValue};
+pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType};

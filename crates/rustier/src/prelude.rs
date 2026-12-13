@@ -14,6 +14,6 @@
 //! ```
 
 pub use crate::{
-    FromJs, JsBuffer, JsEnv, JsError, JsMacro, JsValue, JsValueType, RsValueHandle, RustValue,
-    ToJs, ToJsBuffer, handle::JsValueHandleExt, js,
+    FromJs, JsBuffer, JsEnv, JsError, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs,
+    ToJsBuffer, handle::JsValueHandleExt, js,
 };

@@ -1,0 +1,8 @@
+[package]
+name = "word-visitor"
+version = "0.1.2"
+edition = "2024"
+publish = false
+
+[dependencies]
+rustier = { path = "../../crates/rustier" }
