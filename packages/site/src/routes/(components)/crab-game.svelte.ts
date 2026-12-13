@@ -176,6 +176,8 @@ export class CrabGame {
 
 	grab = (event: PointerEvent) => {
 		if (!this.ready || !event.isPrimary || event.button !== 0) return;
+		// Stop Safari from starting a text selection when the grabbed image disappears.
+		event.preventDefault();
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		this.#start();
 		this.#pointer = event.pointerId;

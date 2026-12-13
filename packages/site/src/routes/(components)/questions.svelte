@@ -22,7 +22,7 @@
 	const game = new CrabGame();
 </script>
 
-<section id="faq" class="overflow-x-clip">
+<section id="faq" class="overflow-x-clip" class:select-none={game.phase === 'held'}>
 	<div
 		style:--crab-space="{game.clearance}px"
 		class="relative mx-auto grid w-[90%] max-w-6xl items-start gap-8 pt-20 pb-[max(6rem,var(--crab-space))] motion-safe:transition-[padding-bottom] motion-safe:duration-300 motion-safe:ease-out sm:pb-[max(7rem,var(--crab-space))] md:grid-cols-[1fr_2fr] lg:pt-24"
