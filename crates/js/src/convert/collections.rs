@@ -1,5 +1,7 @@
+mod numeric;
+
 use super::{FromJs, Result, ToJs, derive::put};
-use rustier_js::{JsCallError, JsEnv, JsValue, js};
+use crate::{JsEnv, JsError, JsValue, js};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{BuildHasher, Hash},
@@ -167,19 +169,19 @@ pub fn object(env: JsEnv) -> Result<JsValue> {
     js!({}).at(env)
 }
 
-pub(super) fn length(value: &JsValue) -> Result<usize> {
+fn length(value: &JsValue) -> Result<usize> {
     let len = js!(return Array.isArray(@{value.clone()}) ? @{value.clone()}.length : null)
         .at(value.env())?;
     len.as_u32()
         .map(|n| n as usize)
-        .ok_or_else(|| JsCallError::new("expected an array"))
+        .ok_or_else(|| JsError::new("expected an array"))
 }
 
 #[doc(hidden)]
 pub fn check_length(value: &JsValue, expected: usize) -> Result<()> {
     let len = length(value)?;
     if len != expected {
-        return Err(JsCallError::new(format!(
+        return Err(JsError::new(format!(
             "expected array length {expected}, got {len}"
         )));
     }
@@ -190,7 +192,7 @@ fn write_array<T: ToJs>(items: impl IntoIterator<Item = T>, env: JsEnv) -> Resul
     let out = array(env)?;
     for (index, item) in items.into_iter().enumerate() {
         if index >= u32::MAX as usize {
-            return Err(JsCallError::new("array too long"));
+            return Err(JsError::new("array too long"));
         }
         put(&out, &index.to_string(), item.to_js(env)?)?;
     }

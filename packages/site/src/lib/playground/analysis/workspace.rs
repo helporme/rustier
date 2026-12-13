@@ -127,7 +127,6 @@ impl Workspace {
                             "rustier_js",
                             "core" | "alloc" | "std" | "rustier_sys" | "rustier_js_proc"
                         )
-                        | ("rustier_ext", "core" | "alloc" | "std" | "rustier_js")
                         | (
                             "rustier",
                             "core"
@@ -135,7 +134,6 @@ impl Workspace {
                                 | "std"
                                 | "rustier_sys"
                                 | "rustier_js"
-                                | "rustier_ext"
                                 | "rustier_js_proc"
                         )
                         | ("playground", "core" | "alloc" | "std" | "rustier")

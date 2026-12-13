@@ -21,7 +21,7 @@ Rustier has separate entry points for application code, bundler configuration an
 - `JsEnv`: the environment used to construct JavaScript values and perform environment-specific operations.
 - `RsValueHandle<T>`: typed access obtained with `JsValue::as_rust_handle::<T>()`. `borrow`, `borrow_mut` and `take` check the current borrow and move state.
 - `FromJs` and `ToJs`: traits for explicitly reading and writing JavaScript representations. Derives are available for structs and enums.
-- `JsCallError`: an error returned by JavaScript operations and conversions.
+- `JsError`: an error returned by JavaScript operations and conversions.
 
 ## JavaScript inside Rust
 

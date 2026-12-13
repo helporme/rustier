@@ -2,7 +2,7 @@
 
 pub mod conversions;
 
-use rustier::{JsCallError, JsEnv, JsMacro, JsValue, js};
+use rustier::{JsError, JsEnv, JsMacro, JsValue, js};
 
 pub struct Message(pub &'static str);
 
@@ -19,14 +19,14 @@ pub fn deferred<T: 'static>(value: T) -> impl JsMacro<Output = JsValue> {
     js!(return @{value})
 }
 
-pub fn point(env: JsEnv, x: u32, y: u32) -> Result<JsValue, JsCallError> {
+pub fn point(env: JsEnv, x: u32, y: u32) -> Result<JsValue, JsError> {
     let object = js!({}).at(env)?;
     js!(@{object.clone()}.x = @{x}).at(env)?;
     js!(@{object.clone()}.y = @{y}).at(env)?;
     Ok(object)
 }
 
-pub fn js_input_at(env: JsEnv, object: JsValue, index: u8) -> Result<JsValue, JsCallError> {
+pub fn js_input_at(env: JsEnv, object: JsValue, index: u8) -> Result<JsValue, JsError> {
     js!(return [
         @{i8::MIN}, @{i16::MIN}, @{i32::MIN}, @{u8::MAX}, @{u16::MAX}, @{u32::MAX},
         @{1.25f32}, @{-2.5f64}, @{String::from("héllo")}, @{true}, @{()}, @{object}, @{CopyValue(73)}
@@ -46,7 +46,7 @@ pub fn js_throw() -> impl JsMacro<Output = ()> {
 }
 
 #[cfg(feature = "invalid-js")]
-pub fn invalid_js(env: JsEnv) -> Result<(), JsCallError> {
+pub fn invalid_js(env: JsEnv) -> Result<(), JsError> {
     js!(const broken = ;).at(env)
 }
 

@@ -1,12 +1,12 @@
 use super::CHUNK_BYTES;
-pub(super) use super::common::write_numbers;
-use crate::{JsBuffer, JsBufferElement, JsCallError, JsValue, js};
+pub use super::common::write_numbers;
+use crate::{JsBuffer, JsBufferElement, JsError, JsValue, js};
 
-pub(super) fn read_numbers<T: JsBufferElement>(
+pub fn read_numbers<T: JsBufferElement>(
     value: &JsValue,
     start: u32,
     len: usize,
-) -> Result<Vec<T>, JsCallError> {
+) -> Result<Vec<T>, JsError> {
     let env = value.env();
     let mut items = Vec::new();
 
@@ -16,8 +16,8 @@ pub(super) fn read_numbers<T: JsBufferElement>(
         let remaining = len - items.len();
         let count = remaining.min(CHUNK_BYTES / size_of::<T>());
         let mut buffer = JsBuffer::<T>::new(env, count)?;
-        let view = buffer.as_value(env)?;
-        let result: Result<(), JsCallError> = (0..remaining / count).try_for_each(|_| {
+        let view = buffer.as_js(env)?;
+        let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
                     @{value.clone()}, @{start + items.len() as u32}, @{view.clone()}

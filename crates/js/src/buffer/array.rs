@@ -10,7 +10,7 @@ use node::{read_numbers, write_numbers};
 use wasm::{read_numbers, write_numbers};
 
 use super::{Allocation, JsBufferElement};
-use crate::{JsCallError, JsEnv, JsValue};
+use crate::{JsEnv, JsError, JsValue};
 use std::ops::Range;
 
 /// Copies the indexed properties of `input` in `range` into a new vector.
@@ -32,11 +32,11 @@ use std::ops::Range;
 /// # Examples
 ///
 /// ```
-/// # use rustier_js::{JsCallError, JsEnv, js};
+/// # use rustier_js::{JsError, JsEnv, js};
 /// # use rustier_js as rustier;
 /// use rustier::buffer::read_array;
 ///
-/// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+/// # fn example(env: JsEnv) -> Result<(), JsError> {
 /// let values = js!(return [10, 20, 30, "end"]).at(env)?;
 /// assert_eq!(read_array::<u8>(&values, 1..3)?, [20, 30]);
 /// assert!(read_array::<u8>(&values, 1..4).is_err());
@@ -45,7 +45,7 @@ use std::ops::Range;
 pub fn read_array<T: JsBufferElement>(
     input: &JsValue,
     range: Range<u32>,
-) -> Result<Vec<T>, JsCallError> {
+) -> Result<Vec<T>, JsError> {
     read_numbers(input, range.start, range.len())
 }
 
@@ -64,11 +64,11 @@ pub fn read_array<T: JsBufferElement>(
 /// # Examples
 ///
 /// ```
-/// # use rustier_js::{JsCallError, JsEnv, js};
+/// # use rustier_js::{JsError, JsEnv, js};
 /// # use rustier_js as rustier;
 /// use rustier::buffer::write_array;
 ///
-/// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+/// # fn example(env: JsEnv) -> Result<(), JsError> {
 /// let array = write_array(env, vec![1_u8, 2, 3])?;
 /// let is_array = js!(return Array.isArray(@{array})).at(env)?;
 /// assert_eq!(is_array.as_bool(), Some(true));
@@ -77,7 +77,7 @@ pub fn read_array<T: JsBufferElement>(
 pub fn write_array<T: JsBufferElement + 'static>(
     env: JsEnv,
     values: impl AsRef<[T]> + Into<Allocation<T>>,
-) -> Result<JsValue, JsCallError> {
+) -> Result<JsValue, JsError> {
     write_numbers(values, env)
 }
 

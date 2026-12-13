@@ -5,9 +5,9 @@
 //! functions or create new values in the same [`JsEnv`].
 //!
 //! ```
-//! use rustier_js::{JsCallError, JsValue, js};
+//! use rustier_js::{JsError, JsValue, js};
 //!
-//! fn keys(object: JsValue) -> Result<JsValue, JsCallError> {
+//! fn keys(object: JsValue) -> Result<JsValue, JsError> {
 //!     let env = object.env();
 //!     js!(return Object.keys(@{object})).at(env)
 //! }
@@ -22,8 +22,11 @@
 //! If you depend on `rustier_js` directly, use `rustier_js` in place of
 //! `rustier` in those imports.
 
+#![feature(min_specialization)]
+
 pub mod buffer;
 mod call;
+pub mod convert;
 mod env;
 mod error;
 pub mod handle;
@@ -32,34 +35,31 @@ mod value;
 
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use call::JsMacro;
+pub use convert::{FromJs, ToJs};
 pub use env::JsEnv;
-pub use error::JsCallError;
+pub use error::JsError;
 pub use handle::RsValueHandle;
 pub use value::{JsValue, JsValueType};
 
 #[doc(hidden)]
 pub mod __private {
     pub use crate::call::Input;
+    pub use crate::convert::derive::{
+        array, check_length, check_object, object, own_field, put, read_field, read_handle,
+        write_handle,
+    };
     pub use crate::handle::borrow::RustHandle;
     pub use rustier_js_proc::__expand_js;
 }
 
 /// Creates a JavaScript call that can be executed once.
 ///
-/// The arguments form the body of a JavaScript function. Use `@{expr}` to
-/// insert the value of a Rust expression. Rust evaluates the expressions
-/// once, from left to right, when the call is created. The JavaScript runs
-/// only when you call [`at`](JsMacro::at).
-///
-/// Each expression must produce an owned value of a `'static` type. In
-/// particular, use a [`String`] rather than a `&str`. Passing a [`JsValue`]
-/// preserves its identity.
-///
 /// * `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `f32` and `f64` become numbers.
 /// * `i64`, `u64`, `i128`, `u128` and `usize` become bigints.
-/// * `bool` and `String` become booleans and strings. `()` becomes `undefined`.
+/// * `bool` becomes a boolean.
+/// * `String` becomes a string.
+/// * `()` becomes `undefined`.
 /// * Other Rust values are passed as opaque [handles](crate::handle).
-///   In particular, interpolating a vector does not create an array.
 ///
 /// # Examples
 ///
@@ -67,9 +67,9 @@ pub mod __private {
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsCallError, JsEnv, JsValue, js};
+/// use rustier::{JsError, JsEnv, JsValue, js};
 ///
-/// fn greet(env: JsEnv, name: String) -> Result<JsValue, JsCallError> {
+/// fn greet(env: JsEnv, name: String) -> Result<JsValue, JsError> {
 ///     let call = js!(return "Hello, " + @{name});
 ///     call.at(env)
 /// }
@@ -80,9 +80,9 @@ pub mod __private {
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsCallError, JsEnv, JsValue, js};
+/// use rustier::{JsError, JsEnv, JsValue, js};
 ///
-/// fn point(env: JsEnv, x: i32) -> Result<JsValue, JsCallError> {
+/// fn point(env: JsEnv, x: i32) -> Result<JsValue, JsError> {
 ///     let point = js!({ x: @{x} }).at(env)?;
 ///     js!(@{point.clone()}.y = 0).at(env)?;
 ///     Ok(point)

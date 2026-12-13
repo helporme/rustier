@@ -1,6 +1,6 @@
 //! Deferred JavaScript calls and their owned Rust inputs.
 
-use crate::{JsCallError, JsEnv, JsValue, handle::RustHandle, js};
+use crate::{JsEnv, JsError, JsValue, handle::borrow::RustHandle, js};
 use rustier_sys::JsValue as SysValue;
 use std::any::Any;
 
@@ -14,7 +14,7 @@ impl<T: ?Sized> OwnedInput<&()> for &mut T {}
 /// Tells `js!` to export this existing `RustHandle` and don’t put it inside a new one.
 struct ExposeHandleAsIs(RustHandle);
 
-pub(crate) fn expose_handle(handle: RustHandle, env: JsEnv) -> Result<JsValue, JsCallError> {
+pub fn expose_handle(handle: RustHandle, env: JsEnv) -> Result<JsValue, JsError> {
     let input = ExposeHandleAsIs(handle);
     js!(return @{input}).at(env)
 }
@@ -150,5 +150,5 @@ pub trait JsMacro {
     /// assert_eq!(error.to_string(), "not ready");
     /// # }
     /// ```
-    fn at(self, env: JsEnv) -> Result<Self::Output, JsCallError>;
+    fn at(self, env: JsEnv) -> Result<Self::Output, JsError>;
 }

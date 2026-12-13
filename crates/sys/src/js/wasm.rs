@@ -1,6 +1,6 @@
 //! Low-level handles for WebAssembly environments and JavaScript values.
 
-use crate::{JsValueType, abi::*};
+use crate::{JsValueType, imports::*};
 use std::{marker::PhantomData, rc::Rc};
 
 /// The JavaScript environment of the current WebAssembly instance.

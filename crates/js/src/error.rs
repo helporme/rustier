@@ -9,18 +9,18 @@ use std::{error::Error, fmt};
 /// property and falls back to a generic message. The error does not retain
 /// the exception object.
 #[derive(Debug)]
-pub struct JsCallError(String);
+pub struct JsError(String);
 
-impl JsCallError {
+impl JsError {
     /// Creates an error with the given message.
     ///
     /// # Examples
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::JsCallError;
+    /// use rustier::JsError;
     ///
-    /// let error = JsCallError::new("expected a name");
+    /// let error = JsError::new("expected a name");
     /// assert_eq!(error.to_string(), "expected a name");
     /// ```
     pub fn new(message: impl Into<String>) -> Self {
@@ -34,15 +34,15 @@ impl JsCallError {
     }
 }
 
-impl fmt::Display for JsCallError {
+impl fmt::Display for JsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl Error for JsCallError {}
+impl Error for JsError {}
 
-impl From<JsValue> for JsCallError {
+impl From<JsValue> for JsError {
     fn from(thrown: JsValue) -> Self {
         let thrown = rustier_sys::JsValue::from(thrown);
         Self(
@@ -54,11 +54,14 @@ impl From<JsValue> for JsCallError {
     }
 }
 
-impl From<JsHandleError> for JsCallError {
+impl From<JsHandleError> for JsError {
     fn from(error: JsHandleError) -> Self {
         match error {
             JsHandleError::Message(message) => Self::new(message),
-            JsHandleError::Exception(value) => Self::from(JsValue::from(value)),
+            JsHandleError::Exception(value) => {
+                let thrown: JsValue = value.into();
+                Self::from(thrown)
+            }
         }
     }
 }

@@ -2,18 +2,16 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd27234deac9f6e3e248(
+pub unsafe extern "C" fn __rustier_41d78739d8d21c0d0abf40630bdfa0ba8a8f4854192c3f54d53b544c017f4a8f(
 	__rustier_raw_0: f64,
 	__rustier_raw_1: u32
 )->u32 {
 let __rustier_handle_0= __rustier_raw_0;
-let __rustier_handle_1= ::rustier::JsValue::from(
-	unsafe{
-		__rustier_bridge::clone_from_raw(
-			__rustier_raw_1
-		)
-	}
-);
+let __rustier_handle_1: ::rustier::JsValue = unsafe{
+	__rustier_bridge::clone_from_raw(
+		__rustier_raw_1
+	)
+}.into();
 
 let __rustier_output ={
 let __rustier_env = ::rustier::JsEnv::from(
@@ -38,7 +36,7 @@ let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
   let callback: JsValue = __rustier_arg_1;
 
   if input < 0 {
-    return Err(JsCallError::new("negative input"));
+    return Err(JsError::new("negative input"));
   }
   if input == 0 {
     js!(return @{callback}("zero"))

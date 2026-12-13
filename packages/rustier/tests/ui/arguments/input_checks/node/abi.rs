@@ -37,13 +37,11 @@ unsafe extern "C" fn __rustier_2208e20f2e14c100140ae8fe8a893d1424a4aa445fb00dd53
 					panic!(
 						"Expected a JavaScript number"
 					);
-				}let __rustier_handle_2= ::rustier::JsValue::from(
-					unsafe{
-						__rustier_bridge::SysValue::from_napi_value(
-							__rustier_args[2]as usize, __rustier_env_handle
-						)
-					}
-				);
+				}let __rustier_handle_2: ::rustier::JsValue = unsafe{
+					__rustier_bridge::SysValue::from_napi_value(
+						__rustier_args[2]as usize, __rustier_env_handle
+					)
+				}.into();
 				let __rustier_output ={
 				#[allow(
 					unused_imports

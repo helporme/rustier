@@ -7,7 +7,7 @@ const placements = [
     noInputs: () => rs`js!(return "no inputs")`,
     effect: (callback: (arg: string) => number) => rs`
       let callback: JsValue = ${callback};
-      let result: Result<(), JsCallError> = js!(@{callback}("called"));
+      let result: Result<(), JsError> = js!(@{callback}("called"));
       result
     `,
     fail: () => rs`js!(throw new Error("inline rs exception"))`,

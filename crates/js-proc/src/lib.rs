@@ -40,7 +40,7 @@ mod derive;
 /// The following value becomes `{ fileName: "notes.txt", size: 12 }`:
 ///
 /// ```
-/// use rustier::{JsCallError, JsEnv, JsValue, ToJs};
+/// use rustier::{JsError, JsEnv, JsValue, ToJs};
 ///
 /// #[derive(ToJs)]
 /// #[js(case = "camelCase")]
@@ -50,7 +50,7 @@ mod derive;
 ///     byte_count: u32,
 /// }
 ///
-/// fn info(env: JsEnv) -> Result<JsValue, JsCallError> {
+/// fn info(env: JsEnv) -> Result<JsValue, JsError> {
 ///     let file = FileInfo { file_name: "notes.txt".into(), byte_count: 12 };
 ///     file.to_js(env)
 /// }
@@ -101,7 +101,7 @@ pub fn derive_to_js(input: TokenStream) -> TokenStream {
 /// The unit variant is also tagged: `{ kind: "stop" }`.
 ///
 /// ```
-/// use rustier::{FromJs, JsCallError, JsValue};
+/// use rustier::{FromJs, JsError, JsValue};
 ///
 /// #[derive(FromJs)]
 /// #[js(tag = "kind", case = "camelCase")]
@@ -110,7 +110,7 @@ pub fn derive_to_js(input: TokenStream) -> TokenStream {
 ///     Stop,
 /// }
 ///
-/// fn read_command(value: JsValue) -> Result<Command, JsCallError> {
+/// fn read_command(value: JsValue) -> Result<Command, JsError> {
 ///     Command::from_js(value)
 /// }
 /// ```
@@ -174,18 +174,18 @@ fn expand(
 
         unsafe extern "Rust" {
             fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::__private::Input),*)
-                -> ::std::result::Result<#runtime::JsValue, #runtime::JsCallError>;
+                -> ::std::result::Result<#runtime::JsValue, #runtime::JsError>;
         }
 
         impl #runtime::JsMacro for Call {
             type Output = #output;
 
-            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<Self::Output, #runtime::JsCallError> {
+            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<Self::Output, #runtime::JsError> {
                 unsafe { #boundary(env, #(self.#args),*) } #convert
             }
         }
         impl Call {
-            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<#output, #runtime::JsCallError> {
+            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<#output, #runtime::JsError> {
                 #runtime::JsMacro::at(self, env)
             }
         }

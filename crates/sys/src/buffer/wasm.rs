@@ -1,5 +1,5 @@
 use super::{BufferData, Storage};
-use crate::{JsBufferElement, JsBufferKind, JsEnv, JsHandleError, JsValue, abi::*};
+use crate::{JsBufferElement, JsBufferKind, JsEnv, JsHandleError, JsValue, imports::*};
 use std::{
     alloc::{Layout, alloc_zeroed},
     ptr::NonNull,

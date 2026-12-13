@@ -7,8 +7,8 @@
 
 pub(crate) mod borrow;
 
-use crate::{JsCallError, JsEnv, JsValue, call::expose_handle};
-pub(crate) use borrow::RustHandle;
+use crate::{FromJs, JsEnv, JsError, JsValue, ToJs, call::expose_handle};
+use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
 
@@ -39,6 +39,7 @@ use std::marker::PhantomData;
 /// assert_eq!(handle.take().as_deref(), Some("ab"));
 /// assert!(handle.borrow().is_none());
 /// ```
+// FIXME: rename to Rs?
 pub struct RsValueHandle<T> {
     handle: RustHandle,
     marker: PhantomData<T>,
@@ -63,15 +64,15 @@ impl<T: 'static> RsValueHandle<T> {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, RsValueHandle};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, RsValueHandle};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// let handle = RsValueHandle::new(vec![1_u8, 2]);
     /// let object = handle.into_value(env)?;
     /// let handle = RsValueHandle::<Vec<u8>>::try_from(object)?;
     /// assert_eq!(handle.take(), Some(vec![1, 2]));
     /// # Ok(()) }
     /// ```
-    pub fn into_value(self, env: JsEnv) -> Result<JsValue, JsCallError> {
+    pub fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
         expose_handle(self.handle, env)
     }
 
@@ -138,10 +139,22 @@ impl<T: 'static> RsValueHandle<T> {
     }
 }
 
-impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
-    type Error = JsCallError;
+impl<T: 'static> ToJs for RsValueHandle<T> {
+    fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
+        self.into_value(env)
+    }
+}
 
-    fn try_from(value: JsValue) -> Result<Self, JsCallError> {
+impl<T: 'static> FromJs for RsValueHandle<T> {
+    fn from_js(value: JsValue) -> Result<Self, JsError> {
+        value.try_into()
+    }
+}
+
+impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
+    type Error = JsError;
+
+    fn try_from(value: JsValue) -> Result<Self, JsError> {
         let address = crate::js!(
             const value = @{value.clone()};
             if (__rustier_has_handle(value)) {
@@ -150,13 +163,13 @@ impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
         )
         .at(value.env())?
         .as_usize()
-        .ok_or_else(|| JsCallError::new("expected a registered Rust handle"))?;
+        .ok_or_else(|| JsError::new("expected a registered Rust handle"))?;
 
         // The brand identifies an immutable pointer, and `value` roots its
         // JavaScript owner until we acquire our own reference.
         let handle = unsafe { RustHandle::clone_from_raw(address) };
         if !handle.is::<T>() {
-            return Err(JsCallError::new(format!(
+            return Err(JsError::new(format!(
                 "expected Rust handle for `{}`",
                 std::any::type_name::<T>()
             )));
@@ -178,11 +191,11 @@ impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
 /// # Examples
 ///
 /// ```
-/// # use rustier_js::{JsCallError, JsEnv, RsValueHandle};
+/// # use rustier_js::{JsError, JsEnv, RsValueHandle};
 /// # use rustier_js as rustier;
 /// use rustier::handle::JsValueHandleExt;
 ///
-/// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+/// # fn example(env: JsEnv) -> Result<(), JsError> {
 /// let object = RsValueHandle::new(7_u32).into_value(env)?;
 /// assert!(object.as_rust_handle::<i32>().is_none());
 ///

@@ -6,13 +6,11 @@ pub unsafe extern "C" fn __rustier_5771e43e9b55509d65b25021e2b22fb54905c5472c480
 	__rustier_raw_1: u32
 )->u32 {
 let __rustier_handle_0=();
-let __rustier_handle_1= ::rustier::JsValue::from(
-	unsafe{
-		__rustier_bridge::clone_from_raw(
-			__rustier_raw_1
-		)
-	}
-);
+let __rustier_handle_1: ::rustier::JsValue = unsafe{
+	__rustier_bridge::clone_from_raw(
+		__rustier_raw_1
+	)
+}.into();
 
 let __rustier_output ={
 #[allow(

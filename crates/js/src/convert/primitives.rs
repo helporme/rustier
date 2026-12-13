@@ -1,5 +1,5 @@
 use super::{FromJs, Result, ToJs};
-use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType, js};
+use crate::{JsEnv, JsError, JsValue, JsValueType, js};
 
 fn primitive<T: 'static>(value: T, env: JsEnv) -> Result<JsValue> {
     js!(return @{value}).at(env)
@@ -42,7 +42,7 @@ impl FromJs for u8 {
         value
             .as_u16()
             .and_then(|n| n.try_into().ok())
-            .ok_or_else(|| JsCallError::new("expected u8"))
+            .ok_or_else(|| JsError::new("expected u8"))
     }
 }
 
@@ -51,50 +51,40 @@ impl FromJs for i8 {
         value
             .as_i16()
             .and_then(|n| n.try_into().ok())
-            .ok_or_else(|| JsCallError::new("expected i8"))
+            .ok_or_else(|| JsError::new("expected i8"))
     }
 }
 
 impl FromJs for u16 {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_u16()
-            .ok_or_else(|| JsCallError::new("expected u16"))
+        value.as_u16().ok_or_else(|| JsError::new("expected u16"))
     }
 }
 
 impl FromJs for i16 {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_i16()
-            .ok_or_else(|| JsCallError::new("expected i16"))
+        value.as_i16().ok_or_else(|| JsError::new("expected i16"))
     }
 }
 
 impl FromJs for u32 {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_u32()
-            .ok_or_else(|| JsCallError::new("expected u32"))
+        value.as_u32().ok_or_else(|| JsError::new("expected u32"))
     }
 }
 
 impl FromJs for i32 {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_i32()
-            .ok_or_else(|| JsCallError::new("expected i32"))
+        value.as_i32().ok_or_else(|| JsError::new("expected i32"))
     }
 }
 
 impl FromJs for f32 {
     fn from_js(value: JsValue) -> Result<Self> {
-        let n = value
-            .as_f64()
-            .ok_or_else(|| JsCallError::new("expected f32"))?;
+        let n = value.as_f64().ok_or_else(|| JsError::new("expected f32"))?;
         let rounded = n as f32;
         if n.is_finite() && !rounded.is_finite() {
-            return Err(JsCallError::new("number outside f32 range"));
+            return Err(JsError::new("number outside f32 range"));
         }
         Ok(rounded)
     }
@@ -102,9 +92,7 @@ impl FromJs for f32 {
 
 impl FromJs for f64 {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_f64()
-            .ok_or_else(|| JsCallError::new("expected f64"))
+        value.as_f64().ok_or_else(|| JsError::new("expected f64"))
     }
 }
 
@@ -112,7 +100,7 @@ macro_rules! from_bigint {
     ($($ty:ty => |$v:ident| $read:expr;)+) => {$(
         impl FromJs for $ty {
             fn from_js($v: JsValue) -> Result<Self> {
-                ($read).ok_or_else(|| JsCallError::new(concat!("expected ", stringify!($ty))))
+                ($read).ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty))))
             }
         }
     )+};
@@ -129,9 +117,7 @@ from_bigint! {
 
 impl FromJs for bool {
     fn from_js(value: JsValue) -> Result<Self> {
-        value
-            .as_bool()
-            .ok_or_else(|| JsCallError::new("expected bool"))
+        value.as_bool().ok_or_else(|| JsError::new("expected bool"))
     }
 }
 
@@ -139,7 +125,7 @@ impl FromJs for String {
     fn from_js(value: JsValue) -> Result<Self> {
         value
             .to_string()
-            .ok_or_else(|| JsCallError::new("expected String"))
+            .ok_or_else(|| JsError::new("expected String"))
     }
 }
 
@@ -148,7 +134,7 @@ impl FromJs for char {
         value
             .to_string()
             .and_then(|s| s.parse().ok())
-            .ok_or_else(|| JsCallError::new("expected char"))
+            .ok_or_else(|| JsError::new("expected char"))
     }
 }
 
@@ -156,6 +142,6 @@ impl FromJs for () {
     fn from_js(value: JsValue) -> Result<Self> {
         matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
             .then_some(())
-            .ok_or_else(|| JsCallError::new("expected null or undefined"))
+            .ok_or_else(|| JsError::new("expected null or undefined"))
     }
 }

@@ -10,7 +10,7 @@ import { buffer, env, free, rs } from 'rustier'
 const vectors = [
   ['u8', 255, input => rs`
     let input: JsValue = ${input};
-    let buffer = input.as_buffer::<u8>().unwrap();
+    let buffer = input.to::<JsBuffer<u8>>().unwrap();
     std::hint::black_box(unsafe { buffer.as_slice() }.to_vec()).len() as u32
   `, length => rs`
     use rustier::ToJsBuffer;
@@ -20,7 +20,7 @@ const vectors = [
   `],
   ['u32', 4294967295, input => rs`
     let input: JsValue = ${input};
-    let buffer = input.as_buffer::<u32>().unwrap();
+    let buffer = input.to::<JsBuffer<u32>>().unwrap();
     std::hint::black_box(unsafe { buffer.as_slice() }.to_vec()).len() as u32
   `, length => rs`
     use rustier::ToJsBuffer;
@@ -30,7 +30,7 @@ const vectors = [
   `],
   ['u64', (1n << 64n) - 1n, input => rs`
     let input: JsValue = ${input};
-    let buffer = input.as_buffer::<u64>().unwrap();
+    let buffer = input.to::<JsBuffer<u64>>().unwrap();
     std::hint::black_box(unsafe { buffer.as_slice() }.to_vec()).len() as u32
   `, length => rs`
     use rustier::ToJsBuffer;
@@ -40,7 +40,7 @@ const vectors = [
   `],
   ['f32', 1.5, input => rs`
     let input: JsValue = ${input};
-    let buffer = input.as_buffer::<f32>().unwrap();
+    let buffer = input.to::<JsBuffer<f32>>().unwrap();
     std::hint::black_box(unsafe { buffer.as_slice() }.to_vec()).len() as u32
   `, length => rs`
     use rustier::ToJsBuffer;

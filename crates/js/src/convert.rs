@@ -18,8 +18,8 @@
 //! | `HashSet`, `BTreeSet` | `Set` |
 //! | `HashMap`, `BTreeMap` with `String` or `&str` keys | Object |
 //! | Other `HashMap` and `BTreeMap` types | `Map` |
-//! | [`JsBuffer<T>`](rustier_js::JsBuffer) | Rustier typed array |
-//! | [`RsValueHandle<T>`](rustier_js::RsValueHandle) | Opaque Rust handle |
+//! | [`JsBuffer<T>`](crate::JsBuffer) | Zero-copy typed array |
+//! | [`RsValueHandle<T>`](crate::RsValueHandle) | Opaque Rust value handle |
 //!
 //! Reading `null` or `undefined` produces `None` for an `Option<T>` and
 //! `()` for the unit type. In particular, `Some(())` and `None` both
@@ -36,10 +36,9 @@
 //! # Examples
 //!
 //! ```
-//! use rustier_ext::{FromJs, ToJs};
-//! use rustier_js::{JsCallError, JsEnv};
+//! use rustier_js::{FromJs, JsError, JsEnv, ToJs};
 //!
-//! fn example(env: JsEnv) -> Result<(), JsCallError> {
+//! fn example(env: JsEnv) -> Result<(), JsError> {
 //!     let pair = (3_i32, 4_i32).to_js(env)?;
 //!     assert!(<[i32; 3]>::from_js(pair.clone()).is_err());
 //!     assert_eq!(<[i32; 2]>::from_js(pair)?, [3, 4]);
@@ -47,34 +46,25 @@
 //! }
 //! ```
 
-mod buffer;
 mod collections;
 pub(crate) mod derive;
-mod handle;
-mod numeric;
+mod option;
 mod primitives;
 
-use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType};
+use crate::{JsEnv, JsError, JsValue};
 
-pub(crate) type Result<T> = std::result::Result<T, JsCallError>;
+type Result<T> = std::result::Result<T, JsError>;
 
 /// A type that can be converted into a JavaScript value.
 ///
-/// Implement this trait to choose the JavaScript representation of a Rust
-/// type. The conversion consumes `self`. To keep the original value, you
-/// can implement `ToJs` for a reference instead.
-///
 /// # Examples
 ///
-/// Representing a newtype as a number rather than an array:
-///
 /// ```
-/// # use rustier_ext::ToJs;
-/// # use rustier_js::{JsCallError, JsEnv, JsValue};
+/// # use rustier_js::{JsError, JsEnv, JsValue, ToJs};
 /// struct Port(u16);
 ///
 /// impl ToJs for Port {
-///     fn to_js(self, env: JsEnv) -> Result<JsValue, JsCallError> {
+///     fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
 ///         self.0.to_js(env)
 ///     }
 /// }
@@ -84,16 +74,13 @@ pub trait ToJs {
     ///
     /// # Errors
     ///
-    /// Returns an error if `self` cannot be represented in `env`. For
-    /// example, an existing [`JsValue`] must belong to `env`. A collection
-    /// conversion can also fail while converting one of its elements.
+    /// Returns an error if `self` cannot be represented in `env`.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use rustier_ext::ToJs;
-    /// # use rustier_js::{JsCallError, JsEnv, JsValueType};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, JsValueType, ToJs};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// assert_eq!(42_u32.to_js(env)?.type_of(), JsValueType::Number);
     /// assert_eq!(42_u64.to_js(env)?.type_of(), JsValueType::Bigint);
     /// # Ok(()) }
@@ -103,19 +90,14 @@ pub trait ToJs {
 
 /// A type that can be constructed from a JavaScript value.
 ///
-/// The built-in conversions check the JavaScript type without coercion.
-/// For example, `u16` accepts the number `80`, but not the string `"80"`
-/// or the bigint `80n`.
-///
 /// # Examples
 ///
 /// ```
-/// # use rustier_ext::FromJs;
-/// # use rustier_js::{JsCallError, JsValue};
+/// # use rustier_js::{FromJs, JsError, JsValue};
 /// struct Port(u16);
 ///
 /// impl FromJs for Port {
-///     fn from_js(value: JsValue) -> Result<Self, JsCallError> {
+///     fn from_js(value: JsValue) -> Result<Self, JsError> {
 ///         u16::from_js(value).map(Port)
 ///     }
 /// }
@@ -126,15 +108,13 @@ pub trait FromJs: Sized {
     /// # Errors
     ///
     /// Returns an error if the value is not a valid representation of
-    /// `Self`. Reading properties may also invoke JavaScript getters and
-    /// propagate their exceptions.
+    /// `Self`.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use rustier_ext::FromJs;
-    /// # use rustier_js::{JsCallError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{FromJs, JsError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// let value = js!(return null).at(env)?;
     /// assert!(String::from_js(value.clone()).is_err());
     /// assert_eq!(Option::<String>::from_js(value)?, None);
@@ -146,7 +126,7 @@ pub trait FromJs: Sized {
 impl ToJs for JsValue {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
         if self.env() != env {
-            return Err(JsCallError::new("JsValue belongs to another environment"));
+            return Err(JsError::new("JsValue belongs to another environment"));
         }
         Ok(self)
     }
@@ -155,23 +135,5 @@ impl ToJs for JsValue {
 impl FromJs for JsValue {
     fn from_js(value: JsValue) -> Result<Self> {
         Ok(value)
-    }
-}
-
-impl<T: ToJs> ToJs for Option<T> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        match self {
-            Some(value) => value.to_js(env),
-            None => ().to_js(env),
-        }
-    }
-}
-
-impl<T: FromJs> FromJs for Option<T> {
-    fn from_js(value: JsValue) -> Result<Self> {
-        match value.type_of() {
-            JsValueType::Undefined | JsValueType::Null => Ok(None),
-            _ => T::from_js(value).map(Some),
-        }
     }
 }

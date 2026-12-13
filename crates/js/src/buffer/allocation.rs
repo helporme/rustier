@@ -1,5 +1,5 @@
 use super::JsBufferElement;
-use crate::JsCallError;
+use crate::JsError;
 use std::ops::{Deref, DerefMut};
 
 /// Owned storage for the elements of a [`JsBuffer`](super::JsBuffer).
@@ -38,12 +38,12 @@ impl<T: JsBufferElement> Allocation<T> {
     /// let storage = Allocation::<f32>::new(3).unwrap();
     /// assert_eq!(&*storage, &[0.0; 3]);
     /// ```
-    pub fn new(len: usize) -> Result<Self, JsCallError> {
-        std::alloc::Layout::array::<T>(len).map_err(|_| JsCallError::new("buffer too long"))?;
+    pub fn new(len: usize) -> Result<Self, JsError> {
+        std::alloc::Layout::array::<T>(len).map_err(|_| JsError::new("buffer too long"))?;
         let mut values = Vec::new();
         values
             .try_reserve_exact(len)
-            .map_err(|_| JsCallError::new("could not allocate buffer"))?;
+            .map_err(|_| JsError::new("could not allocate buffer"))?;
         values.resize(len, T::default());
         Ok(Self(values))
     }

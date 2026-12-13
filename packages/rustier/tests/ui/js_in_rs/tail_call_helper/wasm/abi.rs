@@ -2,7 +2,7 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_819352a3f6c70257b733931acec8b7af56439652985d88079747152a49c84ec8(
+pub unsafe extern "C" fn __rustier_3dfb098b9564b51fc876677de8d0264d2e2dc3a4bf0510c699b0861d3b806c25(
 	__rustier_raw_0: f64
 )->u32 {
 let __rustier_handle_0= __rustier_raw_0;
@@ -25,7 +25,7 @@ let __rustier_arg_0=(
 
 let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
 
-  fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsCallError> {
+  fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsError> {
     rustier::js!(return { value: @{input} }).at(env)
   }
 

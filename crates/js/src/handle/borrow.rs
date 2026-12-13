@@ -62,7 +62,7 @@ impl RustHandle {
         }))
     }
 
-    pub(crate) fn is<T: Any>(&self) -> bool {
+    pub(super) fn is<T: Any>(&self) -> bool {
         self.0.type_id == TypeId::of::<T>()
     }
 

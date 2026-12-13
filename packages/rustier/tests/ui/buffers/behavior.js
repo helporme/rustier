@@ -9,7 +9,7 @@ const isWasm = rs`cfg!(target_family = "wasm")`
 
 const recognizes = input => rs`
   let value: JsValue = ${input};
-  value.as_buffer::<u8>().is_some()
+  value.to::<JsBuffer<u8>>().is_ok()
 `
 
 const readFirstByte = input => rs`
@@ -48,8 +48,8 @@ test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with 
     assert_eq!(allocation.capacity(), capacity);
     let buffer = rustier::JsBuffer::from_allocation(env, allocation)?;
     let value = buffer.to_js(env)?;
-    assert_eq!(value.as_buffer::<u32>().unwrap().as_ptr(), ptr);
-    Ok::<JsValue, JsCallError>(value)
+    assert_eq!(value.clone().to::<JsBuffer<u32>>()?.as_ptr(), ptr);
+    Ok::<JsValue, JsError>(value)
   `
   try {
     expect(words).toStrictEqual(new Uint32Array([10, 20, 30]))
@@ -59,20 +59,20 @@ test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with 
     expect(rs`
       let value: JsValue = ${words};
       let release_in_rust: bool = ${releaseInRust};
-      let mut buffer = value.as_buffer::<u32>().unwrap();
+      let mut buffer = value.to::<JsBuffer<u32>>()?;
       let slice = unsafe { buffer.as_mut_slice() };
       slice[2] += slice[1];
       let last = slice[2];
       if release_in_rust {
         unsafe { buffer.free()? };
       }
-      Ok::<u32, JsCallError>(last)
+      Ok::<u32, JsError>(last)
     `).toBe(72)
     if (!releaseInRust) {
       expect(words[2]).toBe(72)
       free(words)
     }
-    expect(rs`let value: JsValue = ${words}; value.as_buffer::<u32>().is_none()`).toBe(true)
+    expect(rs`let value: JsValue = ${words}; value.to::<JsBuffer<u32>>().is_err()`).toBe(true)
   } finally {
     free(words)
   }

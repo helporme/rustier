@@ -1,12 +1,10 @@
 use super::TransportError;
+use crate::node::{HandleScope, call, checked};
 use crate::{JsBuffer, JsBufferKind, JsEnv, JsHandleError, JsValue};
 pub use napi_sys;
 use napi_sys::{
-    Status, ValueType, napi_call_function, napi_close_handle_scope, napi_create_reference,
-    napi_create_string_utf8, napi_create_type_error, napi_delete_reference, napi_env,
-    napi_get_and_clear_last_exception, napi_get_reference_value, napi_get_undefined,
-    napi_handle_scope, napi_is_exception_pending, napi_open_handle_scope, napi_ref, napi_status,
-    napi_typeof,
+    ValueType, napi_call_function, napi_create_reference, napi_delete_reference, napi_env,
+    napi_get_reference_value, napi_get_undefined, napi_ref, napi_status, napi_typeof,
 };
 use std::{ffi::c_void, ptr};
 
@@ -164,10 +162,7 @@ impl NodeFunction {
     /// the function throws, or Node-API rejects the call.
     pub fn call<const N: usize>(&self, args: [JsValue; N]) -> Result<JsValue, JsHandleError> {
         let env = self.env.into_raw() as napi_env;
-        let _scope = HandleScope {
-            env,
-            raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
-        };
+        let _scope = HandleScope::open(self.env);
         let mut raw = [ptr::null_mut(); N];
         for (slot, arg) in raw.iter_mut().zip(&args) {
             if arg.env() != self.env {
@@ -190,68 +185,4 @@ impl Drop for NodeFunction {
     fn drop(&mut self) {
         unsafe { napi_delete_reference(self.env.into_raw() as napi_env, self.raw) };
     }
-}
-
-pub(crate) struct HandleScope {
-    pub(crate) env: napi_env,
-    pub(crate) raw: napi_handle_scope,
-}
-
-impl Drop for HandleScope {
-    fn drop(&mut self) {
-        unsafe {
-            napi_close_handle_scope(self.env, self.raw);
-        }
-    }
-}
-
-fn property_error(js: JsEnv, message: &str) -> JsValue {
-    JsValue::new(js, |env, output| {
-        let message = call(|result| unsafe {
-            napi_create_string_utf8(env, message.as_ptr().cast(), message.len() as isize, result)
-        });
-
-        unsafe { napi_create_type_error(env, ptr::null_mut(), message, output) }
-    })
-}
-
-pub(crate) fn checked<T: Default>(
-    js: JsEnv,
-    operation: impl FnOnce(*mut T) -> napi_status,
-) -> Result<T, JsValue> {
-    let mut output = T::default();
-    let status = operation(&mut output);
-
-    if status == Status::napi_ok {
-        return Ok(output);
-    }
-
-    let env = js.into_raw() as napi_env;
-    let pending = call(|result| unsafe { napi_is_exception_pending(env, result) });
-
-    if pending {
-        let exception = call(|result| unsafe { napi_get_and_clear_last_exception(env, result) });
-
-        return Err(unsafe { JsValue::from_napi_value(exception as usize, js) });
-    }
-
-    if status == Status::napi_no_external_buffers_allowed {
-        return Err(property_error(js, "external buffers are not supported"));
-    }
-
-    Err(property_error(
-        js,
-        &format!("Node-API operation failed with status {status}"),
-    ))
-}
-
-pub(crate) fn call<T: Default>(operation: impl FnOnce(*mut T) -> napi_status) -> T {
-    let mut output = T::default();
-    let status = operation(&mut output);
-
-    if status != Status::napi_ok {
-        panic!("Node-API operation failed with status {status}");
-    }
-
-    output
 }

@@ -9,8 +9,8 @@ use crate::{db::RootDatabase, ir::rs::RsProgram};
 
 const RUNTIME: &str = r#"
     pub use js::{JsEnv, JsValue};
-    pub mod prelude { pub use crate::{FromJs, JsCallError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}; }
-    pub struct JsCallError;
+    pub mod prelude { pub use crate::{FromJs, JsError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}; }
+    pub struct JsError;
     pub trait JsMacro {}
     pub trait FromJs {}
     pub trait ToJs {}

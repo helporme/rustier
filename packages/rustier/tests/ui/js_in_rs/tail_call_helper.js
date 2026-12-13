@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import { env, rs } from 'rustier';
 
 const run = (input) => rs`
-  fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsCallError> {
+  fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsError> {
     rustier::js!(return { value: @{input} }).at(env)
   }
 

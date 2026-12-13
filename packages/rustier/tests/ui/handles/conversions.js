@@ -6,8 +6,17 @@ import { env, rs } from 'rustier'
 
 const alias = input => rs`
   let value: JsValue = ${input};
-  RsValueHandle::<Vec<u32>>::from_js(value)?.to_js(${env})
+  JsValue::from(${env}, value.to::<RustValue<Vec<u32>>>()?)
 `
+
+test('converts numbers through JsValue and rejects fractional integers', () => {
+  const read = input => rs`
+    let value: JsValue = ${input};
+    JsValue::from::<u32>(${env}, JsValue::to::<u32>(value)?)
+  `
+  expect(read(42)).toBe(42)
+  expect(() => read(1.5)).toThrow('expected u32')
+})
 
 test('converts the integer taken from a handle to a BigInt', () => {
   expect(rs`

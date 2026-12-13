@@ -1,9 +1,9 @@
 use super::{BufferData, Storage};
 use crate::{
     JsBufferElement, JsBufferKind, JsEnv, JsHandleError, JsValue,
-    abi::{HandleScope, call, checked},
+    node::{HandleScope, checked},
 };
-use napi_sys::{Status, napi_env, napi_open_handle_scope, napi_value};
+use napi_sys::{Status, napi_env, napi_value};
 use std::{ffi::c_void, ptr};
 
 static BUFFER_BRAND: u8 = 0;
@@ -103,10 +103,7 @@ impl JsBuffer {
     ) -> Result<Self, JsHandleError> {
         let bytes = kind.byte_len(len)?;
         let env = js.into_raw() as napi_env;
-        let _scope = HandleScope {
-            env,
-            raw: call(|out| unsafe { napi_open_handle_scope(env, out) }),
-        };
+        let _scope = HandleScope::open(js);
         let (backing, data) = create(env, bytes)?;
         let view = checked(js, |out| unsafe {
             napi_sys::napi_create_typedarray(

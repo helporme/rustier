@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd27234deac9f6e3e248(
+unsafe extern "C" fn __rustier_41d78739d8d21c0d0abf40630bdfa0ba8a8f4854192c3f54d53b544c017f4a8f(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -36,13 +36,11 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
 					panic!(
 						"Expected a JavaScript number"
 					);
-				}let __rustier_handle_1= ::rustier::JsValue::from(
-					unsafe{
-						__rustier_bridge::SysValue::from_napi_value(
-							__rustier_args[1]as usize, __rustier_env_handle
-						)
-					}
-				);
+				}let __rustier_handle_1: ::rustier::JsValue = unsafe{
+					__rustier_bridge::SysValue::from_napi_value(
+						__rustier_args[1]as usize, __rustier_env_handle
+					)
+				}.into();
 				let __rustier_output ={
 				let __rustier_env = ::rustier::JsEnv::from(
 					__rustier_env_handle
@@ -66,7 +64,7 @@ unsafe extern "C" fn __rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd272
   let callback: JsValue = __rustier_arg_1;
 
   if input < 0 {
-    return Err(JsCallError::new("negative input"));
+    return Err(JsError::new("negative input"));
   }
   if input == 0 {
     js!(return @{callback}("zero"))

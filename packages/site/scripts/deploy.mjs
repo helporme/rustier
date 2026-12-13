@@ -89,7 +89,6 @@ export async function compilerFingerprint(architecture) {
 		'crates/rustier',
 		'crates/sys',
 		'crates/js',
-		'crates/ext',
 		'crates/js-proc',
 		'crates/js-syntax',
 		'crates/workspace',

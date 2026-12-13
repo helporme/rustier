@@ -10,7 +10,7 @@ const run = (input, callback) => rs`
   let callback: JsValue = ${callback};
 
   if input < 0 {
-    return Err(JsCallError::new("negative input"));
+    return Err(JsError::new("negative input"));
   }
   if input == 0 {
     js!(return @{callback}("zero"))

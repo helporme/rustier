@@ -128,13 +128,13 @@ impl TransportBackendNode {
     pub(super) fn render_buffers_rs(&self, db: &dyn Db) -> impl FragmentOnce {
         let [alloc, free] = buffer_exports(db);
         let map_error = frag!(
-            .map_err(|error| __rustier_bridge::TransportError::Dynamic(::rustier::JsCallError::from(error).to_string()))
+            .map_err(|error| __rustier_bridge::TransportError::Dynamic(::rustier::JsError::from(error).to_string()))
         );
         let alloc = self.render_rs_adapter_with_body(alloc, db, |env, args, p| {
             let [kind, count] = args else { unreachable!() };
             frag!(
                 __rustier_bridge::allocate_buffer({env}, {kind}~as u32, {count}~as usize)
-                    .map(::rustier::JsValue::from){&map_error}
+                    .map(Into::<::rustier::JsValue>::into){&map_error}
             )
             .apply(p);
         });
@@ -219,9 +219,9 @@ impl TransportBackendNode {
                         }}
                     ).apply(p),
                     TransportTypeRs::JsValue => frag!(
-                        let __rustier_handle_{index} = ::rustier::JsValue::from(unsafe {{
+                        let __rustier_handle_{index}: ::rustier::JsValue = unsafe {{
                             __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
-                        }});@
+                        }}.into();@
                     ).apply(p),
                 }
             }

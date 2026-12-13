@@ -67,7 +67,7 @@ pub struct Collections {
     map: BTreeMap<i32, u8>,
 }
 
-pub fn round_trip<T: FromJs + ToJs>(input: JsValue) -> Result<JsValue, JsCallError> {
+pub fn round_trip<T: FromJs + ToJs>(input: JsValue) -> Result<JsValue, JsError> {
     let env = input.env();
     T::from_js(input)?.to_js(env)
 }

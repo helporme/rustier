@@ -6,7 +6,7 @@ import * as __rustier_ffi from "./runtime.rs";
 import { expect, test } from 'vitest';
 import { rs } from 'rustier';
 
-const run = (input, callback) => __rustier_ffi.__rustier_fc89d104640f8179ebe22a124e41dd2a29b8e834181efd27234deac9f6e3e248((input), (callback));
+const run = (input, callback) => __rustier_ffi.__rustier_41d78739d8d21c0d0abf40630bdfa0ba8a8f4854192c3f54d53b544c017f4a8f((input), (callback));
 
 test('calls only the selected tail snippet and skips both on an early Rust error', () => {
     const calls = [];

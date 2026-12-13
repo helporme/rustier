@@ -148,7 +148,7 @@ impl<'db> Runtime<'db> {
         });
         frag!(
             fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input)
-            -> Result<::rustier::JsValue, ::rustier::JsCallError> {{
+            -> Result<::rustier::JsValue, ::rustier::JsError> {{
                 match input.into_value(env) {{
                     Ok(value) => Ok(value),@
                     {opaque}
@@ -230,7 +230,7 @@ impl<'db> JsMacro<'db> {
         frag!(
             #[unsafe(no_mangle)]@
             pub extern "Rust" fn ~{self.symbol(db)}(env: ::rustier::JsEnv{params})
-            -> Result<::rustier::JsValue, ::rustier::JsCallError> {{
+            -> Result<::rustier::JsValue, ::rustier::JsError> {{
                 import_{self.symbol(db)}(env, [{args}])
             }}@
         )

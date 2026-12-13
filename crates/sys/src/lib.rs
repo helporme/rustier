@@ -18,7 +18,11 @@
 
 pub mod abi;
 pub mod buffer;
+#[cfg(target_family = "wasm")]
+mod imports;
 pub mod js;
+#[cfg(not(target_family = "wasm"))]
+mod node;
 
 pub use buffer::{JsBuffer, JsBufferElement, JsBufferKind};
 pub use js::{JsEnv, JsHandleError, JsValue, JsValueType};

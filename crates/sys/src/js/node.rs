@@ -12,13 +12,14 @@ use std::{
 
 use crate::{
     JsValueType,
-    abi::{HandleScope, TransportError, call, checked},
+    abi::TransportError,
+    node::{HandleScope, call, checked},
 };
 use napi_sys::{
     Status, ValueType, napi_create_double, napi_create_object, napi_create_reference,
-    napi_create_string_utf8, napi_delete_reference, napi_env, napi_get_boolean,
-    napi_get_named_property, napi_get_reference_value, napi_get_undefined, napi_get_value_bool,
-    napi_get_value_double, napi_get_value_string_utf8, napi_open_handle_scope, napi_ref,
+    napi_create_string_utf8, napi_create_type_error, napi_delete_reference, napi_env,
+    napi_get_boolean, napi_get_named_property, napi_get_reference_value, napi_get_undefined,
+    napi_get_value_bool, napi_get_value_double, napi_get_value_string_utf8, napi_ref,
     napi_reference_ref, napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
 };
 
@@ -259,15 +260,24 @@ impl JsValue {
         Self::new(js, |env, output| unsafe { napi_create_object(env, output) })
     }
 
-    pub(crate) fn new(
-        js: JsEnv,
-        create: impl FnOnce(napi_env, *mut napi_value) -> napi_status,
-    ) -> Self {
+    pub(crate) fn type_error(js: JsEnv, message: &str) -> Self {
+        Self::new(js, |env, output| {
+            let message = call(|result| unsafe {
+                napi_create_string_utf8(
+                    env,
+                    message.as_ptr().cast(),
+                    message.len() as isize,
+                    result,
+                )
+            });
+
+            unsafe { napi_create_type_error(env, ptr::null_mut(), message, output) }
+        })
+    }
+
+    fn new(js: JsEnv, create: impl FnOnce(napi_env, *mut napi_value) -> napi_status) -> Self {
         let env = js.into_raw() as napi_env;
-        let _scope = HandleScope {
-            env,
-            raw: call(|output| unsafe { napi_open_handle_scope(env, output) }),
-        };
+        let _scope = HandleScope::open(js);
         let value = call(|output| create(env, output));
         // Node-API references cannot hold primitives. A private wrapper keeps any
         // JavaScript value alive without changing its identity or representation.
@@ -309,10 +319,7 @@ impl JsValue {
     /// be used afterward, even if `self` is still alive.
     pub fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {
         let env = self.env.into_raw() as napi_env;
-        let _scope = HandleScope {
-            env,
-            raw: call(|output| unsafe { napi_open_handle_scope(env, output) }),
-        };
+        let _scope = HandleScope::open(self.env);
         let value = self.value(env);
 
         read(env, value)

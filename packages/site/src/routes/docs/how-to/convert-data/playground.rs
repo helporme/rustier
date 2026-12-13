@@ -1,4 +1,4 @@
-use rustier::{FromJs, JsCallError, JsValue, ToJs};
+use rustier::{FromJs, JsError, JsValue, ToJs};
 
 #[derive(FromJs, ToJs)]
 #[js(case = "camelCase")]
@@ -7,7 +7,7 @@ pub struct Settings {
     enabled: bool,
 }
 
-pub fn enable(input: JsValue) -> Result<JsValue, JsCallError> {
+pub fn enable(input: JsValue) -> Result<JsValue, JsError> {
     let env = input.env();
     let mut settings = Settings::from_js(input)?;
     settings.enabled = true;

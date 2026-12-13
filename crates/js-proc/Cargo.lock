@@ -644,17 +644,9 @@ checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
 name = "rustier"
 version = "0.1.2"
 dependencies = [
- "rustier_ext",
  "rustier_js",
  "rustier_js_proc",
  "rustier_sys",
-]
-
-[[package]]
-name = "rustier_ext"
-version = "0.1.2"
-dependencies = [
- "rustier_js",
 ]
 
 [[package]]

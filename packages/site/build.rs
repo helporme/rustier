@@ -27,7 +27,6 @@ fn main() {
         (crates.join("js-proc/src"), "/rustier_js_proc/src"),
         (crates.join("sys/src"), "/rustier_sys/src"),
         (crates.join("js/src"), "/rustier_js/src"),
-        (crates.join("ext/src"), "/rustier_ext/src"),
         (crates.join("rustier/src"), "/rustier/src"),
     ] {
         let mut files = Vec::new();

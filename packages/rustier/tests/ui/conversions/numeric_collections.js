@@ -21,9 +21,9 @@ test('bulk primitives read only the requested range without consulting length', 
 test('buffer ownership can round-trip without conversion traits', () => {
   const bytes = rs`
     let env: JsEnv = ${env};
-    let value = vec![3u8, 7].to_js_buffer(env).into_value(env)?;
-    let buffer = value.into_buffer::<u8>().unwrap();
-    buffer.into_value(env)
+    let value = vec![3u8, 7].to_js_buffer(env).as_js(env)?;
+    let mut buffer = JsBuffer::<u8>::try_from(value)?;
+    buffer.as_js(env)
   `
   try {
     expect(bytes).toStrictEqual(new Uint8Array([3, 7]))
@@ -34,7 +34,7 @@ test('buffer ownership can round-trip without conversion traits', () => {
 
 test('Rust constructs initialized buffers for every supported numeric kind', () => {
   const arrays = rs`
-    fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsValue, JsCallError> {
+    fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsValue, JsError> {
       rustier::JsBuffer::new_from_slice(env, &[item])?.to_js(env)
     }
 
@@ -132,12 +132,12 @@ test('Rust releases empty buffers and rejects the wrong registered element type'
     unsafe { local.free()? };
 
     let value = rustier::JsBuffer::<u32>::new(env, 0)?.to_js(env)?;
-    let wrong = value.as_buffer::<i32>().is_none();
-    let borrowed = value.as_buffer::<u32>().is_some_and(|buffer| buffer.is_empty());
+    let wrong = value.clone().to::<JsBuffer<i32>>().is_err();
+    let borrowed = value.clone().to::<JsBuffer<u32>>()?.is_empty();
     let buffer = rustier::JsBuffer::<u32>::from_js(value)?;
     let right = buffer.is_empty();
     unsafe { buffer.free()? };
-    Ok::<bool, JsCallError>(empty && wrong && borrowed && right)
+    Ok::<bool, JsError>(empty && wrong && borrowed && right)
   `).toBe(true)
 })
 

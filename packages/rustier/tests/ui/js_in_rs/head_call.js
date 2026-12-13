@@ -7,8 +7,8 @@ const run = (offset, callback) => rs`
   let offset: u32 = ${offset};
   let callback: JsValue = ${callback};
   let value = js!(return @{callback}())?;
-  let number = value.as_u32().ok_or_else(|| JsCallError::new("expected u32"))?;
-  Ok::<u32, JsCallError>(number + offset)
+  let number = value.as_u32().ok_or_else(|| JsError::new("expected u32"))?;
+  Ok::<u32, JsError>(number + offset)
 `;
 
 test('uses the head snippet result in Rust and propagates a JavaScript error', () => {

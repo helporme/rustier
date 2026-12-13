@@ -11,7 +11,7 @@
 //! ```
 //! use rustier::prelude::*;
 //!
-//! fn has_name(object: JsValue) -> Result<bool, JsCallError> {
+//! fn has_name(object: JsValue) -> Result<bool, JsError> {
 //!     let env = object.env();
 //!     let result = js!(return Object.hasOwn(@{object}, "name")).at(env)?;
 //!     bool::from_js(result)
@@ -46,7 +46,7 @@ pub use rustier_js::{buffer, handle, js, platform};
 /// The [`ToJs`](trait@ToJs) and [`FromJs`](trait@FromJs) traits can be
 /// derived for structs and enums. The two derives use the same representation,
 /// so a single set of `#[js]` attributes applies in both directions.
-/// See [`rustier_ext::convert`] for the representations of primitives and
+/// See [`rustier_js::convert`] for the representations of primitives and
 /// collections.
 ///
 /// # Examples
@@ -55,19 +55,19 @@ pub use rustier_js::{buffer, handle, js, platform};
 /// as a fixed-size array:
 ///
 /// ```
-/// use rustier::{FromJs, JsCallError, JsEnv, ToJs};
+/// use rustier::{FromJs, JsError, JsEnv, ToJs};
 ///
-/// fn coordinates(env: JsEnv) -> Result<[i32; 2], JsCallError> {
+/// fn coordinates(env: JsEnv) -> Result<[i32; 2], JsError> {
 ///     let array = vec![3, 4].to_js(env)?;
 ///     <[i32; 2]>::from_js(array)
 /// }
 /// ```
 pub mod convert {
-    pub use rustier_ext::convert::{FromJs, ToJs};
+    pub use rustier_js::convert::{FromJs, ToJs};
     pub use rustier_js_proc::{FromJs, ToJs};
 }
 
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use convert::{FromJs, ToJs};
 pub use handle::RsValueHandle;
-pub use js::{JsCallError, JsEnv, JsMacro, JsValue, JsValueType};
+pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType, RustValue};

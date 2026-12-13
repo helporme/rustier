@@ -232,11 +232,11 @@ impl TransportBackendWasm {
                     }
                     TransportTypeRs::JsValue => {
                         frag!(
-                            let __rustier_handle_{index} = ::rustier::JsValue::from(unsafe {{
+                            let __rustier_handle_{index}: ::rustier::JsValue = unsafe {{
                                 __rustier_bridge::clone_from_raw(
                                     __rustier_raw_{index}
                                 )
-                            }});@
+                            }}.into();@
                         )
                         .apply(p);
                     }

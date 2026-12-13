@@ -1,8 +1,5 @@
-use super::{
-    FromJs, Result, ToJs,
-    collections::{check_length, length},
-};
-use rustier_js::{JsEnv, JsValue, buffer};
+use super::{FromJs, Result, ToJs, check_length, length};
+use crate::{JsEnv, JsValue, buffer};
 
 macro_rules! numeric_collections {
     ($($ty:ty => $kind:ident),+ $(,)?) => {$(

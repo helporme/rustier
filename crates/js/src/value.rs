@@ -1,4 +1,4 @@
-use crate::JsEnv;
+use crate::{FromJs, JsEnv, JsError, ToJs};
 pub use rustier_sys::JsValueType;
 use rustier_sys::js as js_imp;
 
@@ -12,9 +12,9 @@ use rustier_sys::js as js_imp;
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsCallError, JsEnv, js};
+/// use rustier::{JsError, JsEnv, js};
 ///
-/// fn check_types(env: JsEnv) -> Result<(), JsCallError> {
+/// fn check_types(env: JsEnv) -> Result<(), JsError> {
 ///     let n = js!(return @{42_i32}).at(env)?;
 ///     assert_eq!(n.as_i32(), Some(42));
 ///     assert_eq!(n.as_i64(), None);
@@ -49,6 +49,14 @@ impl AsRef<js_imp::JsValue> for JsValue {
 }
 
 impl JsValue {
+    pub fn from<T: ToJs>(env: JsEnv, value: T) -> Result<Self, JsError> {
+        value.to_js(env)
+    }
+
+    pub fn to<T: FromJs>(self) -> Result<T, JsError> {
+        T::from_js(self)
+    }
+
     /// Returns the environment to which this value belongs.
     pub fn env(&self) -> JsEnv {
         self.inner.env().into()
@@ -62,8 +70,8 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, JsValueType, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, JsValueType, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// assert_eq!(js!(return null).at(env)?.type_of(), JsValueType::Null);
     /// assert_eq!(js!({}).at(env)?.type_of(), JsValueType::Object);
     /// # Ok(()) }
@@ -87,8 +95,8 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// let n = js!(return @{f64::MAX}).at(env)?;
     /// assert_eq!(n.as_f32(), Some(f32::INFINITY));
     /// # Ok(()) }
@@ -144,8 +152,8 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// assert_eq!(js!(return -2).at(env)?.as_i32(), Some(-2));
     /// assert_eq!(js!(return 2.5).at(env)?.as_i32(), None);
     /// assert_eq!(js!(return "2").at(env)?.as_i32(), None);
@@ -190,8 +198,8 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// assert_eq!(js!(return false).at(env)?.as_bool(), Some(false));
     /// assert_eq!(js!(return 0).at(env)?.as_bool(), None);
     /// # Ok(()) }
@@ -209,8 +217,8 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsCallError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsCallError> {
+    /// # use rustier_js::{JsError, JsEnv, js};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
     /// assert_eq!(js!(return "42").at(env)?.to_string(), Some("42".into()));
     /// assert_eq!(js!(return 42).at(env)?.to_string(), None);
     /// # Ok(()) }

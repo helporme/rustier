@@ -263,7 +263,7 @@ impl<'a> Product<'a> {
                     Mode::Handle => quote!(#rt::__private::read_handle::<#ty>(&value, #key)?),
                     Mode::Convert if self.positional => quote!(<#ty as #rt::FromJs>::from_js(
                     #rt::__private::own_field(&value, #key)?.ok_or_else(||
-                        #rt::JsCallError::new(concat!("missing array element ", #key))
+                        #rt::JsError::new(concat!("missing array element ", #key))
                     )?
                 )?),
                     Mode::Convert => quote!(#rt::__private::read_field::<#ty>(&value, #key)?),
@@ -378,7 +378,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                     (Direction::Read, true) => {
                         let payload = product.positional.then(|| quote!(
                             let value = #rt::__private::own_field(&value, "values")?
-                                .ok_or_else(|| #rt::JsCallError::new("missing tuple variant payload"))?;
+                                .ok_or_else(|| #rt::JsError::new("missing tuple variant payload"))?;
                         ));
                         let read = product.read(&ctor, &rt);
                         quote!(#name => { #payload #read })
@@ -393,9 +393,9 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                     } else {
                         quote!(value.to_string())
                     };
-                    quote!(match #discriminant.ok_or_else(|| #rt::JsCallError::new("expected a string enum tag"))?.as_str() {
+                    quote!(match #discriminant.ok_or_else(|| #rt::JsError::new("expected a string enum tag"))?.as_str() {
                         #(#arms,)*
-                        unknown => Err(#rt::JsCallError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
+                        unknown => Err(#rt::JsError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
                     })
                 }
             }
@@ -405,14 +405,14 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
     Ok(match dir {
         Direction::Read => quote!(
             impl #imp #rt::FromJs for #ident #args #where_ {
-                fn from_js(value: #rt::JsValue) -> ::core::result::Result<Self, #rt::JsCallError> {
+                fn from_js(value: #rt::JsValue) -> ::core::result::Result<Self, #rt::JsError> {
                     #body
                 }
             }
         ),
         Direction::Write => quote!(
             impl #imp #rt::ToJs for #ident #args #where_ {
-                fn to_js(self, env: #rt::JsEnv) -> ::core::result::Result<#rt::JsValue, #rt::JsCallError> {
+                fn to_js(self, env: #rt::JsEnv) -> ::core::result::Result<#rt::JsValue, #rt::JsError> {
                     #body
                 }
             }

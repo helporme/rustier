@@ -1,6 +1,6 @@
 pub use super::collections::{array, check_length, object};
 use super::{FromJs, Result};
-use rustier_js::{JsCallError, JsEnv, JsValue, JsValueType, RsValueHandle, js};
+use crate::{JsEnv, JsError, JsValue, JsValueType, RsValueHandle, js};
 
 // Missing and explicitly undefined are distinct for required fields such as JsValue.
 trait MissingField: Sized {
@@ -9,7 +9,7 @@ trait MissingField: Sized {
 
 impl<T> MissingField for T {
     default fn missing(key: &str) -> Result<Self> {
-        Err(JsCallError::new(format!("missing required field `{key}`")))
+        Err(JsError::new(format!("missing required field `{key}`")))
     }
 }
 impl<T> MissingField for Option<T> {
@@ -34,22 +34,22 @@ pub fn write_handle<T: 'static>(value: T, env: JsEnv) -> Result<JsValue> {
 #[doc(hidden)]
 pub fn read_handle<T: 'static>(object: &JsValue, key: &str) -> Result<T> {
     let field = own_field(object, key)?
-        .ok_or_else(|| JsCallError::new(format!("missing required field `{key}`")))?;
+        .ok_or_else(|| JsError::new(format!("missing required field `{key}`")))?;
     let handle = RsValueHandle::<T>::from_js(field).map_err(|_| {
-        JsCallError::new(format!(
+        JsError::new(format!(
             "expected Rust handle for `{}` in field `{key}`",
             std::any::type_name::<T>()
         ))
     })?;
-    handle.take().ok_or_else(|| {
-        JsCallError::new(format!("handle in field `{key}` was moved or is borrowed"))
-    })
+    handle
+        .take()
+        .ok_or_else(|| JsError::new(format!("handle in field `{key}` was moved or is borrowed")))
 }
 
 #[doc(hidden)]
 pub fn check_object(value: &JsValue) -> Result<()> {
     if value.type_of() != JsValueType::Object {
-        return Err(JsCallError::new("expected an object"));
+        return Err(JsError::new("expected an object"));
     }
     Ok(())
 }
