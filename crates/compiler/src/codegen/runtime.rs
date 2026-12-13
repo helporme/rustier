@@ -136,9 +136,9 @@ impl<'db> Runtime<'db> {
                 frag!(
                     Err(handle) => {{
                         let pointer = __rustier_bridge::SysValue::string(env.into(), &handle.as_raw().to_string());@
-                        let value = import___rustier_new_handle(env, [pointer.into()])?;@
+                        let value = import___rustier_new_handle(env, [&pointer])?;@
                         handle.into_raw();@
-                        Ok(value)
+                        Ok(::std::borrow::Cow::Owned(value.into()))
                     }}
                 )
                 .apply(p);
@@ -147,8 +147,8 @@ impl<'db> Runtime<'db> {
             }
         });
         frag!(
-            fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input)
-            -> Result<::rustier::JsValue, ::rustier::JsError> {{
+            fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input<'_>)
+            -> Result<::std::borrow::Cow<'_, __rustier_bridge::SysValue>, ::rustier::JsError> {{
                 match input.into_value(env) {{
                     Ok(value) => Ok(value),@
                     {opaque}
@@ -219,14 +219,16 @@ impl<'db> JsMacro<'db> {
     }
 
     fn render_rs_boundary(self, db: &'db dyn Db) -> impl FragmentOnce {
-        let params = (0..self.input_count(db)).map(|i| frag!(, arg_{i}: __rustier_bridge::Input));
+        let params =
+            (0..self.input_count(db)).map(|i| frag!(, arg_{i}: __rustier_bridge::Input<'_>));
         let params = fragment(move |p| {
             for param in params {
                 param.apply(p);
             }
         });
-        let args =
-            comma_list((0..self.input_count(db)).map(|i| frag!(__rustier_input(env, arg_ { i })?)));
+        let args = comma_list(
+            (0..self.input_count(db)).map(|i| frag!(__rustier_input(env, arg_ { i })?.as_ref())),
+        );
         frag!(
             #[unsafe(no_mangle)]@
             pub extern "Rust" fn ~{self.symbol(db)}(env: ::rustier::JsEnv{params})

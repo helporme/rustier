@@ -5,10 +5,7 @@ use ra_ap_hir_def::{
     nameres::crate_def_map,
 };
 use ra_ap_hir_ty::{InferenceResult, next_solver::Ty};
-use ra_ap_syntax::{
-    AstNode, AstPtr, WalkEvent,
-    ast::{self, HasArgList},
-};
+use ra_ap_syntax::{AstNode, AstPtr, WalkEvent, ast};
 
 use super::{JsMacroSrc, RsModule, RsProgram};
 use crate::db::Db;
@@ -158,15 +155,15 @@ impl<'db> JsMacroSrc<'db> {
         } else {
             (file, root)
         };
-        let constructor = match root {
-            ast::Expr::CallExpr(call) => call,
-            ast::Expr::MethodCallExpr(at) => ast::CallExpr::cast(at.receiver()?.syntax().clone())?,
+        let capture = match root {
+            ast::Expr::MatchExpr(expr) => expr,
+            ast::Expr::MethodCallExpr(at) => ast::MatchExpr::cast(at.receiver()?.syntax().clone())?,
             _ => return None,
         };
+        let inputs = ast::TupleExpr::cast(capture.expr()?.syntax().clone())?;
         let inference = InferenceResult::of(db, owner);
-        constructor
-            .arg_list()?
-            .args()
+        inputs
+            .fields()
             .map(|arg| {
                 let id = map.node_expr(InFile::new(file, &arg))?;
                 Some(inference.expr_or_pat_ty(id))

@@ -160,11 +160,11 @@ impl NodeFunction {
     ///
     /// Returns an error if an argument belongs to another environment,
     /// the function throws, or Node-API rejects the call.
-    pub fn call<const N: usize>(&self, args: [JsValue; N]) -> Result<JsValue, JsHandleError> {
+    pub fn call<const N: usize>(&self, args: [&JsValue; N]) -> Result<JsValue, JsHandleError> {
         let env = self.env.into_raw() as napi_env;
         let _scope = HandleScope::open(self.env);
         let mut raw = [ptr::null_mut(); N];
-        for (slot, arg) in raw.iter_mut().zip(&args) {
+        for (slot, arg) in raw.iter_mut().zip(args) {
             if arg.env() != self.env {
                 return Err(JsHandleError::Message(
                     "JsValue belongs to another JavaScript environment",

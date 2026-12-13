@@ -62,21 +62,21 @@ impl<'db> Runtime<'db> {
                 TransportBackend::Node(_) => frag!(
                     let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(_env.as_ref()) }}
                         .and_then(|state| state.get()).ok_or_else(::rustier::JsError::unbound)?;@
-                    Ok(imports.{name}.call(args.map(Into::into))?.into())
+                    Ok(imports.{name}.call(args)?.into())
                 ).print(),
                 TransportBackend::Wasm(_) => frag!(
                     #[link(wasm_import_module = "rustier:js")]@
                     unsafe extern "C" {{
                         fn call_{name}(args: *const u32, count: usize, failed: *mut u32) -> u32;@
                     }}@
-                    let raw = args.each_ref().map(|arg| arg.as_ref().as_raw());@
+                    let raw = args.map(|arg| arg.as_raw());@
                     let mut failed = 0;@
                     let result: ::rustier::JsValue = unsafe {{ __rustier_bridge::from_raw(call_{name}(raw.as_ptr(), N, &mut failed)) }}.into();@
                     if failed == 0 {{ Ok(result) }} else {{ Err(::rustier::JsError::from(result)) }}
                 ).print(),
             };
             frag!(
-                fn import_{name}<const N: usize>(_env: ::rustier::JsEnv, args: [::rustier::JsValue; N])
+                fn import_{name}<const N: usize>(_env: ::rustier::JsEnv, args: [&__rustier_bridge::SysValue; N])
                 -> Result<::rustier::JsValue, ::rustier::JsError> {{ {body} }}@
             ).apply(p);
         }

@@ -24,9 +24,16 @@ impl<'db> Runtime<'db> {
             src.inferred_inputs(db)?
                 .into_iter()
                 .map(|ty| match classify_type(db, program, ty) {
-                    RsType::JsValue if !program.is_js_value(db, ty) => RsType::RustHandle {
-                        borrow: HandleBorrow::Owned,
-                    },
+                    RsType::JsValue
+                        if !program.is_js_value(db, ty)
+                            && !ty.as_reference().is_some_and(|(inner, _, mutability)| {
+                                !mutability.is_mut() && program.is_js_value(db, inner)
+                            }) =>
+                    {
+                        RsType::RustHandle {
+                            borrow: HandleBorrow::Owned,
+                        }
+                    }
                     ty => ty,
                 })
                 .collect(),

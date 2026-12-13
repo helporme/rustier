@@ -169,32 +169,33 @@ fn expand(
     let args: Vec<_> = (0..inputs.len())
         .map(|i| format_ident!("arg_{i}"))
         .collect();
-    quote!(({
-        struct Call { #(#args: #runtime::__private::Input),* }
+    let count = args.len();
+    let call = quote! {
+        struct Call<'a>([#runtime::__private::Input<'a>; #count]);
 
         unsafe extern "Rust" {
-            fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::__private::Input),*)
+            fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::__private::Input<'_>),*)
                 -> ::std::result::Result<#runtime::JsValue, #runtime::JsError>;
         }
 
-        impl #runtime::JsMacro for Call {
+        impl #runtime::JsMacro for Call<'_> {
             type Output = #output;
 
             fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<Self::Output, #runtime::JsError> {
-                unsafe { #boundary(env, #(self.#args),*) } #convert
+                let [#(#args),*] = self.0;
+                unsafe { #boundary(env, #(#args),*) } #convert
             }
         }
-        impl Call {
+        impl Call<'_> {
             fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<#output, #runtime::JsError> {
                 #runtime::JsMacro::at(self, env)
             }
         }
-        |#(#args),*| {
-            if false {
-                fn assert_static<T: 'static>(_: &T) {}
-                #(assert_static(&#args);)*
-            }
-            Call { #(#args: #runtime::__private::Input::new(#args)),* }
-        }
-    })(#({ #inputs }),*))
+        #[allow(unused_imports)]
+        use #runtime::__private::CaptureOwned as _;
+        Call([#(#runtime::__private::Capture(#args).capture()),*])
+    };
+    quote!(match (#({ #inputs },)*) {
+        (#(#args,)*) => { #call }
+    })
 }

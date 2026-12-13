@@ -43,7 +43,7 @@ pub use value::{JsValue, JsValueType};
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::call::Input;
+    pub use crate::call::{Capture, CaptureOwned, Input};
     pub use crate::convert::derive::{
         array, check_length, check_object, object, own_field, put, read_field, read_handle,
         write_handle,
@@ -84,7 +84,7 @@ pub mod __private {
 ///
 /// fn point(env: JsEnv, x: i32) -> Result<JsValue, JsError> {
 ///     let point = js!({ x: @{x} }).at(env)?;
-///     js!(@{point.clone()}.y = 0).at(env)?;
+///     js!(@{&point}.y = 0).at(env)?;
 ///     Ok(point)
 /// }
 /// ```

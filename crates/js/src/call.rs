@@ -2,7 +2,25 @@
 
 use crate::{JsEnv, JsError, JsValue, handle::borrow::RustHandle, js};
 use rustier_sys::JsValue as SysValue;
-use std::any::Any;
+use std::{any::Any, borrow::Cow};
+
+pub struct Capture<T>(pub T);
+
+impl<'a> Capture<&'a JsValue> {
+    pub fn capture(self) -> Input<'a> {
+        Input::Value(Cow::Borrowed(self.0.as_ref()))
+    }
+}
+
+pub trait CaptureOwned<M> {
+    fn capture(self) -> Input<'static>;
+}
+
+impl<T: 'static + OwnedInput<M>, M> CaptureOwned<M> for Capture<T> {
+    fn capture(self) -> Input<'static> {
+        Input::new(self.0)
+    }
+}
 
 /// Inference marker used by `js!` to reject direct reference inputs. For a
 /// reference both implementations apply, so the marker cannot be inferred.
@@ -20,7 +38,7 @@ pub fn expose_handle(handle: RustHandle, env: JsEnv) -> Result<JsValue, JsError>
 }
 
 /// An argument captured by [`js!`] before the JavaScript function is called.
-pub enum Input {
+pub enum Input<'a> {
     /// A JavaScript number.
     Number(f64),
     /// A signed 64-bit integer passed as a bigint.
@@ -38,14 +56,14 @@ pub enum Input {
     /// A string to copy into JavaScript.
     String(String),
     /// A value already held by the JavaScript environment.
-    Value(JsValue),
+    Value(Cow<'a, SysValue>),
     /// A Rust value to expose through an opaque handle.
     Rust(RustHandle),
 }
 
-impl Input {
+impl<'a> Input<'a> {
     /// Captures the result of an interpolation without calling JavaScript.
-    pub fn new<T: 'static + OwnedInput<M>, M>(value: T) -> Self {
+    fn new<T: 'static>(value: T) -> Self {
         let any = &value as &dyn Any;
         macro_rules! numbers {
             ($($ty:ty),*) => { $(if let Some(n) = any.downcast_ref::<$ty>() {
@@ -81,7 +99,7 @@ impl Input {
             return Self::String(s.take().unwrap());
         }
         if let Some(v) = any.downcast_mut::<Option<JsValue>>() {
-            return Self::Value(v.take().unwrap());
+            return Self::Value(Cow::Owned(v.take().unwrap().into()));
         }
         if let Some(handle) = any.downcast_mut::<Option<ExposeHandleAsIs>>() {
             return Self::Rust(handle.take().unwrap().0);
@@ -93,7 +111,7 @@ impl Input {
     ///
     /// Returns `Err(handle)` if the caller must first create a JavaScript
     /// object to hold the Rust value.
-    pub fn into_value(self, env: JsEnv) -> Result<JsValue, RustHandle> {
+    pub fn into_value(self, env: JsEnv) -> Result<Cow<'a, SysValue>, RustHandle> {
         let env = env.into();
         let value = match self {
             Self::Number(n) => SysValue::number(env, n),
@@ -107,7 +125,7 @@ impl Input {
             Self::Value(v) => return Ok(v),
             Self::Rust(handle) => return Err(handle),
         };
-        Ok(value.into())
+        Ok(Cow::Owned(value))
     }
 }
 
