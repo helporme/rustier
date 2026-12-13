@@ -19,7 +19,7 @@
 //! | `HashMap`, `BTreeMap` with `String` or `&str` keys | Object |
 //! | Other `HashMap` and `BTreeMap` types | `Map` |
 //! | [`JsBuffer<T>`](crate::JsBuffer) | Zero-copy typed array |
-//! | [`RsValueHandle<T>`](crate::RsValueHandle) | Opaque Rust value handle |
+//! | [`Rs<T>`](crate::Rs) | Opaque Rust value handle |
 //!
 //! Reading `null` or `undefined` produces `None` for an `Option<T>` and
 //! `()` for the unit type. In particular, `Some(())` and `None` both
@@ -51,7 +51,8 @@ pub(crate) mod derive;
 mod option;
 mod primitives;
 
-use crate::{JsEnv, JsError, JsValue};
+use crate::{JsEnv, JsError, JsValue, call::Input};
+use std::borrow::Cow;
 
 type Result<T> = std::result::Result<T, JsError>;
 
@@ -86,6 +87,14 @@ pub trait ToJs {
     /// # Ok(()) }
     /// ```
     fn to_js(self, env: JsEnv) -> Result<JsValue>;
+
+    #[doc(hidden)]
+    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
+    where
+        Self: Sized + 'a,
+    {
+        Ok(Input::Value(Cow::Owned(self.to_js(env)?.into())))
+    }
 }
 
 /// A type that can be constructed from a JavaScript value.
@@ -135,5 +144,34 @@ impl ToJs for JsValue {
 impl FromJs for JsValue {
     fn from_js(value: JsValue) -> Result<Self> {
         Ok(value)
+    }
+}
+
+impl ToJs for &JsValue {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        self.clone().to_js(env)
+    }
+
+    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
+    where
+        Self: 'a,
+    {
+        if self.env() != env {
+            return Err(JsError::new("JsValue belongs to another environment"));
+        }
+        Ok(Input::Value(Cow::Borrowed(self.as_ref())))
+    }
+}
+
+impl ToJs for &mut JsValue {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        (&*self).to_js(env)
+    }
+
+    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
+    where
+        Self: 'a,
+    {
+        (&*self).__input(env)
     }
 }

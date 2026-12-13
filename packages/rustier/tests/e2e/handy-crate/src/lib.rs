@@ -2,7 +2,7 @@
 
 pub mod conversions;
 
-use rustier::{JsError, JsEnv, JsMacro, JsValue, js};
+use rustier::{JsError, JsEnv, JsMacro, JsValue, Rs, ToJs, js};
 
 pub struct Message(pub &'static str);
 
@@ -15,7 +15,7 @@ pub enum State {
     Ready(String),
 }
 
-pub fn deferred<T: 'static>(value: T) -> impl JsMacro<Output = JsValue> {
+pub fn deferred<T: ToJs>(value: T) -> impl JsMacro<Output = JsValue> {
     js!(return @{value})
 }
 
@@ -29,7 +29,7 @@ pub fn point(env: JsEnv, x: u32, y: u32) -> Result<JsValue, JsError> {
 pub fn js_input_at(env: JsEnv, object: JsValue, index: u8) -> Result<JsValue, JsError> {
     js!(return [
         @{i8::MIN}, @{i16::MIN}, @{i32::MIN}, @{u8::MAX}, @{u16::MAX}, @{u32::MAX},
-        @{1.25f32}, @{-2.5f64}, @{String::from("héllo")}, @{true}, @{()}, @{object}, @{CopyValue(73)}
+        @{1.25f32}, @{-2.5f64}, @{String::from("héllo")}, @{true}, @{()}, @{object}, @{Rs::new(CopyValue(73))}
     ][@{index}]).at(env)
 }
 

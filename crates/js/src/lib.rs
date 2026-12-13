@@ -38,12 +38,12 @@ pub use call::JsMacro;
 pub use convert::{FromJs, ToJs};
 pub use env::JsEnv;
 pub use error::JsError;
-pub use handle::RsValueHandle;
+pub use handle::Rs;
 pub use value::{JsValue, JsValueType};
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::call::{Capture, CaptureOwned, Input};
+    pub use crate::call::{Call, Input};
     pub use crate::convert::derive::{
         array, check_length, check_object, object, own_field, put, read_field, read_handle,
         write_handle,
@@ -59,7 +59,7 @@ pub mod __private {
 /// * `bool` becomes a boolean.
 /// * `String` becomes a string.
 /// * `()` becomes `undefined`.
-/// * Other Rust values are passed as opaque [handles](crate::handle).
+/// * Other inputs use [`ToJs`]. Use [`Rs`] for opaque handles.
 ///
 /// # Examples
 ///

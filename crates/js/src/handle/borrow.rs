@@ -185,7 +185,7 @@ impl RustHandle {
 
 /// A guard for a shared borrow of a Rust value.
 ///
-/// Returned by [`RsValueHandle::borrow`](crate::RsValueHandle::borrow).
+/// Returned by [`Rs::borrow`](crate::Rs::borrow).
 /// The value cannot be taken or mutably borrowed until all shared
 /// guards have been dropped.
 pub struct HandleRef<'a, T> {
@@ -207,7 +207,7 @@ impl<T: Any> Deref for HandleRef<'_, T> {
 
 /// A guard for an exclusive borrow of a Rust value.
 ///
-/// Returned by [`RsValueHandle::borrow_mut`](crate::RsValueHandle::borrow_mut).
+/// Returned by [`Rs::borrow_mut`](crate::Rs::borrow_mut).
 /// Dropping the guard ends the borrow.
 pub struct HandleMut<'a, T> {
     guard: RwLockWriteGuard<'a, Value>,

@@ -80,23 +80,32 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    fn js_value_struct(self, db: &dyn Db) -> Option<ra_ap_hir_def::StructId> {
-        self.rustier_module(db)?
-            .scope(db, None)
-            .into_iter()
-            .find_map(|(name, def)| match def {
+    fn runtime_structs(self, db: &dyn Db) -> [Option<ra_ap_hir_def::StructId>; 2] {
+        let Some(module) = self.rustier_module(db) else {
+            return [None; 2];
+        };
+        let scope = module.scope(db, None);
+
+        ["JsValue", "Rs"].map(|ident| {
+            scope.iter().find_map(|(name, def)| match def {
                 ScopeDef::ModuleDef(ModuleDef::Adt(ra_ap_hir::Adt::Struct(s)))
-                    if name.as_str() == "JsValue" =>
+                    if name.as_str() == ident =>
                 {
-                    Some(s.into())
+                    Some((*s).into())
                 }
                 _ => None,
             })
+        })
     }
 
     pub(crate) fn is_js_value(self, db: &dyn Db, ty: ra_ap_hir_ty::next_solver::Ty<'_>) -> bool {
         matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
-            if Some(id) == self.js_value_struct(db))
+            if Some(id) == self.runtime_structs(db)[0])
+    }
+
+    pub(crate) fn is_rs(self, db: &dyn Db, ty: ra_ap_hir_ty::next_solver::Ty<'_>) -> bool {
+        matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
+            if Some(id) == self.runtime_structs(db)[1])
     }
 
     /// A virtual source file analyzed with this program's dependencies, target and cfg.

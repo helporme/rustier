@@ -60,15 +60,13 @@ impl<'db> Runtime<'db> {
     }
 
     /// Whether converting `js!` inputs requires the bridge's Rust handle constructor.
+    #[salsa::tracked]
     pub(crate) fn has_js_handle_inputs(self, db: &'db dyn Db) -> bool {
+        let program = self.rs_program(db);
+
         self.js_macro_sources(db).iter().any(|site| {
-            self.js_input_types(db, *site)
-                .as_ref()
-                .is_none_or(|inputs| {
-                    inputs
-                        .iter()
-                        .any(|ty| matches!(ty, RsType::RustHandle { .. }))
-                })
+            site.inferred_inputs(db)
+                .is_none_or(|inputs| inputs.into_iter().any(|ty| program.is_rs(db, ty)))
         })
     }
 

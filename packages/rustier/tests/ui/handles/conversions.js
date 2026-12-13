@@ -6,7 +6,7 @@ import { env, rs } from 'rustier'
 
 const alias = input => rs`
   let value: JsValue = ${input};
-  JsValue::from(${env}, value.to::<RustValue<Vec<u32>>>()?)
+  JsValue::from(${env}, value.to::<Rs<Vec<u32>>>()?)
 `
 
 test('converts numbers through JsValue and rejects fractional integers', () => {
@@ -21,7 +21,7 @@ test('converts numbers through JsValue and rejects fractional integers', () => {
 test('converts the integer taken from a handle to a BigInt', () => {
   expect(rs`
     let env: JsEnv = ${env};
-    let value = RsValueHandle::new(u128::MAX).into_value(env)?;
+    let value = Rs::new(u128::MAX).into_value(env)?;
     let handle = value.into_rust_handle::<u128>().unwrap();
     handle.take().unwrap().to_js(env)
   `).toBe((1n << 128n) - 1n)

@@ -1,23 +1,35 @@
 use super::{FromJs, Result, ToJs};
-use crate::{JsEnv, JsError, JsValue, JsValueType, js};
-
-fn primitive<T: 'static>(value: T, env: JsEnv) -> Result<JsValue> {
-    js!(return @{value}).at(env)
-}
+use crate::{JsEnv, JsError, JsValue, JsValueType};
+use rustier_sys::JsValue as SysValue;
 
 macro_rules! to_js {
-    ($($ty:ty),+ $(,)?) => {$(
+    ($method:ident; $($ty:ty),+ $(,)?) => {$(
         impl ToJs for $ty {
             fn to_js(self, env: JsEnv) -> Result<JsValue> {
-                primitive(self, env)
+                Ok(SysValue::$method(env.into(), self.into()).into())
             }
         }
     )+};
 }
 
-to_js!(u8, i8, u16, i16, u32, i32, f32, f64);
-to_js!(u64, i64, u128, i128, usize);
-to_js!(bool, String, ());
+to_js!(number; u8, i8, u16, i16, u32, i32, f32, f64);
+to_js!(u64; u64);
+to_js!(i64; i64);
+to_js!(u128; u128);
+to_js!(i128; i128);
+to_js!(boolean; bool);
+
+impl ToJs for () {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        Ok(SysValue::undefined(env.into()).into())
+    }
+}
+
+impl ToJs for usize {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        (self as u64).to_js(env)
+    }
+}
 
 impl ToJs for isize {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
@@ -33,7 +45,13 @@ impl ToJs for char {
 
 impl ToJs for &str {
     fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        self.to_owned().to_js(env)
+        Ok(SysValue::string(env.into(), self).into())
+    }
+}
+
+impl ToJs for String {
+    fn to_js(self, env: JsEnv) -> Result<JsValue> {
+        self.as_str().to_js(env)
     }
 }
 

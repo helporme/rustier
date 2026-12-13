@@ -20,7 +20,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                    @{value.clone()}, @{start + items.len() as u32}, @{view.clone()}
+                    @{value}, @{start + items.len() as u32}, @{&view}
                 )
             )
             .at(env)?;

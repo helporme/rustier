@@ -1,7 +1,7 @@
 use super::CHUNK_BYTES;
 use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsValue, js};
 
-pub fn write_numbers<T: JsBufferElement + 'static>(
+pub fn write_numbers<T: JsBufferElement + crate::ToJs + 'static>(
     items: impl Into<Allocation<T>> + AsRef<[T]>,
     env: JsEnv,
 ) -> Result<JsValue, JsError> {
@@ -39,7 +39,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let offset = items.as_mut_ptr().wrapping_add(start).expose_provenance();
         js!(
             __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                @{value.clone()}, @{base + start as u32}, @{offset as f64}, @{count as u32}
+                @{value}, @{base + start as u32}, @{offset as f64}, @{count as u32}
             )
         )
         .at(env)?;

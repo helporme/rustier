@@ -156,44 +156,35 @@ fn expand(
     if analyzed.is_some() {
         tokens.next();
     }
-    let ParsedJsMacro { body, inputs } = match ParsedJsMacro::parse(tokens.collect()) {
+    let ParsedJsMacro {
+        body,
+        inputs,
+        output,
+    } = match ParsedJsMacro::parse(tokens.collect()) {
         Ok(snippet) => snippet,
         Err(message) => return quote!(compile_error!(#message)),
     };
     let boundary = format_ident!("{}", rustier_js_syntax::symbol(&body));
-    let (output, convert) = if analyzed.unwrap_or_else(|| rustier_js_syntax::returns_value(&body)) {
-        (quote!(#runtime::JsValue), quote!())
+    let convert = if let Some(output) = output {
+        quote!(.and_then(<#output as #runtime::FromJs>::from_js))
+    } else if analyzed.unwrap_or_else(|| rustier_js_syntax::returns_value(&body)) {
+        quote!()
     } else {
-        (quote!(()), quote!(.map(::core::mem::drop)))
+        quote!(.map(::core::mem::drop))
     };
     let args: Vec<_> = (0..inputs.len())
         .map(|i| format_ident!("arg_{i}"))
         .collect();
-    let count = args.len();
     let call = quote! {
-        struct Call<'a>([#runtime::__private::Input<'a>; #count]);
-
         unsafe extern "Rust" {
             fn #boundary(env: #runtime::JsEnv, #(#args: #runtime::__private::Input<'_>),*)
                 -> ::std::result::Result<#runtime::JsValue, #runtime::JsError>;
         }
 
-        impl #runtime::JsMacro for Call<'_> {
-            type Output = #output;
-
-            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<Self::Output, #runtime::JsError> {
-                let [#(#args),*] = self.0;
-                unsafe { #boundary(env, #(#args),*) } #convert
-            }
-        }
-        impl Call<'_> {
-            fn at(self, env: #runtime::JsEnv) -> ::std::result::Result<#output, #runtime::JsError> {
-                #runtime::JsMacro::at(self, env)
-            }
-        }
-        #[allow(unused_imports)]
-        use #runtime::__private::CaptureOwned as _;
-        Call([#(#runtime::__private::Capture(#args).capture()),*])
+        #runtime::__private::Call(move |env: #runtime::JsEnv| {
+            #(let #args = #runtime::ToJs::__input(#args, env)?;)*
+            unsafe { #boundary(env, #(#args),*) } #convert
+        })
     };
     quote!(match (#({ #inputs },)*) {
         (#(#args,)*) => { #call }

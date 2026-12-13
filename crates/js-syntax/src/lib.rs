@@ -7,9 +7,11 @@
 use oxc_ast::ast::{FunctionBody, ReturnStatement};
 use oxc_ast_visit::Visit;
 use proc_macro2::{Delimiter, LineColumn, Spacing, Span, TokenStream, TokenTree};
+use syn::parse::{ParseStream, Parser};
 
 /// A JavaScript function body and the Rust expressions passed to it.
 pub struct ParsedJsMacro {
+    pub output: Option<syn::Type>,
     /// The rendered JavaScript, with interpolations replaced by references
     /// to positional parameters.
     pub body: String,
@@ -41,6 +43,13 @@ impl ParsedJsMacro {
     /// assert!(returns_value(&call.body));
     /// ```
     pub fn parse(stream: TokenStream) -> Result<Self, &'static str> {
+        let typed = |input: ParseStream| {
+            let ty = input.parse::<syn::Type>()?;
+            input.parse::<syn::Token![;]>()?;
+            Ok((Some(ty), input.parse::<TokenStream>()?))
+        };
+        let (output, stream) = typed.parse2(stream.clone()).unwrap_or((None, stream));
+
         let expression = matches!(
             stream.clone().into_iter().collect::<Vec<_>>().as_slice(),
             [TokenTree::Group(group)] if group.delimiter() == Delimiter::Brace
@@ -51,7 +60,11 @@ impl ParsedJsMacro {
         if expression {
             body = format!("return ({body});");
         }
-        Ok(Self { body, inputs })
+        Ok(Self {
+            output,
+            body,
+            inputs,
+        })
     }
 }
 
@@ -162,11 +175,14 @@ fn render(
     let mut tokens = stream.into_iter();
     let mut previous_end = Location::default();
     let mut joint = true;
+    let mut initializer = false;
     while let Some(token) = tokens.next() {
         let (start, mut end) = Location::endpoints(token.span());
         body.push_str(start.separator_after(&previous_end, joint));
 
         joint = matches!(&token, TokenTree::Punct(p) if p.spacing() == Spacing::Joint);
+        let after_equals = initializer;
+        initializer = matches!(&token, TokenTree::Punct(p) if p.as_char() == '=');
         match token {
             TokenTree::Punct(p) if p.as_char() == '@' => {
                 let Some(TokenTree::Group(group)) = tokens.next() else {
@@ -177,6 +193,17 @@ fn render(
                 }
                 (_, end) = Location::endpoints(group.span());
                 joint = false;
+                body.push_str(&format!("(__rustier_input_{})", inputs.len()));
+                inputs.push(group.stream());
+            }
+            TokenTree::Group(group)
+                if after_equals
+                    && group.delimiter() == Delimiter::Brace
+                    && matches!(
+                        syn::parse2::<syn::Expr>(group.stream()),
+                        Ok(syn::Expr::Macro(_) | syn::Expr::Call(_))
+                    ) =>
+            {
                 body.push_str(&format!("(__rustier_input_{})", inputs.len()));
                 inputs.push(group.stream());
             }

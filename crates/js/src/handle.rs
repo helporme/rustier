@@ -1,13 +1,13 @@
 //! Keeping Rust values alive in JavaScript.
 //!
-//! A [`RsValueHandle`] lets JavaScript store a Rust value and pass it back
+//! An [`Rs`] lets JavaScript store a Rust value and pass it back
 //! to Rust without inspecting or copying it. Rust code can borrow the
 //! value or take ownership of it. Borrowing is checked at run time, so
 //! reentering Rust from JavaScript cannot create conflicting borrows.
 
 pub(crate) mod borrow;
 
-use crate::{FromJs, JsEnv, JsError, JsValue, ToJs, call::expose_handle};
+use crate::{FromJs, JsEnv, JsError, JsValue, ToJs, call::Input};
 use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
@@ -26,9 +26,9 @@ use std::marker::PhantomData;
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::RsValueHandle;
+/// use rustier::Rs;
 ///
-/// let handle = RsValueHandle::new(String::from("a"));
+/// let handle = Rs::new(String::from("a"));
 /// handle.borrow_mut().unwrap().push('b');
 ///
 /// let s = handle.borrow().unwrap();
@@ -39,13 +39,12 @@ use std::marker::PhantomData;
 /// assert_eq!(handle.take().as_deref(), Some("ab"));
 /// assert!(handle.borrow().is_none());
 /// ```
-// FIXME: rename to Rs?
-pub struct RsValueHandle<T> {
+pub struct Rs<T> {
     handle: RustHandle,
     marker: PhantomData<T>,
 }
 
-impl<T: 'static> RsValueHandle<T> {
+impl<T: 'static> Rs<T> {
     /// Moves `value` into a new handle without calling JavaScript.
     pub fn new(value: T) -> Self {
         Self {
@@ -64,16 +63,16 @@ impl<T: 'static> RsValueHandle<T> {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsError, JsEnv, RsValueHandle};
+    /// # use rustier_js::{JsError, JsEnv, Rs};
     /// # fn example(env: JsEnv) -> Result<(), JsError> {
-    /// let handle = RsValueHandle::new(vec![1_u8, 2]);
+    /// let handle = Rs::new(vec![1_u8, 2]);
     /// let object = handle.into_value(env)?;
-    /// let handle = RsValueHandle::<Vec<u8>>::try_from(object)?;
+    /// let handle = Rs::<Vec<u8>>::try_from(object)?;
     /// assert_eq!(handle.take(), Some(vec![1, 2]));
     /// # Ok(()) }
     /// ```
     pub fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
-        expose_handle(self.handle, env)
+        crate::js!(return @{self}).at(env)
     }
 
     /// Immutably borrows the value until the returned guard is dropped.
@@ -85,9 +84,9 @@ impl<T: 'static> RsValueHandle<T> {
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::RsValueHandle;
+    /// use rustier::Rs;
     ///
-    /// let handle = RsValueHandle::new(5);
+    /// let handle = Rs::new(5);
     /// let a = handle.borrow().unwrap();
     /// let b = handle.borrow().unwrap();
     /// assert_eq!(*a, *b);
@@ -105,9 +104,9 @@ impl<T: 'static> RsValueHandle<T> {
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::RsValueHandle;
+    /// use rustier::Rs;
     ///
-    /// let handle = RsValueHandle::new(5);
+    /// let handle = Rs::new(5);
     /// {
     ///     let mut n = handle.borrow_mut().unwrap();
     ///     assert!(handle.borrow().is_none());
@@ -128,9 +127,9 @@ impl<T: 'static> RsValueHandle<T> {
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::RsValueHandle;
+    /// use rustier::Rs;
     ///
-    /// let handle = RsValueHandle::new(42);
+    /// let handle = Rs::new(42);
     /// assert_eq!(handle.take(), Some(42));
     /// assert_eq!(handle.take(), None);
     /// ```
@@ -139,24 +138,31 @@ impl<T: 'static> RsValueHandle<T> {
     }
 }
 
-impl<T: 'static> ToJs for RsValueHandle<T> {
+impl<T: 'static> ToJs for Rs<T> {
     fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
         self.into_value(env)
     }
+
+    fn __input<'a>(self, _: JsEnv) -> Result<Input<'a>, JsError>
+    where
+        Self: 'a,
+    {
+        Ok(Input::Rust(self.handle))
+    }
 }
 
-impl<T: 'static> FromJs for RsValueHandle<T> {
+impl<T: 'static> FromJs for Rs<T> {
     fn from_js(value: JsValue) -> Result<Self, JsError> {
         value.try_into()
     }
 }
 
-impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
+impl<T: 'static> TryFrom<JsValue> for Rs<T> {
     type Error = JsError;
 
     fn try_from(value: JsValue) -> Result<Self, JsError> {
         let address = crate::js!(
-            const value = @{value.clone()};
+            const value = @{&value};
             if (__rustier_has_handle(value)) {
                 return value[" __UNSAFE_ptr"];
             }
@@ -182,21 +188,21 @@ impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
     }
 }
 
-/// Methods for recovering a [`RsValueHandle`] from a [`JsValue`].
+/// Methods for recovering an [`Rs`] from a [`JsValue`].
 ///
 /// Recovering a handle checks the original Rust type, not whether the
 /// value is still present. A handle can therefore be recovered even after
-/// [`RsValueHandle::take`] has emptied it.
+/// [`Rs::take`] has emptied it.
 ///
 /// # Examples
 ///
 /// ```
-/// # use rustier_js::{JsError, JsEnv, RsValueHandle};
+/// # use rustier_js::{JsError, JsEnv, Rs};
 /// # use rustier_js as rustier;
 /// use rustier::handle::JsValueHandleExt;
 ///
 /// # fn example(env: JsEnv) -> Result<(), JsError> {
-/// let object = RsValueHandle::new(7_u32).into_value(env)?;
+/// let object = Rs::new(7_u32).into_value(env)?;
 /// assert!(object.as_rust_handle::<i32>().is_none());
 ///
 /// let a = object.as_rust_handle::<u32>().unwrap();
@@ -208,19 +214,19 @@ impl<T: 'static> TryFrom<JsValue> for RsValueHandle<T> {
 pub trait JsValueHandleExt {
     /// Returns a handle to the same Rust value, or `None` if this is not
     /// a registered handle for `T`.
-    fn as_rust_handle<T: 'static>(&self) -> Option<RsValueHandle<T>>;
+    fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>>;
 
     /// Consumes the JavaScript value, returning its Rust handle if it
     /// represents a `T`, or `None` otherwise.
-    fn into_rust_handle<T: 'static>(self) -> Option<RsValueHandle<T>>;
+    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>>;
 }
 
 impl JsValueHandleExt for JsValue {
-    fn as_rust_handle<T: 'static>(&self) -> Option<RsValueHandle<T>> {
+    fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>> {
         self.clone().into_rust_handle()
     }
 
-    fn into_rust_handle<T: 'static>(self) -> Option<RsValueHandle<T>> {
+    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>> {
         self.try_into().ok()
     }
 }

@@ -20,6 +20,28 @@ const placements = [
   },
 ]
 
+test('converts the same JavaScript result independently at each call site', () => {
+  expect(rs`js!(return 2+2)`).toBe(4)
+  expect(rs`js!(u32; return 2+2)`).toBe(4)
+  expect(rs`rustier::js!(f64; return 2+2).at(${env})`).toBe(4)
+  expect(() => rs`js!(String; return 2+2)`).toThrow('expected String')
+  expect(rs`js!(Rs<Vec<u32>>; return 2+2).is_err()`).toBe(true)
+})
+
+test('round-trips an array by value or as an explicit opaque handle', () => {
+  expect(rs`
+    let items = js!(Vec<u32>; const array = {vec![1, 2, 3]}; return array)?;
+    Ok(items.into_iter().sum::<u32>())
+  `).toBe(6)
+  expect(rs`
+    let handle = js!(Rs<Vec<i8>>;
+      const array = {Rs::new(vec![1, 2, 3i8])};
+      return array;
+    )?;
+    Ok(handle.take().unwrap()[2])
+  `).toBe(3)
+})
+
 for (const placement of placements) {
   test(`${placement.name}: returns a value without any inputs`, () => {
     expect(placement.noInputs()).toBe('no inputs')

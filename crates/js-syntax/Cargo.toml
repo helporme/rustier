@@ -14,3 +14,4 @@ oxc_parser = "=0.138.0"
 oxc_span = "=0.138.0"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 blake3 = "1"
+syn = { version = "2", features = ["full"] }

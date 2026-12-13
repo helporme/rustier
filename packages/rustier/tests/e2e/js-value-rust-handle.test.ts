@@ -21,7 +21,7 @@ test('a shared borrow allows another reader but blocks mutation and take', () =>
   const item = rs`handy_crate::CopyValue(41)`
   expect(rs`
     let value: JsValue = ${item};
-    let first: RsValueHandle<handy_crate::CopyValue> = value.as_rust_handle().unwrap();
+    let first: Rs<handy_crate::CopyValue> = value.as_rust_handle().unwrap();
     let second = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
     let shared = first.borrow().unwrap();
     assert_eq!(second.borrow().unwrap().0, shared.0);

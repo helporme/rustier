@@ -26,7 +26,7 @@
 //! * Use [`ToJsBuffer`] to give JavaScript access to the elements of a
 //!   vector without copying them. A [`JsBuffer<u8>`](JsBuffer) appears in
 //!   JavaScript as a `Uint8Array`.
-//! * Use [`RsValueHandle`] to let JavaScript hold a Rust value and pass it
+//! * Use [`Rs`] to let JavaScript hold a Rust value and pass it
 //!   back to Rust without converting it.
 //!
 //! The [`prelude`] contains the traits, types and macros used in most
@@ -69,5 +69,5 @@ pub mod convert {
 
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use convert::{FromJs, ToJs};
-pub use handle::RsValueHandle;
+pub use handle::Rs;
 pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType};

@@ -1,6 +1,6 @@
 use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsValue, js};
 
-pub fn write_numbers<T: JsBufferElement + 'static>(
+pub fn write_numbers<T: JsBufferElement + crate::ToJs + 'static>(
     items: impl Into<Allocation<T>> + AsRef<[T]>,
     env: JsEnv,
 ) -> Result<JsValue, JsError> {

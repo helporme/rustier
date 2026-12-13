@@ -74,7 +74,7 @@ pub fn read_array<T: JsBufferElement>(
 /// assert_eq!(is_array.as_bool(), Some(true));
 /// # Ok(()) }
 /// ```
-pub fn write_array<T: JsBufferElement + 'static>(
+pub fn write_array<T: JsBufferElement + crate::ToJs + 'static>(
     env: JsEnv,
     values: impl AsRef<[T]> + Into<Allocation<T>>,
 ) -> Result<JsValue, JsError> {

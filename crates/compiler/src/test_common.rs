@@ -9,13 +9,13 @@ use crate::{db::RootDatabase, ir::rs::RsProgram};
 
 const RUNTIME: &str = r#"
     pub use js::{JsEnv, JsValue};
-    pub mod prelude { pub use crate::{FromJs, JsError, JsEnv, JsMacro, JsValue, JsValueType, RsValueHandle, ToJs}; }
+    pub mod prelude { pub use crate::{FromJs, JsError, JsEnv, JsMacro, JsValue, JsValueType, Rs, ToJs}; }
     pub struct JsError;
     pub trait JsMacro {}
     pub trait FromJs {}
     pub trait ToJs {}
     pub enum JsValueType {}
-    pub struct RsValueHandle<T>(T);
+    pub struct Rs<T>(T);
     #[macro_export]
     macro_rules! __js_in_rs { () => { () }; }
     pub mod __private { pub use crate::__js_in_rs; }

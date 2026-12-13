@@ -134,7 +134,7 @@ impl<'db> Runtime<'db> {
         let opaque = fragment(move |p| {
             if self.has_js_handle_inputs(db) {
                 frag!(
-                    Err(handle) => {{
+                    __rustier_bridge::Input::Rust(handle) => {{
                         let pointer = __rustier_bridge::SysValue::string(env.into(), &handle.as_raw().to_string());@
                         let value = import___rustier_new_handle(env, [&pointer])?;@
                         handle.into_raw();@
@@ -143,14 +143,14 @@ impl<'db> Runtime<'db> {
                 )
                 .apply(p);
             } else {
-                frag!(Err(_) => unreachable!("no opaque inputs in this bridge")).apply(p);
+                frag!(__rustier_bridge::Input::Rust(_) => unreachable!("no opaque inputs in this bridge")).apply(p);
             }
         });
         frag!(
             fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input<'_>)
             -> Result<::std::borrow::Cow<'_, __rustier_bridge::SysValue>, ::rustier::JsError> {{
-                match input.into_value(env) {{
-                    Ok(value) => Ok(value),@
+                match input {{
+                    __rustier_bridge::Input::Value(value) => Ok(value),@
                     {opaque}
                 }}
             }}@

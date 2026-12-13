@@ -170,8 +170,7 @@ pub fn object(env: JsEnv) -> Result<JsValue> {
 }
 
 fn length(value: &JsValue) -> Result<usize> {
-    let len = js!(return Array.isArray(@{value.clone()}) ? @{value.clone()}.length : null)
-        .at(value.env())?;
+    let len = js!(return Array.isArray(@{value}) ? @{value}.length : null).at(value.env())?;
     len.as_u32()
         .map(|n| n as usize)
         .ok_or_else(|| JsError::new("expected an array"))
@@ -201,7 +200,7 @@ fn write_array<T: ToJs>(items: impl IntoIterator<Item = T>, env: JsEnv) -> Resul
 }
 
 fn element(array: &JsValue, index: usize) -> Result<JsValue> {
-    js!(return @{array.clone()}[@{index as u32}]).at(array.env())
+    js!(return @{array}[@{index as u32}]).at(array.env())
 }
 
 fn read_record<V: FromJs, C: FromIterator<(String, V)>>(value: JsValue) -> Result<C> {

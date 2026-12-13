@@ -1,6 +1,6 @@
 pub use super::collections::{array, check_length, object};
 use super::{FromJs, Result};
-use crate::{JsEnv, JsError, JsValue, JsValueType, RsValueHandle, js};
+use crate::{JsEnv, JsError, JsValue, JsValueType, Rs, js};
 
 // Missing and explicitly undefined are distinct for required fields such as JsValue.
 trait MissingField: Sized {
@@ -28,14 +28,14 @@ pub fn read_field<T: FromJs>(object: &JsValue, key: &str) -> Result<T> {
 
 #[doc(hidden)]
 pub fn write_handle<T: 'static>(value: T, env: JsEnv) -> Result<JsValue> {
-    RsValueHandle::new(value).into_value(env)
+    Rs::new(value).into_value(env)
 }
 
 #[doc(hidden)]
 pub fn read_handle<T: 'static>(object: &JsValue, key: &str) -> Result<T> {
     let field = own_field(object, key)?
         .ok_or_else(|| JsError::new(format!("missing required field `{key}`")))?;
-    let handle = RsValueHandle::<T>::from_js(field).map_err(|_| {
+    let handle = Rs::<T>::from_js(field).map_err(|_| {
         JsError::new(format!(
             "expected Rust handle for `{}` in field `{key}`",
             std::any::type_name::<T>()
@@ -57,8 +57,7 @@ pub fn check_object(value: &JsValue) -> Result<()> {
 #[doc(hidden)]
 pub fn own_field(object: &JsValue, key: &str) -> Result<Option<JsValue>> {
     let descriptor =
-        js!(return Object.getOwnPropertyDescriptor(@{object.clone()}, @{key.to_owned()}))
-            .at(object.env())?;
+        js!(return Object.getOwnPropertyDescriptor(@{object}, @{key})).at(object.env())?;
     if descriptor.type_of() == JsValueType::Undefined {
         return Ok(None);
     }
@@ -66,7 +65,7 @@ pub fn own_field(object: &JsValue, key: &str) -> Result<Option<JsValue>> {
     let value = js!(
         const d = @{descriptor};
         return Object.hasOwn(d, "value") ? d.value
-            : d.get === undefined ? undefined : Reflect.apply(d.get, @{object.clone()}, []);
+            : d.get === undefined ? undefined : Reflect.apply(d.get, @{object}, []);
     )
     .at(object.env())?;
     Ok(Some(value))
@@ -74,7 +73,7 @@ pub fn own_field(object: &JsValue, key: &str) -> Result<Option<JsValue>> {
 
 #[doc(hidden)]
 pub fn put(object: &JsValue, key: &str, value: JsValue) -> Result<()> {
-    js!(Object.defineProperty(@{object.clone()}, @{key.to_owned()}, {
+    js!(Object.defineProperty(@{object}, @{key}, {
         __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
     }))
     .at(object.env())

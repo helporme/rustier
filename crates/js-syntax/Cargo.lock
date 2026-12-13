@@ -601,6 +601,7 @@ dependencies = [
  "oxc_parser",
  "oxc_span",
  "proc-macro2",
+ "syn 2.0.119",
 ]
 
 [[package]]
