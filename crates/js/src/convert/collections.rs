@@ -1,21 +1,19 @@
-use super::{Decoder, Encoder, Js, Map, Repr, Result, Set, add, materialize};
-use crate::{JsError, JsValue, buffer, js};
+use super::{Decoder, Encoder, Js, Map, Repr, Result, Set, add, bridge::Borrowed, materialize};
+use crate::{JsEnv, JsError, JsValue, buffer, js, value::IntoValue};
 use std::{
     any::TypeId,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{BuildHasher, Hash},
 };
 
-fn elements_size<T: Js>(items: &[T]) -> Result<usize> {
+fn elements_size<'a, T: Js + 'a>(mut items: impl ExactSizeIterator<Item = &'a T>) -> Result<usize> {
     if let Some(size) = T::Repr::BYTE_SIZE {
         return items
             .len()
             .checked_mul(size)
             .ok_or_else(|| JsError::new("array too large"));
     }
-    items
-        .iter()
-        .try_fold(0, |size, item| add(size, item.byte_size()?))
+    items.try_fold(0, |size, item| add(size, item.byte_size()?))
 }
 
 // Keep specialization off Js so rust-analyzer can normalize Js::Repr
@@ -30,7 +28,7 @@ impl<T: Js> Sequence for Vec<T> {
     default fn size(&self) -> Result<usize> {
         add(
             4 + usize::from(cfg!(target_family = "wasm")),
-            elements_size(self)?,
+            elements_size(self.iter())?,
         )
     }
 
@@ -71,7 +69,7 @@ unsafe impl<T: Js> Js for Vec<T> {
 
 impl<T: Js, const N: usize> Sequence for [T; N] {
     fn size(&self) -> Result<usize> {
-        elements_size(self)
+        elements_size(self.iter())
     }
     default fn write(self, out: &mut Encoder) -> Result<()> {
         encode_elements(self, out)
@@ -116,8 +114,36 @@ fn encode_elements<T: Js>(items: impl IntoIterator<Item = T>, out: &mut Encoder)
     Ok(())
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn read_small<T: Js + crate::JsBufferElement>(value: &JsValue, len: usize) -> Result<Vec<T>> {
+    use super::primitives::FromLocal;
+
+    rustier_sys::abi::LocalValue::with(value.as_ref(), |array| {
+        let mut items = Vec::with_capacity(len);
+        for i in 0..len as u32 {
+            let item = array.with_element(i, |item| {
+                T::from_local(item).map_err(|error| {
+                    if T::KIND == buffer::JsBufferKind::F32 && item.as_f64().is_some() {
+                        JsError::new("number outside f32 range")
+                    } else {
+                        error
+                    }
+                })
+            })??;
+            items.push(item);
+        }
+        Ok(items)
+    })
+}
+
 macro_rules! numeric_collections {
     ($($ty:ty => $kind:ident),+ $(,)?) => {$(
+        impl IntoValue for Vec<$ty> {
+            fn into_value(self, env: JsEnv) -> Result<JsValue> {
+                buffer::write_array(env, self)
+            }
+        }
+
         impl Sequence for Vec<$ty> {
             #[cfg(target_family = "wasm")]
             fn size(&self) -> Result<usize> { Ok(5 + size_of::<usize>()) }
@@ -135,10 +161,14 @@ macro_rules! numeric_collections {
                         return encode_elements(self, out);
                     }
                 }
-                out.value(buffer::write_array(out.env, self)?)
+                out.value(self.into_value(out.env)?)
             }
 
             fn read(value: &JsValue, len: usize) -> Result<Self> {
+                #[cfg(not(target_family = "wasm"))]
+                if len <= 16 {
+                    return read_small(value, len);
+                }
                 buffer::read_array(value, 0..len as u32)
             }
         }
@@ -146,12 +176,16 @@ macro_rules! numeric_collections {
         impl<const N: usize> Sequence for [$ty; N] {
             fn write(self, out: &mut Encoder) -> Result<()> {
                 if out.is_binary() {
+                    if N <= 32 {
+                        let bytes = self.map(<$ty>::to_le_bytes);
+                        return out.write(bytes.as_flattened());
+                    }
                     return encode_elements(self, out);
                 }
                 out.value(buffer::write_array(out.env, self)?)
             }
             fn read(value: &JsValue, _: usize) -> Result<Self> {
-                let items = buffer::read_array::<$ty>(value, 0..N as u32)?;
+                let items = <Vec<$ty> as Sequence>::read(value, N)?;
                 Ok(items.try_into().unwrap_or_else(|_| unreachable!()))
             }
         }
@@ -206,11 +240,22 @@ macro_rules! collections {
         unsafe impl<T: Js + $bounds $(+ $extra)?, $($hasher: BuildHasher + Default)?> Js for $set<T, $($hasher)?> {
             type Repr = Set<T::Repr>;
 
+            fn byte_size(&self) -> Result<usize> {
+                add(4, elements_size(self.iter())?)
+            }
+
             fn encode(self, out: &mut Encoder) -> Result<()> {
+                if out.is_binary() {
+                    out.length(self.len())?;
+                    return encode_elements(self, out);
+                }
                 encode_elements(self, out)?;
                 out.wrap_set()
             }
             fn decode(input: &mut Decoder) -> Result<Self> {
+                if let Decoder::Bytes(_) = input {
+                    return (0..u32::decode(input)?).map(|_| T::decode(input)).collect();
+                }
                 set_items(input.take()?)?.to::<Vec<T>>().map(|items| items.into_iter().collect())
             }
         }
@@ -218,14 +263,34 @@ macro_rules! collections {
         unsafe impl<K: Js + $bounds $(+ $extra)?, V: Js, $($hasher: BuildHasher + Default)?> Js for $map<K, V, $($hasher)?> {
             type Repr = Map<K::Repr, V::Repr>;
 
-            fn encode(self, out: &mut Encoder) -> Result<()> {
-                let mut entries = out.map::<K>()?;
-                for (key, value) in self {
-                    entries.insert(materialize(out.env, key)?, materialize(out.env, value)?)?;
+            fn byte_size(&self) -> Result<usize> {
+                if let (Some(k), Some(v)) = (K::Repr::BYTE_SIZE, V::Repr::BYTE_SIZE) {
+                    let size = add(k, v)?.checked_mul(self.len())
+                        .ok_or_else(|| JsError::new("map too large"))?;
+                    return add(4, size);
                 }
-                out.value(entries.value)
+                self.iter().try_fold(4, |size, (key, value)| {
+                    add(add(size, key.byte_size()?)?, value.byte_size()?)
+                })
+            }
+
+            fn encode(self, out: &mut Encoder) -> Result<()> {
+                if out.is_binary() {
+                    out.length(self.len())?;
+                    for (key, value) in self {
+                        key.encode(out)?;
+                        value.encode(out)?;
+                    }
+                    return Ok(());
+                }
+                out.map(self)
             }
             fn decode(input: &mut Decoder) -> Result<Self> {
+                if let Decoder::Bytes(_) = input {
+                    return (0..u32::decode(input)?)
+                        .map(|_| Ok((K::decode(input)?, V::decode(input)?)))
+                        .collect();
+                }
                 let entries = map_entries::<K>(input.take()?)?;
                 entries.to::<Vec<(K, V)>>().map(|entries| entries.into_iter().collect())
             }
@@ -261,39 +326,31 @@ fn map_entries<K: Js>(value: JsValue) -> Result<JsValue> {
     }
 }
 
-struct Entries {
-    value: JsValue,
-    record: bool,
-}
-
-impl Entries {
-    fn insert(&mut self, key: JsValue, value: JsValue) -> Result<()> {
-        if self.record {
-            js!(Object.defineProperty(@{self.value.clone()}, @{key}, {
-                __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
-            })).at(self.value.env())
-        } else {
-            js!(Map.prototype.set.call(@{self.value.clone()}, @{key}, @{value}))
-                .at(self.value.env())
-        }
-    }
-}
-
 impl Encoder<'_> {
+    fn map<K: Js, V: Js>(&mut self, entries: impl IntoIterator<Item = (K, V)>) -> Result<()> {
+        let record = string_key::<K>();
+        if record {
+            self.object()?;
+        } else {
+            self.value(js!(return new Map()).at(self.env)?)?;
+        }
+        for (key, value) in entries {
+            let key = materialize(self.env, key)?;
+            let value = materialize(self.env, value)?;
+            if record {
+                self.put(key, value)?;
+            } else {
+                let map = self.container()?;
+                js!(Map.prototype.set.call(@{Borrowed(map)}, @{key}, @{value})).at(self.env)?;
+            }
+        }
+        Ok(())
+    }
+
     fn wrap_set(&mut self) -> Result<()> {
         let items = self.container()?;
-        let value = js!(return new Set(@{items.clone()})).at(self.env)?;
+        let value = js!(return new Set(@{Borrowed(items)})).at(self.env)?;
         self.value(value)
-    }
-
-    fn map<K: Js>(&self) -> Result<Entries> {
-        let record = string_key::<K>();
-        let value = if record {
-            js!({}).at(self.env)?
-        } else {
-            js!(return new Map()).at(self.env)?
-        };
-        Ok(Entries { value, record })
     }
 }
 
@@ -320,14 +377,25 @@ impl Decoder<'_> {
 }
 
 fn length(value: &JsValue) -> Result<usize> {
-    let len =
-        js!(const array = @{value.clone()}; return Array.isArray(array) ? array.length : null)
-            .at(value.env())?;
-    len.as_u32()
-        .map(|n| n as usize)
-        .ok_or_else(|| JsError::new("expected an array"))
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(length) = rustier_sys::abi::LocalValue::with(value.as_ref(), |v| v.array_length()) {
+        return Ok(length as usize);
+    }
+
+    // Proxies can pass Array.isArray without being native array handles.
+    let len = js!(f64;
+        const array = @{Borrowed(value)};
+        if (!Array.isArray(array)) return -1;
+        const n = array.length;
+        return typeof n === "number" && (n >>> 0) === n ? n : -1;
+    )
+    .at(value.env())?;
+    if len < 0.0 {
+        return Err(JsError::new("expected an array"));
+    }
+    Ok(len as usize)
 }
 
 fn element(array: &JsValue, index: usize) -> Result<JsValue> {
-    js!(return @{array.clone()}[@{index as u32}]).at(array.env())
+    js!(return @{Borrowed(array)}[@{index as u32}]).at(array.env())
 }

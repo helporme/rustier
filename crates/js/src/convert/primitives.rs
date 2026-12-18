@@ -1,61 +1,64 @@
 #[cfg(not(target_family = "wasm"))]
 use super::Destination;
 use super::{Decoder, Encoder, Js, Repr, Result};
-use crate::{JsError, JsValue, JsValueType};
+use crate::{JsError, JsValueType, value::exact_integer};
 use rustier_sys::JsValue as SysValue;
+#[cfg(not(target_family = "wasm"))]
+use rustier_sys::abi::LocalValue;
 
-impl Encoder<'_> {
-    #[inline]
-    fn number(&mut self, value: f64) -> Result<()> {
-        #[cfg(not(target_family = "wasm"))]
-        if let Destination::Local(scope, slot) = &mut self.destination {
-            **slot = scope.number(value);
-            return Ok(());
-        }
-        self.value(SysValue::number(self.env.into(), value).into())
-    }
+#[cfg(not(target_family = "wasm"))]
+pub(super) trait FromLocal: Sized {
+    fn from_local(value: LocalValue<'_>) -> Result<Self>;
+}
 
-    fn boolean(&mut self, value: bool) -> Result<()> {
-        #[cfg(not(target_family = "wasm"))]
-        if let Destination::Local(scope, slot) = &mut self.destination {
-            **slot = scope.boolean(value);
-            return Ok(());
-        }
-        self.value(SysValue::boolean(self.env.into(), value).into())
-    }
-
-    fn undefined(&mut self) -> Result<()> {
-        #[cfg(not(target_family = "wasm"))]
-        if let Destination::Local(scope, slot) = &mut self.destination {
-            **slot = scope.undefined();
-            return Ok(());
-        }
-        self.value(SysValue::undefined(self.env.into()).into())
+#[cfg(not(target_family = "wasm"))]
+impl<T: Js> FromLocal for T {
+    default fn from_local(value: LocalValue<'_>) -> Result<Self> {
+        T::decode(&mut Decoder::Value(value.own().into()))
     }
 }
 
+macro_rules! primitive {
+    ($out:ident, $ctor:ident($($arg:expr),*)) => {{
+        #[cfg(not(target_family = "wasm"))]
+        if let Destination::Local(scope, slot) = &mut $out.destination {
+            **slot = scope.$ctor($($arg),*);
+            return Ok(());
+        }
+        $out.value(SysValue::$ctor($out.env.into(), $($arg),*).into())
+    }};
+}
+
 macro_rules! numbers {
-    ($($ty:ty => $read:expr),+ $(,)?) => {$(
+    ($kind:literal; $($ty:ty => $write:ident, $read:ident, $convert:expr);+ $(;)?) => {$(
+        #[cfg(not(target_family = "wasm"))]
+        impl FromLocal for $ty {
+            #[inline]
+            fn from_local(value: LocalValue<'_>) -> Result<Self> {
+                value.$read().and_then($convert)
+                    .ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty))))
+            }
+        }
+
         unsafe impl Js for $ty {
             type Repr = Self;
 
-            #[inline]
+            #[inline(always)]
             fn encode(self, out: &mut Encoder) -> Result<()> {
                 if out.is_binary() {
-                    out.write(&self.to_le_bytes())
-                } else {
-                    out.number(self.into())
+                    return out.write(&self.to_le_bytes());
                 }
+                primitive!(out, $write(self as _))
             }
 
-            #[inline]
+            #[inline(always)]
             fn decode(input: &mut Decoder) -> Result<Self> {
                 match input {
-                    Decoder::Value(value) => ($read)(value)
+                    Decoder::Value(value) => value.$read().and_then($convert)
                         .ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty)))),
                     Decoder::Bytes(bytes) => {
                         let (raw, rest) = bytes.split_first_chunk::<{size_of::<Self>()}>()
-                            .ok_or_else(|| JsError::new("truncated number"))?;
+                            .ok_or_else(|| JsError::new(concat!("truncated ", $kind)))?;
                         *bytes = rest;
                         Ok(Self::from_le_bytes(*raw))
                     }
@@ -66,55 +69,53 @@ macro_rules! numbers {
 }
 
 numbers! {
-    u8 => |v: &JsValue| v.as_u16()?.try_into().ok(),
-    u16 => JsValue::as_u16, u32 => JsValue::as_u32,
-    i8 => |v: &JsValue| v.as_i16()?.try_into().ok(),
-    i16 => JsValue::as_i16, i32 => JsValue::as_i32,
-    f32 => |v: &JsValue| {
-        let n = v.as_f64()?;
-        (!n.is_finite() || (n as f32).is_finite()).then_some(n as f32)
-    },
-    f64 => JsValue::as_f64,
+    "number";
+    i8 => number, as_f64, exact_integer!(i8);
+    i16 => number, as_f64, exact_integer!(i16);
+    i32 => number, as_f64, exact_integer!(i32);
+    u8 => number, as_f64, exact_integer!(u8);
+    u16 => number, as_f64, exact_integer!(u16);
+    u32 => number, as_f64, exact_integer!(u32);
+    f32 => number, as_f64, |n| (!n.is_finite() || (n as f32).is_finite()).then_some(n as f32);
+    f64 => number, as_f64, Some;
+}
+numbers! {
+    "bigint";
+    i64 => i64, as_i64, Some;
+    u64 => u64, as_u64, Some;
+    i128 => i128, as_i128, Some;
+    u128 => u128, as_u128, Some;
+    isize => i64, as_i64, |n| n.try_into().ok();
+    usize => u64, as_u64, |n| n.try_into().ok();
 }
 
-macro_rules! bigints {
-    ($($ty:ty => $write:ident, $read:ident);+ $(;)?) => {$(
-        unsafe impl Js for $ty {
-            type Repr = Self;
-            fn encode(self, out: &mut Encoder) -> Result<()> {
-                if out.is_binary() {
-                    return out.write(&self.to_le_bytes());
-                }
-                out.value(SysValue::$write(out.env.into(), self as _).into())
-            }
-            fn decode(input: &mut Decoder) -> Result<Self> {
-                if let Decoder::Bytes(bytes) = input {
-                    let raw = bytes.split_off(..size_of::<Self>())
-                        .ok_or_else(|| JsError::new("truncated bigint"))?;
-                    return Ok(Self::from_le_bytes(raw.try_into().unwrap()));
-                }
-                input.take()?.$read().and_then(|n| n.try_into().ok())
-                    .ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty))))
-            }
-        }
-    )+};
+#[cfg(not(target_family = "wasm"))]
+impl FromLocal for bool {
+    fn from_local(value: LocalValue<'_>) -> Result<Self> {
+        value.as_bool().ok_or_else(|| JsError::new("expected bool"))
+    }
 }
 
-bigints! {
-    i64 => i64, as_i64; u64 => u64, as_u64;
-    i128 => i128, as_i128; u128 => u128, as_u128;
-    isize => i64, as_i64; usize => u64, as_usize;
+#[cfg(not(target_family = "wasm"))]
+impl FromLocal for String {
+    fn from_local(value: LocalValue<'_>) -> Result<Self> {
+        value
+            .string()
+            .ok_or_else(|| JsError::new("expected String"))
+    }
 }
 
 unsafe impl Js for () {
     type Repr = Self;
+    #[inline]
     fn encode(self, out: &mut Encoder) -> Result<()> {
         if out.is_binary() {
             Ok(())
         } else {
-            out.undefined()
+            primitive!(out, undefined())
         }
     }
+    #[inline]
     fn decode(input: &mut Decoder) -> Result<()> {
         if let Decoder::Value(value) = input
             && !matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
@@ -127,13 +128,15 @@ unsafe impl Js for () {
 
 unsafe impl Js for bool {
     type Repr = Self;
+    #[inline]
     fn encode(self, out: &mut Encoder) -> Result<()> {
         if out.is_binary() {
             out.write(&[u8::from(self)])
         } else {
-            out.boolean(self)
+            primitive!(out, boolean(self))
         }
     }
+    #[inline]
     fn decode(input: &mut Decoder) -> Result<Self> {
         match input {
             Decoder::Bytes(_) => Ok(u8::decode(input)? != 0),

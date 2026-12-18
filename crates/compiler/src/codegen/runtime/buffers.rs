@@ -60,6 +60,15 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                 ).apply(p),
             });
 
+            let bulk = matches!(name, "i32" | "u32" | "i64" | "u64" | "f32" | "f64").then(|| frag!(
+                for (; i + 3 < size; i += 4) {{
+                    result[i] = view[i];@
+                    result[i + 1] = view[i + 1];@
+                    result[i + 2] = view[i + 2];@
+                    result[i + 3] = view[i + 3];@
+                }}@
+            ));
+
             frag!(
                 [{doubles(name)}, {{
                     constructor: {ctor}, size: {ctor}.BYTES_PER_ELEMENT, kind: {kind},@
@@ -72,9 +81,18 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                     }},@
                     toArray(view) {{
                         const size = view.length;@
+                        switch (size) {{
+                            case 0: return [];@
+                            case 1: return [view[0]];@
+                            case 2: return [view[0], view[1]];@
+                            case 3: return [view[0], view[1], view[2]];@
+                            case 4: return [view[0], view[1], view[2], view[3]];@
+                        }}@
                         const result = new Array(size);@
                         Object.setPrototypeOf(result, null);@
-                        for (let i = 0; i < size; i++) result[i] = view[i];@
+                        let i = 0;@
+                        {bulk}
+                        for (; i < size; i++) result[i] = view[i];@
                         return Object.setPrototypeOf(result, Array.prototype);@
                     }}@
                 }}]

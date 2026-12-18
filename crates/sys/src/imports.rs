@@ -22,9 +22,11 @@ unsafe extern "C" {
     pub fn __rustier_js_number(handle: u32) -> f64;
     pub fn __rustier_js_boolean(handle: u32) -> bool;
     pub fn __rustier_js_string_encode(handle: u32) -> u32;
+    pub fn __rustier_js_string_into(handle: u32, ptr: *mut u8, len: usize, failed: *mut u32)
+    -> u32;
     pub fn __rustier_js_buffer_length(handle: u32) -> f64;
     pub fn __rustier_js_buffer_copy(handle: u32, ptr: *mut u8, len: usize);
-    pub fn __rustier_js_read_buffer(handle: u32, fields: *mut [u64; 3]) -> bool;
+    pub fn __rustier_js_read_buffer(handle: u32, fields: *mut [usize; 2]) -> u32;
     pub fn __rustier_js_attach_buffer(
         kind: u32,
         len: usize,

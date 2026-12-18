@@ -1,11 +1,8 @@
 use super::TransportError;
 use crate::node::{call, checked};
-use crate::{JsBuffer, JsBufferKind, JsEnv, JsHandleError, JsValue};
+use crate::{JsBuffer, JsBufferKind, JsEnv, JsHandleError, JsValue, JsValueType};
 pub use napi_sys;
-use napi_sys::{
-    ValueType, napi_call_function, napi_create_reference, napi_delete_reference, napi_env,
-    napi_get_reference_value, napi_get_undefined, napi_ref, napi_status, napi_typeof, napi_value,
-};
+use napi_sys::{napi_call_function, napi_env, napi_get_undefined, napi_status, napi_value};
 use std::{ffi::c_void, ptr};
 
 /// Creates an environment handle for a Node-API callback.
@@ -72,6 +69,13 @@ pub unsafe fn into_napi_value(value: JsValue) -> napi_sys::napi_value {
     unsafe { value.into_napi_value() as napi_sys::napi_value }
 }
 
+#[doc(hidden)]
+pub fn empty_array(js: JsEnv) -> JsValue {
+    let _scope = HandleScope::open(js);
+    let array = call(|out| unsafe { napi_sys::napi_create_array(js.into_raw() as napi_env, out) });
+    unsafe { JsValue::retain_object(js, array) }
+}
+
 /// Creates a Rustier typed array containing `len` zeroed elements.
 ///
 /// `kind` is the discriminant of a [`JsBufferKind`]. The length is in
@@ -83,7 +87,7 @@ pub unsafe fn into_napi_value(value: JsValue) -> napi_sys::napi_value {
 /// runtime cannot create the array.
 pub fn allocate_buffer(env: JsEnv, kind: u32, len: usize) -> Result<JsValue, JsHandleError> {
     let kind = JsBufferKind::from_raw(kind).ok_or(JsHandleError::Message("invalid buffer kind"))?;
-    JsBuffer::new(env, kind, len)?.as_js_handle(env)
+    JsBuffer::new(env, kind, len)?.into_js_handle(env)
 }
 
 /// Detaches the backing store of a Rustier typed array.
@@ -99,14 +103,19 @@ pub fn allocate_buffer(env: JsEnv, kind: u32, len: usize) -> Result<JsValue, JsH
 /// All borrows of the storage must have ended. Neither Rust nor
 /// JavaScript may use any pointer or view to access the storage again.
 pub unsafe fn free_buffer(value: JsValue) -> Result<(), JsHandleError> {
-    if let Some(buffer) = JsBuffer::from_js_handle(value) {
-        unsafe { buffer.free()? };
-    }
-    Ok(())
+    value.with_value(|_, view| unsafe { JsBuffer::release_registered(value.env(), view) })
 }
 
 #[doc(hidden)]
-pub use crate::node::HandleScope;
+/// # Safety
+/// `view` must be a live local handle in `env`. The same storage and
+/// aliasing restrictions as [`free_buffer`] apply.
+pub unsafe fn free_local_buffer(env: JsEnv, view: napi_value) -> Result<(), JsHandleError> {
+    unsafe { JsBuffer::release_registered(env, view) }
+}
+
+#[doc(hidden)]
+pub use crate::node::{HandleScope, LocalValue};
 
 /// A JavaScript function retained across Node-API callbacks.
 ///
@@ -124,10 +133,7 @@ pub use crate::node::HandleScope;
 ///     f.call([]).unwrap();
 /// }
 /// ```
-pub struct NodeFunction {
-    raw: napi_ref,
-    env: JsEnv,
-}
+pub struct NodeFunction(JsValue);
 
 impl NodeFunction {
     /// Creates a strong reference to `value`.
@@ -140,18 +146,12 @@ impl NodeFunction {
     ///
     /// Panics if Node-API cannot inspect or retain the function.
     pub fn bind(value: JsValue) -> Result<Self, TransportError> {
-        value.with_value(|env, function| {
-            if call(|out| unsafe { napi_typeof(env, function, out) }) != ValueType::napi_function {
-                return Err(TransportError::Static(
-                    "Expected a JavaScript function import",
-                ));
-            }
-            let raw = call(|out| unsafe { napi_create_reference(env, function, 1, out) });
-            Ok(Self {
-                raw,
-                env: value.env(),
-            })
-        })
+        if value.type_of() != JsValueType::Function {
+            return Err(TransportError::Static(
+                "Expected a JavaScript function import",
+            ));
+        }
+        Ok(Self(value))
     }
 
     /// Calls the function with `undefined` as the receiver and `args` as
@@ -164,36 +164,47 @@ impl NodeFunction {
     /// Returns an error if an argument belongs to another environment,
     /// the function throws, or Node-API rejects the call.
     pub fn call<const N: usize>(&self, args: [&JsValue; N]) -> Result<JsValue, JsHandleError> {
-        let scope = HandleScope::open(self.env);
+        let scope = HandleScope::open(self.0.env());
         let mut raw = [ptr::null_mut(); N];
         for (slot, arg) in raw.iter_mut().zip(args) {
             *slot = scope.value(arg)?;
         }
-        unsafe { self.call_local(&raw) }
-    }
-
-    #[doc(hidden)]
-    pub fn call_buffer(&self, bytes: &[u8]) -> Result<JsValue, JsHandleError> {
-        let scope = HandleScope::open(self.env);
-        unsafe { self.call_local(&[scope.buffer(bytes)?]) }
+        Ok(unsafe { self.call_scoped(&scope, &raw) }?.own())
     }
 
     #[doc(hidden)]
     /// # Safety
     /// All arguments must be live local handles in this function's environment.
-    pub unsafe fn call_local(&self, args: &[napi_value]) -> Result<JsValue, JsHandleError> {
-        let env = self.env.into_raw() as napi_env;
-        let this = call(|out| unsafe { napi_get_undefined(env, out) });
-        let function = call(|out| unsafe { napi_get_reference_value(env, self.raw, out) });
-        let result = checked(self.env, |out| unsafe {
-            napi_call_function(env, this, function, args.len(), args.as_ptr(), out)
-        })?;
-        Ok(unsafe { JsValue::from_napi_value(result as usize, self.env) })
+    pub unsafe fn discard_local(&self, args: &[napi_value]) -> Result<(), JsHandleError> {
+        unsafe { self.invoke(args, ptr::null_mut()) }
     }
-}
 
-impl Drop for NodeFunction {
-    fn drop(&mut self) {
-        unsafe { napi_delete_reference(self.env.into_raw() as napi_env, self.raw) };
+    #[doc(hidden)]
+    /// # Safety
+    /// `scope` must be the current scope in this function's environment.
+    /// All arguments must be live local handles in that environment.
+    pub unsafe fn call_scoped<'a>(
+        &self,
+        scope: &'a HandleScope,
+        args: &[napi_value],
+    ) -> Result<LocalValue<'a>, JsHandleError> {
+        let mut raw = ptr::null_mut();
+        unsafe { self.invoke(args, &mut raw) }?;
+        Ok(LocalValue { scope, raw })
+    }
+
+    #[inline]
+    unsafe fn invoke(
+        &self,
+        args: &[napi_value],
+        result: *mut napi_value,
+    ) -> Result<(), JsHandleError> {
+        let env = self.0.env().into_raw() as napi_env;
+        let this = call(|out| unsafe { napi_get_undefined(env, out) });
+        let function = self.0.value(env);
+        checked(self.0.env(), |_: *mut ()| unsafe {
+            napi_call_function(env, this, function, args.len(), args.as_ptr(), result)
+        })
+        .map_err(Into::into)
     }
 }

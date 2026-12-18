@@ -2,6 +2,16 @@ use crate::{Decoder, Js, JsEnv, JsError};
 pub use rustier_sys::JsValueType;
 use rustier_sys::js as js_imp;
 
+macro_rules! exact_integer {
+    ($ty:ty) => {
+        |n: f64| {
+            let value = n as $ty;
+            (f64::from(value) == n).then_some(value)
+        }
+    };
+}
+pub(crate) use exact_integer;
+
 /// A reference to a value in a JavaScript environment.
 ///
 /// The value stays alive until all handles to it have been dropped and
@@ -48,9 +58,19 @@ impl AsRef<js_imp::JsValue> for JsValue {
     }
 }
 
+pub(crate) trait IntoValue: Js {
+    fn into_value(self, env: JsEnv) -> Result<JsValue, JsError>;
+}
+
+impl<T: Js> IntoValue for T {
+    default fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
+        crate::js!(return @{self}).at(env)
+    }
+}
+
 impl JsValue {
     pub fn from<T: Js>(env: JsEnv, value: T) -> Result<Self, JsError> {
-        crate::js!(return @{value}).at(env)
+        value.into_value(env)
     }
 
     pub fn to<T: Js>(self) -> Result<T, JsError> {
@@ -138,12 +158,7 @@ impl JsValue {
     /// Returns `Some(n)` if the value is a number exactly representable
     /// as an `i16`, and `None` otherwise.
     pub fn as_i16(&self) -> Option<i16> {
-        let value = self.as_f64()?;
-        (value.is_finite()
-            && value.fract() == 0.0
-            && value >= i16::MIN as f64
-            && value <= i16::MAX as f64)
-            .then_some(value as i16)
+        self.as_f64().and_then(exact_integer!(i16))
     }
 
     /// Returns `Some(n)` if the value is a number exactly representable
@@ -160,34 +175,19 @@ impl JsValue {
     /// # Ok(()) }
     /// ```
     pub fn as_i32(&self) -> Option<i32> {
-        let value = self.as_f64()?;
-        (value.is_finite()
-            && value.fract() == 0.0
-            && value >= i32::MIN as f64
-            && value <= i32::MAX as f64)
-            .then_some(value as i32)
+        self.as_f64().and_then(exact_integer!(i32))
     }
 
     /// Returns `Some(n)` if the value is a number exactly representable
     /// as a `u16`, and `None` otherwise.
     pub fn as_u16(&self) -> Option<u16> {
-        let value = self.as_f64()?;
-        (value.is_finite()
-            && value.fract() == 0.0
-            && value >= u16::MIN as f64
-            && value <= u16::MAX as f64)
-            .then_some(value as u16)
+        self.as_f64().and_then(exact_integer!(u16))
     }
 
     /// Returns `Some(n)` if the value is a number exactly representable
     /// as a `u32`, and `None` otherwise.
     pub fn as_u32(&self) -> Option<u32> {
-        let value = self.as_f64()?;
-        (value.is_finite()
-            && value.fract() == 0.0
-            && value >= u32::MIN as f64
-            && value <= u32::MAX as f64)
-            .then_some(value as u32)
+        self.as_f64().and_then(exact_integer!(u32))
     }
 
     /// Returns the boolean, or `None` if the value is not a boolean.

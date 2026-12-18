@@ -1,4 +1,5 @@
 use super::CHUNK_BYTES;
+use crate::convert::bridge::Borrowed;
 use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsValue, js};
 
 pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
@@ -7,7 +8,7 @@ pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
 ) -> Result<JsValue, JsError> {
     // At small arities a literal is cheaper than registering a temporary view.
     match items.as_ref() {
-        [] => return js!(return []).at(env),
+        [] => return Ok(rustier_sys::abi::empty_array(env.into()).into()),
         [a] => return js!(return [@{*a}]).at(env),
         [a, b] => return js!(return [@{*a}, @{*b}]).at(env),
         [a, b, c] => return js!(return [@{*a}, @{*b}, @{*c}]).at(env),
@@ -45,7 +46,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                    @{value.clone()}, @{start + items.len() as u32}, @{view.clone()}
+                    @{Borrowed(value)}, @{start + items.len() as u32}, @{Borrowed(&view)}
                 )
             )
             .at(env)?;

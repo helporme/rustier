@@ -1,6 +1,6 @@
-//@ ui_impl(i16) -> JsValue
-//@ ui_inherent(u8) -> JsValue
-//@ ui_trait(f32) -> JsValue
+//@ ui_impl(i16) -> ()
+//@ ui_inherent(u8) -> ()
+//@ ui_trait(f32) -> ()
 use rustier::{Js, JsEnv, JsError, js};
 
 struct Container<T>(T);

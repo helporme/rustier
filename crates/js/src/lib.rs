@@ -52,7 +52,9 @@ pub use value::{JsValue, JsValueType};
 pub mod __private {
     pub use crate::call::Call;
     pub use crate::convert::add;
-    pub use crate::convert::bridge::{Adapter, Reply, Slot, invoke, scalar};
+    pub use crate::convert::bridge::{
+        Adapter, DefaultShape, Probe, Recursive, Reply, Slot, UnitEnum, invoke, scalar,
+    };
     pub use crate::handle::borrow::RustHandle;
     pub use rustier_js_proc::__expand_js;
 }

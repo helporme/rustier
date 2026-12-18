@@ -8,19 +8,20 @@ use std::{
     marker::PhantomData,
     ptr,
     rc::Rc,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
 use crate::{
     JsValueType,
     abi::TransportError,
-    node::{HandleScope, call, checked},
+    node::{HandleScope, LocalValue, call, checked, try_call},
 };
 use napi_sys::{
-    Status, ValueType, napi_create_double, napi_create_object, napi_create_reference,
-    napi_create_string_utf8, napi_create_type_error, napi_delete_reference, napi_env,
-    napi_get_boolean, napi_get_named_property, napi_get_reference_value, napi_get_undefined,
-    napi_get_value_bool, napi_get_value_double, napi_get_value_string_utf8, napi_ref,
-    napi_reference_ref, napi_reference_unref, napi_status, napi_typeof, napi_value, napi_valuetype,
+    Status, ValueType, napi_create_object, napi_create_reference, napi_create_string_utf8,
+    napi_create_type_error, napi_delete_reference, napi_env, napi_get_named_property,
+    napi_get_reference_value, napi_get_value_bool, napi_get_value_double,
+    napi_get_value_string_utf8, napi_ref, napi_reference_ref, napi_reference_unref, napi_status,
+    napi_typeof, napi_value,
 };
 
 /// A borrowed Node-API environment and its optional callback data.
@@ -165,120 +166,105 @@ impl JsEnv {
 /// Clones refer to the same value. Dropping the last handle releases the
 /// reference. Use [`with_value`](Self::with_value) to obtain a local
 /// `napi_value` for a Node-API call.
-#[derive(Debug)]
 pub struct JsValue {
     raw: napi_ref,
     env: JsEnv,
-    _marker: PhantomData<Rc<()>>,
+    wrapped: bool,
+    shared: AtomicBool,
+}
+
+impl std::fmt::Debug for JsValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsValue")
+            .field("raw", &self.raw)
+            .field("env", &self.env)
+            .field("wrapped", &self.wrapped)
+            .finish()
+    }
 }
 
 impl JsValue {
     /// Creates a JavaScript number from `value`.
     pub fn number(js: JsEnv, value: f64) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_create_double(env, value, output)
-        })
+        Self::new(js, |scope| scope.number(value))
     }
 
     /// Creates a bigint from a signed 64-bit integer.
     pub fn i64(js: JsEnv, value: i64) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_sys::napi_create_bigint_int64(env, value, output)
-        })
+        Self::new(js, |scope| scope.i64(value))
     }
 
     /// Creates a bigint from an unsigned 64-bit integer.
     pub fn u64(js: JsEnv, value: u64) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_sys::napi_create_bigint_uint64(env, value, output)
-        })
+        Self::new(js, |scope| scope.u64(value))
     }
 
     /// Creates a bigint from a signed 128-bit integer.
     pub fn i128(js: JsEnv, value: i128) -> Self {
-        Self::bigint_from_words(js, value.is_negative(), value.unsigned_abs())
+        Self::new(js, |scope| scope.i128(value))
     }
 
     /// Creates a bigint from an unsigned 128-bit integer.
     pub fn u128(js: JsEnv, value: u128) -> Self {
-        Self::bigint_from_words(js, false, value)
-    }
-
-    fn bigint_from_words(js: JsEnv, negative: bool, magnitude: u128) -> Self {
-        let words = [magnitude as u64, (magnitude >> 64) as u64];
-        Self::new(js, |env, output| unsafe {
-            napi_sys::napi_create_bigint_words(
-                env,
-                negative.into(),
-                words.len(),
-                words.as_ptr(),
-                output,
-            )
-        })
+        Self::new(js, |scope| scope.u128(value))
     }
 
     /// Copies `value` into a JavaScript string.
     pub fn string(js: JsEnv, value: &str) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_create_string_utf8(env, value.as_ptr().cast(), value.len() as isize, output)
-        })
+        Self::new(js, |scope| scope.string(value))
     }
 
     /// Returns the JavaScript boolean corresponding to `value`.
     pub fn boolean(js: JsEnv, value: bool) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_get_boolean(env, value, output)
-        })
+        Self::new(js, |scope| scope.boolean(value))
     }
 
     /// Creates a fresh symbol, optionally giving it a description.
     pub fn symbol(js: JsEnv, description: Option<&str>) -> Self {
-        Self::new(js, |env, output| {
-            let description = description.map_or(ptr::null_mut(), |text| {
-                call(|result| unsafe {
-                    napi_create_string_utf8(env, text.as_ptr().cast(), text.len() as isize, result)
-                })
-            });
-            unsafe { napi_sys::napi_create_symbol(env, description, output) }
+        Self::new(js, |scope| {
+            let description = description.map_or(ptr::null_mut(), |text| scope.string(text));
+            call(|out| unsafe {
+                napi_sys::napi_create_symbol(js.into_raw() as napi_env, description, out)
+            })
         })
     }
 
     /// Returns the JavaScript value `null`.
     pub fn null(js: JsEnv) -> Self {
-        Self::new(js, |env, output| unsafe {
-            napi_sys::napi_get_null(env, output)
+        Self::new(js, |_| {
+            call(|out| unsafe { napi_sys::napi_get_null(js.into_raw() as napi_env, out) })
         })
     }
 
     /// Returns the JavaScript value `undefined`.
     pub fn undefined(js: JsEnv) -> Self {
-        Self::new(js, |env, output| unsafe { napi_get_undefined(env, output) })
+        Self::new(js, HandleScope::undefined)
     }
 
     /// Creates a new JavaScript object with no own properties.
     pub fn object(js: JsEnv) -> Self {
-        Self::new(js, |env, output| unsafe { napi_create_object(env, output) })
-    }
-
-    pub(crate) fn type_error(js: JsEnv, message: &str) -> Self {
-        Self::new(js, |env, output| {
-            let message = call(|result| unsafe {
-                napi_create_string_utf8(
-                    env,
-                    message.as_ptr().cast(),
-                    message.len() as isize,
-                    result,
-                )
-            });
-
-            unsafe { napi_create_type_error(env, ptr::null_mut(), message, output) }
+        Self::new(js, |_| {
+            call(|out| unsafe { napi_create_object(js.into_raw() as napi_env, out) })
         })
     }
 
-    fn new(js: JsEnv, create: impl FnOnce(napi_env, *mut napi_value) -> napi_status) -> Self {
-        let env = js.into_raw() as napi_env;
-        let _scope = HandleScope::open(js);
-        let value = call(|output| create(env, output));
+    pub(crate) fn type_error(js: JsEnv, message: &str) -> Self {
+        Self::new(js, |scope| {
+            let message = scope.string(message);
+            call(|out| unsafe {
+                napi_create_type_error(js.into_raw() as napi_env, ptr::null_mut(), message, out)
+            })
+        })
+    }
+
+    fn new(js: JsEnv, create: impl FnOnce(&HandleScope) -> napi_value) -> Self {
+        HandleScope::with(js, |scope| {
+            let raw = create(scope);
+            LocalValue { scope, raw }.own()
+        })
+    }
+
+    fn wrap(env: napi_env, value: napi_value) -> napi_value {
         // Node-API references cannot hold primitives. A private wrapper keeps any
         // JavaScript value alive without changing its identity or representation.
         let wrapper = call(|output| unsafe { napi_create_object(env, output) });
@@ -298,13 +284,7 @@ impl JsValue {
         if status != Status::napi_ok {
             panic!("Could not define the JavaScript value wrapper: Node-API status {status}");
         }
-        let reference = call(|output| unsafe { napi_create_reference(env, wrapper, 1, output) });
-
-        Self {
-            raw: reference,
-            env: js,
-            _marker: PhantomData,
-        }
+        wrapper
     }
 
     /// Returns the environment that owns this value.
@@ -318,32 +298,17 @@ impl JsValue {
     /// The scope closes when `read` returns. The local handle must not
     /// be used afterward, even if `self` is still alive.
     pub fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {
-        let env = self.env.into_raw() as napi_env;
-        let _scope = HandleScope::open(self.env);
-        let value = self.value(env);
-
-        read(env, value)
+        LocalValue::with(self, |value| read(value.env(), value.raw))
     }
 
+    #[inline]
     pub(crate) fn value(&self, env: napi_env) -> napi_value {
-        let wrapper = call(|output| unsafe { napi_get_reference_value(env, self.raw, output) });
-        call(|output| unsafe { napi_get_named_property(env, wrapper, c"value".as_ptr(), output) })
-    }
-
-    fn read<T>(
-        &self,
-        expected: napi_valuetype,
-        read: impl FnOnce(napi_env, napi_value) -> T,
-    ) -> Option<T> {
-        self.with_value(|env, value| {
-            let actual = call(|output| unsafe { napi_typeof(env, value, output) });
-
-            if actual != expected {
-                return None;
-            }
-
-            Some(read(env, value))
-        })
+        let value = call(|output| unsafe { napi_get_reference_value(env, self.raw, output) });
+        if self.wrapped {
+            call(|output| unsafe { napi_get_named_property(env, value, c"value".as_ptr(), output) })
+        } else {
+            value
+        }
     }
 
     /// Returns the type of the value without converting it.
@@ -366,91 +331,34 @@ impl JsValue {
 
     /// Returns the number as an `f64`, or `None` for other types.
     pub fn as_f64(&self) -> Option<f64> {
-        self.read(ValueType::napi_number, |env, value| {
-            call(|output| unsafe { napi_get_value_double(env, value, output) })
-        })
+        LocalValue::with(self, |value| value.as_f64())
     }
 
     /// Returns the bigint as an `i64`, or `None` if it is out of range
     /// or the value is not a bigint.
     pub fn as_i64(&self) -> Option<i64> {
-        self.with_value(|env, value| {
-            let mut result = 0;
-            let mut lossless = false;
-            let status = unsafe {
-                napi_sys::napi_get_value_bigint_int64(env, value, &mut result, &mut lossless)
-            };
-            (status == Status::napi_ok && lossless).then_some(result)
-        })
+        LocalValue::with(self, |value| value.as_i64())
     }
 
     /// Returns the bigint as a `u64`, or `None` if it is out of range
     /// or the value is not a bigint.
     pub fn as_u64(&self) -> Option<u64> {
-        self.with_value(|env, value| {
-            let mut result = 0;
-            let mut lossless = false;
-            let status = unsafe {
-                napi_sys::napi_get_value_bigint_uint64(env, value, &mut result, &mut lossless)
-            };
-            (status == Status::napi_ok && lossless).then_some(result)
-        })
+        LocalValue::with(self, |value| value.as_u64())
     }
 
     pub(super) fn bigint_parts(&self) -> Option<(bool, u128)> {
-        self.read(ValueType::napi_bigint, |env, value| {
-            let mut words = [0u64; 2];
-            let mut count = words.len();
-            let sign: i32 = call(|sign| unsafe {
-                napi_sys::napi_get_value_bigint_words(
-                    env,
-                    value,
-                    sign,
-                    &mut count,
-                    words.as_mut_ptr(),
-                )
-            });
-            (count <= words.len()).then(|| {
-                (
-                    sign != 0,
-                    (u128::from(words[1]) << 64) | u128::from(words[0]),
-                )
-            })
-        })?
+        LocalValue::with(self, |value| value.bigint_parts())
     }
 
     /// Returns the boolean, or `None` for other types.
     pub fn as_bool(&self) -> Option<bool> {
-        self.read(ValueType::napi_boolean, |env, value| {
-            call(|output| unsafe { napi_get_value_bool(env, value, output) })
-        })
+        LocalValue::with(self, |value| value.as_bool())
     }
 
     /// Copies the string into a new [`String`], or returns `None` for
     /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
-        self.read(ValueType::napi_string, |env, value| {
-            let length: usize = call(|output| unsafe {
-                napi_get_value_string_utf8(env, value, ptr::null_mut(), 0, output)
-            });
-            let capacity = length
-                .checked_add(1)
-                .expect("JavaScript string is too long");
-            let mut bytes = vec![0; capacity];
-            let written = call(|output| unsafe {
-                napi_get_value_string_utf8(
-                    env,
-                    value,
-                    bytes.as_mut_ptr().cast(),
-                    bytes.len(),
-                    output,
-                )
-            });
-
-            bytes.truncate(written);
-
-            String::from_utf8(bytes).expect("Node-API returned invalid UTF-8")
-        })
+        LocalValue::with(self, |value| value.string())
     }
 
     /// Reads the `message` property of an exception.
@@ -491,13 +399,28 @@ impl JsValue {
     /// }
     /// ```
     pub unsafe fn from_napi_value(raw: usize, env: JsEnv) -> Self {
-        Self::new(env, |_, output| {
-            unsafe {
-                *output = raw as napi_value;
-            }
-
-            Status::napi_ok
+        let value = raw as napi_value;
+        let kind = call(|out| unsafe { napi_typeof(env.into_raw() as napi_env, value, out) });
+        if matches!(kind, ValueType::napi_object | ValueType::napi_function) {
+            return unsafe { Self::retain_object(env, value) };
+        }
+        HandleScope::with(env, |_| {
+            let wrapper = Self::wrap(env.into_raw() as napi_env, value);
+            let mut owned = unsafe { Self::retain_object(env, wrapper) };
+            owned.wrapped = true;
+            owned
         })
+    }
+
+    pub(crate) unsafe fn retain_object(env: JsEnv, value: napi_value) -> Self {
+        let native = env.into_raw() as napi_env;
+        let raw = call(|out| unsafe { napi_create_reference(native, value, 1, out) });
+        Self {
+            raw,
+            env,
+            wrapped: false,
+            shared: AtomicBool::new(false),
+        }
     }
 
     /// Consumes the strong reference and returns a local `napi_value`
@@ -516,15 +439,127 @@ impl JsValue {
     }
 }
 
+impl LocalValue<'_> {
+    pub fn array_length(self) -> Option<u32> {
+        try_call(|out| unsafe { napi_sys::napi_get_array_length(self.env(), self.raw, out) }).ok()
+    }
+
+    pub fn with<T>(value: &JsValue, read: impl FnOnce(LocalValue<'_>) -> T) -> T {
+        HandleScope::with(value.env, |scope| {
+            read(LocalValue {
+                scope,
+                raw: value.value(value.env.into_raw() as napi_env),
+            })
+        })
+    }
+
+    pub fn with_element<T>(
+        self,
+        index: u32,
+        read: impl FnOnce(LocalValue<'_>) -> T,
+    ) -> Result<T, crate::JsHandleError> {
+        let raw = checked(self.scope.env, |out| unsafe {
+            napi_sys::napi_get_element(self.env(), self.raw, index, out)
+        })?;
+        Ok(read(LocalValue { raw, ..self }))
+    }
+
+    pub fn own(self) -> JsValue {
+        unsafe { JsValue::from_napi_value(self.raw as usize, self.scope.env) }
+    }
+
+    pub fn as_f64(self) -> Option<f64> {
+        try_call(|out| unsafe { napi_get_value_double(self.env(), self.raw, out) }).ok()
+    }
+
+    pub fn as_bool(self) -> Option<bool> {
+        try_call(|out| unsafe { napi_get_value_bool(self.env(), self.raw, out) }).ok()
+    }
+
+    pub fn as_i64(self) -> Option<i64> {
+        let mut result = 0;
+        let mut lossless = false;
+        let status = unsafe {
+            napi_sys::napi_get_value_bigint_int64(self.env(), self.raw, &mut result, &mut lossless)
+        };
+        (status == Status::napi_ok && lossless).then_some(result)
+    }
+
+    pub fn as_u64(self) -> Option<u64> {
+        let mut result = 0;
+        let mut lossless = false;
+        let status = unsafe {
+            napi_sys::napi_get_value_bigint_uint64(self.env(), self.raw, &mut result, &mut lossless)
+        };
+        (status == Status::napi_ok && lossless).then_some(result)
+    }
+
+    fn bigint_parts(self) -> Option<(bool, u128)> {
+        let mut words = [0u64; 2];
+        let mut count = words.len();
+        let mut sign = 0;
+        let status = unsafe {
+            napi_sys::napi_get_value_bigint_words(
+                self.env(),
+                self.raw,
+                &mut sign,
+                &mut count,
+                words.as_mut_ptr(),
+            )
+        };
+        (status == Status::napi_ok && count <= words.len()).then(|| {
+            (
+                sign != 0,
+                (u128::from(words[1]) << 64) | u128::from(words[0]),
+            )
+        })
+    }
+
+    pub fn as_i128(self) -> Option<i128> {
+        super::signed_bigint(self.bigint_parts()?)
+    }
+
+    pub fn as_u128(self) -> Option<u128> {
+        let (negative, magnitude) = self.bigint_parts()?;
+        (!negative).then_some(magnitude)
+    }
+
+    pub fn string(self) -> Option<String> {
+        let length = try_call(|out| unsafe {
+            napi_get_value_string_utf8(self.env(), self.raw, ptr::null_mut(), 0, out)
+        })
+        .ok()?;
+        let capacity = length
+            .checked_add(1)
+            .expect("JavaScript string is too long");
+        let mut bytes = Vec::<u8>::with_capacity(capacity);
+        let written = call(|output| unsafe {
+            napi_get_value_string_utf8(
+                self.env(),
+                self.raw,
+                bytes.as_mut_ptr().cast(),
+                capacity,
+                output,
+            )
+        });
+        // Node-API wrote `written` valid UTF-8 bytes followed by a terminator.
+        unsafe {
+            bytes.set_len(written);
+            Some(String::from_utf8_unchecked(bytes))
+        }
+    }
+}
+
 impl Clone for JsValue {
     fn clone(&self) -> Self {
         let env = self.env.into_raw() as napi_env;
         let _: u32 = call(|output| unsafe { napi_reference_ref(env, self.raw, output) });
-
+        self.shared.store(true, Relaxed);
         Self {
             raw: self.raw,
             env: self.env,
-            _marker: PhantomData,
+            wrapped: self.wrapped,
+            shared: AtomicBool::new(true),
         }
     }
 }
@@ -532,13 +567,15 @@ impl Clone for JsValue {
 impl Drop for JsValue {
     fn drop(&mut self) {
         let env = self.env.into_raw() as napi_env;
-        let mut count = 0;
-        let status = unsafe { napi_reference_unref(env, self.raw, &mut count) };
-
-        if status == Status::napi_ok && count == 0 {
-            unsafe {
-                napi_delete_reference(env, self.raw);
+        // A never-cloned reference can be deleted while strong, without
+        // transitioning it to a weak reference first.
+        if *self.shared.get_mut() {
+            let mut count = 0;
+            let status = unsafe { napi_reference_unref(env, self.raw, &mut count) };
+            if status != Status::napi_ok || count != 0 {
+                return;
             }
         }
+        unsafe { napi_delete_reference(env, self.raw) };
     }
 }

@@ -19,7 +19,30 @@ pub struct ParsedJsMacro {
     pub inputs: Vec<TokenStream>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum JsOutput {
+    Discard,
+    Value,
+}
+
+impl JsOutput {
+    pub fn symbol(self, body: &str) -> String {
+        match self {
+            Self::Discard => format!("{}_discard", symbol(body)),
+            Self::Value => symbol(body),
+        }
+    }
+}
+
 impl ParsedJsMacro {
+    pub fn output_kind(&self, analyzed: Option<bool>) -> JsOutput {
+        if self.output.is_some() || analyzed.unwrap_or_else(|| returns_value(&self.body)) {
+            JsOutput::Value
+        } else {
+            JsOutput::Discard
+        }
+    }
+
     /// Parses the tokens inside a `js!` invocation.
     ///
     /// A single brace-delimited group is returned as an object expression.

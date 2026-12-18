@@ -1,10 +1,10 @@
-//@ ui_associated(u32) -> JsValue
-//@ ui_callback(u8) -> JsValue
-//@ ui_conditional(bool) -> JsValue
-//@ ui_const(u16) -> JsValue
-//@ ui_initializer(i8) -> JsValue
-//@ ui_recursive(u32) -> JsValue
-//@ ui_static(f32) -> JsValue
+//@ ui_associated(u32) -> ()
+//@ ui_callback(u8) -> ()
+//@ ui_conditional(bool) -> ()
+//@ ui_const(u16) -> ()
+//@ ui_initializer(i8) -> ()
+//@ ui_recursive(u32) -> ()
+//@ ui_static(f32) -> ()
 use rustier::{Js, JsEnv, JsError, js};
 
 type Callback = fn(JsEnv) -> Result<(), JsError>;

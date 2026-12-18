@@ -1,7 +1,10 @@
 use crate::{
-    codegen::fragment::{FragmentOnce, comma_list, frag, fragment},
+    codegen::fragment::{FragmentOnce, comma_list, curlies, frag, fragment},
     ir::runtime::{Repr, Signature},
 };
+use rustier_js_syntax::JsOutput;
+
+const MAX_FLAT_ARGS: usize = 32;
 
 impl Signature {
     pub fn rust_type(&self) -> impl FragmentOnce {
@@ -28,9 +31,23 @@ impl Signature {
 }
 
 impl Repr {
+    pub fn wasm_result(&self, mode: JsOutput) -> Option<&'static str> {
+        match self {
+            _ if mode == JsOutput::Discard => Some("u32"),
+            Self::UnitEnum(..) => Some("u32"),
+            Self::Scalar("bool") => Some("u8"),
+            Self::Scalar(
+                ty @ ("i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "f32" | "f64" | "i64" | "u64"),
+            ) => Some(ty),
+            _ => None,
+        }
+    }
+
     fn flatten(&self, scalars: &mut Vec<&'static str>) -> Option<()> {
         match self {
-            Self::Object(fields) => {
+            Self::UnitEnum(..) | Self::Scalar("JsValue" | "char") => scalars.push("u32"),
+            Self::Scalar("bool") => scalars.push("u8"),
+            Self::Object(fields) | Self::Positional(fields) => {
                 for (_, field) in fields {
                     field.flatten(scalars)?;
                 }
@@ -41,7 +58,7 @@ impl Repr {
                 }
             }
             Self::Array(item, len) => {
-                if *len > 16 {
+                if *len > MAX_FLAT_ARGS {
                     return None;
                 }
                 for _ in 0..*len {
@@ -49,36 +66,57 @@ impl Repr {
                 }
             }
             Self::Scalar("()") => {}
-            Self::Scalar("String" | "i128" | "u128" | "isize" | "usize")
+            Self::Scalar("String") => scalars.extend(["usize", "u32"]),
+            Self::Scalar("i128" | "u128") => scalars.extend(["u64", "u64"]),
+            Self::Scalar("isize" | "usize" | "Self")
             | Self::Option(_)
-            | Self::Vec(_) => return None,
+            | Self::Vec(_)
+            | Self::Set(_)
+            | Self::Map(..)
+            | Self::Tagged(..) => return None,
             Self::Scalar(ty) => scalars.push(ty),
         }
-        (scalars.len() <= 16).then_some(())
+        (scalars.len() <= MAX_FLAT_ARGS).then_some(())
     }
 
     pub fn contains_value(&self) -> bool {
+        self.contains_scalar("JsValue")
+    }
+
+    pub(in crate::codegen) fn contains_scalar(&self, name: &str) -> bool {
         match self {
-            Self::Scalar(ty) => *ty == "JsValue",
-            Self::Object(fields) => fields.iter().any(|(_, field)| field.contains_value()),
-            Self::Tuple(items) => items.iter().any(Self::contains_value),
-            Self::Array(item, _) | Self::Vec(item) | Self::Option(item) => item.contains_value(),
+            Self::Scalar(ty) => *ty == name,
+            Self::UnitEnum(..) => false,
+            Self::Object(fields) | Self::Positional(fields) | Self::Tagged(_, fields) => {
+                fields.iter().any(|(_, field)| field.contains_scalar(name))
+            }
+            Self::Tuple(items) => items.iter().any(|item| item.contains_scalar(name)),
+            Self::Array(item, _) | Self::Vec(item) | Self::Option(item) | Self::Set(item) => {
+                item.contains_scalar(name)
+            }
+            Self::Map(key, value) => key.contains_scalar(name) || value.contains_scalar(name),
         }
     }
 
     pub fn fixed_output(&self) -> bool {
         match self {
-            Self::Scalar(ty) => !matches!(*ty, "String" | "JsValue"),
-            Self::Object(fields) => fields.iter().all(|(_, field)| field.fixed_output()),
+            Self::UnitEnum(..) => true,
+            Self::Scalar(ty) => !matches!(*ty, "String" | "JsValue" | "Self"),
+            Self::Object(fields) | Self::Positional(fields) => {
+                fields.iter().all(|(_, field)| field.fixed_output())
+            }
             Self::Tuple(items) => items.iter().all(Self::fixed_output),
             Self::Array(item, _) => item.fixed_output(),
-            Self::Vec(_) | Self::Option(_) => false,
+            Self::Vec(_) | Self::Option(_) | Self::Set(_) | Self::Map(..) | Self::Tagged(..) => {
+                false
+            }
         }
     }
 
     fn rust_type(&self) -> impl FragmentOnce {
         fragment(move |p| match self {
             Self::Scalar("JsValue") => frag!(::rustier::JsValue).apply(p),
+            Self::Scalar("Self") => frag!(::rustier::repr::BackRef).apply(p),
             Self::Scalar(ty) => ty.apply(p),
             Self::Array(item, len) => frag!([{ item.rust_type() }; { len }]).apply(p),
             Self::Tuple(fields) => {
@@ -87,36 +125,55 @@ impl Repr {
             }
             Self::Vec(item) => frag!(Vec<{ item.rust_type() }>).apply(p),
             Self::Option(item) => frag!(Option<{ item.rust_type() }>).apply(p),
-            Self::Object(fields) => {
-                let mut chunks = fields.chunks(16).peekable();
-                let mut depth = 0;
-                "::rustier::repr::Object<".apply(p);
-                if fields.is_empty() {
-                    "()".apply(p);
-                }
-                while let Some(chunk) = chunks.next() {
-                    if chunks.peek().is_some() {
-                        "::rustier::repr::More<".apply(p);
-                        depth += 1;
-                    }
-                    let types = comma_list(chunk.iter().map(|(key, ty)| {
-                        frag!(::rustier::repr::Field<{format!("{key:?}")}, {ty.rust_type()}>)
-                    }));
-                    frag!(({ types },)).apply(p);
-                    if chunks.peek().is_some() {
-                        ",".apply(p);
-                    }
-                }
-                for _ in 0..=depth {
-                    ">".apply(p);
-                }
+            Self::Set(item) => frag!(::rustier::repr::Set<{ item.rust_type() }>).apply(p),
+            Self::Map(key, value) => {
+                frag!(::rustier::repr::Map<{key.rust_type()}, {value.rust_type()}>).apply(p);
+            }
+            Self::UnitEnum(name, variants) => {
+                let cases = variants.iter().map(|name| (name, &Self::Scalar("()")));
+                variant_type("UnitEnum", name, cases).apply(p);
+            }
+            Self::Tagged(tag, variants) => {
+                let cases = variants.iter().map(|(name, fields)| (name, fields));
+                variant_type("Tagged", tag, cases).apply(p);
+            }
+            Self::Object(fields) | Self::Positional(fields) => {
+                let wrapper = if matches!(self, Self::Positional(_)) {
+                    "Positional"
+                } else {
+                    "Object"
+                };
+                frag!(::rustier::repr::{wrapper}<{field_types(fields)}>).apply(p);
             }
         })
     }
 
     pub fn expanded(&self, index: &std::cell::Cell<usize>) -> impl FragmentOnce {
         fragment(move |p| match self {
+            Self::UnitEnum(_, variants) => {
+                let i = index.get();
+                index.set(i + 1);
+                let names = comma_list(variants.iter().map(|name| js_key(name)));
+                frag!([{ names }][a_ { i }]).apply(p);
+            }
             Self::Scalar("()") => "undefined".apply(p),
+            Self::Scalar("String") => {
+                let i = index.get();
+                index.set(i + 2);
+                frag!(__rustier_values.stringFromMemory(a_{i}, a_{i + 1})).apply(p);
+            }
+            Self::Scalar(ty @ ("i128" | "u128")) => {
+                let i = index.get();
+                index.set(i + 2);
+                let high = fragment(move |p| {
+                    if *ty == "u128" {
+                        frag!(BigInt.asUintN(64, a_{i + 1})).apply(p);
+                    } else {
+                        frag!(a_{i + 1}).apply(p);
+                    }
+                });
+                frag!((({ high } << { "64n" }) | BigInt.asUintN(64, a_ { i }))).apply(p);
+            }
             Self::Scalar(ty) => {
                 let i = index.get();
                 index.set(i + 1);
@@ -130,12 +187,11 @@ impl Repr {
                 }
             }
             Self::Object(fields) => {
-                let members = comma_list(
-                    fields
-                        .iter()
-                        .map(|(key, ty)| frag!([{js_key(key)}]: {ty.expanded(index)})),
-                );
-                frag!({ { { members } } }).apply(p);
+                object_literal(fields, None, |_, ty| ty.expanded(index)).apply(p);
+            }
+            Self::Positional(fields) => {
+                let values = comma_list(fields.iter().map(|(_, ty)| ty.expanded(index)));
+                frag!([{ values }]).apply(p);
             }
             Self::Tuple(items) => {
                 let values = comma_list(items.iter().map(|item| item.expanded(index)));
@@ -150,44 +206,160 @@ impl Repr {
     }
 
     pub fn javascript(&self) -> impl FragmentOnce {
+        fragment(move |p| {
+            if !self.contains_scalar("Self") {
+                self.codec(None, None).apply(p);
+                return;
+            }
+
+            match self {
+                Self::Vec(item) => frag!(__rustier_list({item.javascript()}, __rustier_checked_length)).apply(p),
+                Self::Option(item) => frag!(__rustier_optional({item.javascript()})).apply(p),
+                _ => frag!(__rustier_recursive(__rustier_self => {self.codec(None, Some("__rustier_self"))})).apply(p),
+            }
+        })
+    }
+
+    fn codec<'a>(
+        &'a self,
+        tag: Option<&'a str>,
+        recursive: Option<&'static str>,
+    ) -> impl FragmentOnce {
+        let length = recursive.map(|_| frag!(, __rustier_checked_length));
         fragment(move |p| match self {
             Self::Scalar("()") => frag!(__rustier_scalar.unit).apply(p),
+            Self::Scalar("Self") => recursive.unwrap().apply(p),
+            Self::Scalar(ty @ ("f32" | "char")) if recursive.is_some() => {
+                frag!(__rustier_recursive_scalar.{ty}).apply(p);
+            }
             Self::Scalar(ty) => frag!(__rustier_scalar.{ty}).apply(p),
-            Self::Array(item, len) => {
-                frag!(__rustier_fixed({ len }, { item.javascript() })).apply(p)
+            Self::Array(item, _) | Self::Vec(item) => {
+                let context = recursive.filter(|_| **item != Self::Scalar("f32"));
+                let item = item.codec(None, context);
+                if let Self::Array(_, len) = self {
+                    frag!(__rustier_fixed({ len }, { item }, null { length })).apply(p);
+                } else {
+                    frag!(__rustier_list({item}{length})).apply(p);
+                }
             }
             Self::Tuple(items) => {
-                let types = comma_list(items.iter().map(Self::javascript));
-                frag!(__rustier_fixed({ items.len() }, null, [{ types }])).apply(p);
+                let types = comma_list(items.iter().map(|ty| ty.codec(None, recursive)));
+                frag!(__rustier_fixed({items.len()}, null, [{types}]{length})).apply(p);
             }
-            Self::Vec(item) => frag!(__rustier_list({ item.javascript() })).apply(p),
-            Self::Option(item) => frag!(__rustier_optional({ item.javascript() })).apply(p),
-            Self::Object(fields) => {
-                let types = comma_list(fields.iter().map(|(_, ty)| ty.javascript()));
-                let keys = fields.iter().map(|(key, _)| js_key(key));
-                let members = comma_list(
-                    keys.clone()
-                        .enumerate()
-                        .map(|(i, name)| frag!([{name}]: types[{i}].read(reader))),
-                );
+            Self::Set(item) => frag!(__rustier_set({ item.javascript() })).apply(p),
+            Self::Map(key, value) => {
+                frag!(__rustier_map({ key.javascript() }, { value.javascript() })).apply(p);
+            }
+            Self::UnitEnum(name, variants) => {
+                let names = comma_list(variants.iter().map(|name| js_key(name)));
+                frag!(__rustier_unit_enum({ js_key(name) }, [{ names }])).apply(p);
+            }
+            Self::Tagged(tag, variants) => {
+                let entries = comma_list(variants.iter().map(|(name, fields)| {
+                    frag!([{ js_key(name) }, { fields.codec(Some(tag), recursive) }])
+                }));
+                let unknown = recursive.map(|_| frag!(, __rustier_unknown_variant));
+                frag!(__rustier_tagged({js_key(tag)}, [{entries}]{unknown})).apply(p);
+            }
+            Self::Option(item) => {
+                frag!(__rustier_optional({ item.codec(None, recursive) })).apply(p)
+            }
+            Self::Object(fields) | Self::Positional(fields) => {
+                let positional = matches!(self, Self::Positional(_));
+                let types = comma_list(fields.iter().map(|(_, ty)| ty.codec(None, recursive)));
+                let read = fragment(|p| {
+                    if positional {
+                        let values =
+                            comma_list((0..fields.len()).map(|i| frag!(types[{ i }].read(reader))));
+                        frag!(positional: true, read(reader) {{ return [{values}]; }}).apply(p);
+                    } else {
+                        let object =
+                            object_literal(fields, tag, |i, _| frag!(types[{ i }].read(reader)));
+                        if tag.is_some() {
+                            frag!(readTagged(reader, name) {{ return ~{object}; }}).apply(p);
+                        } else {
+                            frag!(read(reader) {{ return ~{object}; }}).apply(p);
+                        }
+                    }
+                });
                 let writes = fragment(move |p| {
-                    for (i, name) in keys.enumerate() {
-                        frag!(types[{i}].write(writer, __rustier_own(value, {name}, types[{i}].optional));@).apply(p);
+                    if positional {
+                        frag!(__rustier_array_length(value, {fields.len()}{length});@).apply(p);
+                    } else {
+                        frag!(if (value === null || typeof value !== "object") throw new TypeError("expected an object");@).apply(p);
+                    }
+                    for (i, (key, ty)) in fields.iter().enumerate() {
+                        let optional = matches!(ty, Self::Option(_)).then(|| frag!(, true));
+                        frag!(types[{i}].write(writer, __rustier_own(value, {js_key(key)}{optional}));@).apply(p);
                     }
                 });
 
                 frag!(
                     ((types) => ({{
-                        read(reader) {{ return {{ {members} }}; }},@
-                        write(writer, value) {{
-                            if (value === null || typeof value !== "object") throw new TypeError("expected an object");@
-                            {writes}
-                        }}
+                        {read},@
+                        write(writer, value) {{ {writes} }}
                     }}))([{types}])
-                ).apply(p);
+                )
+                .apply(p);
             }
         })
     }
+}
+
+fn object_literal<'a, F: FragmentOnce>(
+    fields: &'a [(String, Repr)],
+    tag: Option<&'a str>,
+    value: impl Fn(usize, &'a Repr) -> F,
+) -> impl FragmentOnce {
+    let members = comma_list(fields.iter().enumerate().map(move |(i, (key, ty))| {
+        let name = if key == "__proto__" {
+            "[\"__proto__\"]".into()
+        } else {
+            js_key(key)
+        };
+        frag!({name}: {value(i, ty)})
+    }));
+    let tag = tag.map(|tag| {
+        let separator = (!fields.is_empty()).then_some(",");
+        frag!({separator}[{js_key(tag)}]: name)
+    });
+    curlies((members, tag))
+}
+
+fn field_types(fields: &[(String, Repr)]) -> impl FragmentOnce {
+    fragment(move |p| {
+        let (chunk, rest) = fields.split_at(fields.len().min(16));
+        let types = comma_list(chunk.iter().map(
+            |(key, ty)| frag!(::rustier::repr::Field<{format!("{key:?}")}, {ty.rust_type()}>),
+        ));
+        match (chunk, rest) {
+            ([], _) => frag!(()).apply(p),
+            (_, []) => frag!(({ types },)).apply(p),
+            _ => frag!(::rustier::repr::More<({types},), {field_types(rest)}>).apply(p),
+        }
+    })
+}
+
+fn variant_type<'a>(
+    wrapper: &'static str,
+    tag: &'a str,
+    cases: impl ExactSizeIterator<Item = (&'a String, &'a Repr)>,
+) -> impl FragmentOnce {
+    fragment(move |p| {
+        let count = cases.len();
+        frag!(::rustier::repr::{wrapper} < { format!("{tag:?}") },).apply(p);
+        for (name, fields) in cases {
+            frag!(::rustier::repr::Variant < { format!("{name:?}") }, {
+                fields.rust_type()
+            },)
+            .apply(p);
+        }
+
+        "::rustier::repr::End".apply(p);
+        for _ in 0..=count {
+            ">".apply(p);
+        }
+    })
 }
 
 fn js_key(key: &str) -> String {

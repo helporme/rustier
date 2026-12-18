@@ -6,7 +6,7 @@ use crate::{
     db::Db,
     ir::runtime::BigIntType,
     ir::runtime::Repr,
-    ir::transport::{TransportFunction, TransportTypeJs, TransportTypeRs},
+    ir::transport::{TransportFunction, TransportTypeJs, TransportTypeRs as T},
 };
 
 /// WebAssembly transport configuration.
@@ -43,10 +43,20 @@ pub(super) fn render_transport_preamble_js(
     let macros = (!imports.is_empty()).then(|| {
         fragment(move |p| {
             ", \"rustier:js\": {".apply(p);
-            for JsImport { name, count, signatures } in imports {
-                frag!(call_{name}: __rustier_values.bindImport({name}, {count}),@).apply(p);
+            for JsImport { name, count, output: mode, signatures } in imports {
+                let discard = *mode == rustier_js_syntax::JsOutput::Discard;
+                let ignore = discard.then_some(frag!(, () => 0));
+                frag!(call_{name}: __rustier_values.bindImport({name}, {count}{ignore}),@).apply(p);
                 for (index, signature) in signatures.iter().enumerate() {
-                    let output = signature.output.javascript();
+                    let output = fragment(move |p| {
+                        if discard {
+                            "null".apply(p);
+                        } else if signature.keep_value() {
+                            frag!(__rustier_scalar.JsValue).apply(p);
+                        } else {
+                            signature.output.javascript().apply(p);
+                        }
+                    });
                     let fixed = if signature.output.fixed_output() { "true" } else { "false" };
                     let Some(flat) = signature.flattened() else {
                         let inputs = comma_list(signature.inputs.iter().map(Repr::javascript));
@@ -56,20 +66,32 @@ pub(super) fn render_transport_preamble_js(
                     let params = comma_list((0..flat.len()).map(|i| frag!(a_{i})));
                     let field = std::cell::Cell::new(0);
                     let args = comma_list(signature.inputs.iter().map(|ty| ty.expanded(&field)));
-                    let result = if signature.output.contains_value() {
-                        "__rustier_values.__rustier_js_insert(value)"
-                    } else if signature.output.fixed_output() {
-                        "__rustier_values.result(output, value, type, true)"
-                    } else {
-                        "__rustier_values.result(output, value, type, false)"
+                    let direct = signature.output.wasm_result(*mode);
+                    let inline = !signature.output.fixed_output() && !signature.output.contains_value();
+                    let dst = direct.is_none().then_some("output,");
+                    let capacity = inline.then_some("capacity,");
+                    let result = match &signature.output {
+                        _ if discard => "0",
+                        _ if direct.is_some() => "type.convert(value)",
+                        Repr::Scalar("String") => "__rustier_values.stringResult(output, capacity, value)",
+                        _ if inline => "__rustier_values.recordResult(output, capacity, type, value)",
+                        Repr::Scalar("JsValue") => "__rustier_values.__rustier_js_insert(value)",
+                        _ => "__rustier_values.result(output, value, type, true)",
                     };
+                    let fail = fragment(|p| match direct {
+                        Some(ty) => {
+                            let zero = if matches!(ty, "i64" | "u64") { "0n" } else { "0" };
+                            frag!(__rustier_values.fail(failed, error);@ return ~{zero};@).apply(p);
+                        }
+                        None => frag!(return __rustier_values.valueResult(failed, error, 1);@).apply(p),
+                    });
                     frag!(
-                        direct_{index}_{name}: (type => (failed, output, {params}) => {{
+                        direct_{index}_{name}: (type => (failed, {dst}{capacity}{params}) => {{
                             try {{
                                 const value = {name}({args});@
                                 return ~{result};@
                             }} catch (error) {{
-                                return __rustier_values.valueResult(failed, error, 1);@
+                                {fail}
                             }}
                         }})({output}),@
                     )
@@ -130,9 +152,14 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
 
     frag!(
         const __rustier_buffer_allocations = new Map();@
-        const __rustier_get_buffer = __rustier_buffer_allocations.get.bind(__rustier_buffer_allocations);@
+        const __rustier_lookup_buffer = __rustier_buffer_allocations.get.bind(__rustier_buffer_allocations);@
         const __rustier_register_buffer = __rustier_buffer_allocations.set.bind(__rustier_buffer_allocations);@
         const __rustier_unregister_buffer = __rustier_buffer_allocations.delete.bind(__rustier_buffer_allocations);@
+        let __rustier_recent_buffer;@
+        function __rustier_get_buffer(view) {{
+            const recent = __rustier_recent_buffer;@
+            return recent && recent.view === view ? recent : __rustier_lookup_buffer(view);@
+        }}@
         const __rustier_buffer_memory = __rustier_exports.memory;@
         const __rustier_resizable_buffer = typeof __rustier_buffer_memory.toResizableBuffer === "function"
             ? __rustier_buffer_memory.toResizableBuffer.bind(__rustier_buffer_memory) : undefined;@
@@ -148,7 +175,9 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             const bytes = count * type.size;@
             const offset = {decode_address};@
             const view = new type.constructor(__rustier_current_buffer(), offset, count);@
-            __rustier_register_buffer(view, {{ address: {encode_address}, capacityBytes, align, offset, bytes, kind }});@
+            const previous = __rustier_recent_buffer;@
+            if (previous) __rustier_register_buffer(previous.view, previous);@
+            __rustier_recent_buffer = {{ view, address: {encode_address}, capacityBytes, align, bytes, kind }};@
             return view;@
         }}@
         function __rustier_alloc_buffer(type, count) {{
@@ -169,7 +198,8 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
         function __rustier_free_buffer(buffer) {{
             const allocation = __rustier_get_buffer(buffer);@
             if (allocation === undefined) return;@
-            __rustier_unregister_buffer(buffer);@
+            if (allocation === __rustier_recent_buffer) __rustier_recent_buffer = undefined;@
+            else __rustier_unregister_buffer(buffer);@
             if (allocation.capacityBytes) {{
                 __rustier_exports.__rustier_free_buffer_bytes(allocation.address, allocation.capacityBytes, allocation.align);@
             }}
@@ -202,105 +232,55 @@ impl TransportBackendWasm {
         render_body: impl FnOnce(&str, &[String], &mut Printer),
     ) -> String {
         let name = function.symbol(db);
-        let arguments: Vec<_> = function
-            .inputs(db)
-            .iter()
-            .enumerate()
+        let inputs = function.inputs(db).iter().copied().enumerate();
+        let arguments: Vec<_> = inputs
+            .clone()
             .map(|(index, _)| format!("__rustier_handle_{index}"))
             .collect();
         let env = "__rustier_bridge::env()";
         let body = fragment(|p| render_body(env, &arguments, p));
-        let params = comma_list(
-            function
-                .inputs(db)
-                .iter()
-                .enumerate()
-                .filter(|&(_, ty)| *ty != TransportTypeRs::Void)
-                .map(|(index, ty)| {
-                    fragment(move |p| match ty {
-                        TransportTypeRs::I128 | TransportTypeRs::U128 => {
-                            frag!(__rustier_low_{index}: u64, ~__rustier_high_{index}: u64).apply(p)
-                        }
-                        TransportTypeRs::Bool
-                        | TransportTypeRs::F64
-                        | TransportTypeRs::Usize
-                        | TransportTypeRs::I64
-                        | TransportTypeRs::U64 => {
-                            frag!(__rustier_raw_{index}: ~{ty.rust_name()}).apply(p)
-                        }
-                        TransportTypeRs::JsValue | TransportTypeRs::String => {
-                            frag!(__rustier_raw_{index}: u32).apply(p)
-                        }
-                        TransportTypeRs::Void => unreachable!(),
-                    })
-                }),
-        );
+        let params = comma_list(inputs.clone().filter(|(_, ty)| *ty != T::Void).map(
+            |(index, ty)| {
+                fragment(move |p| match ty {
+                    T::I128 | T::U128 => {
+                        frag!(__rustier_low_{index}: u64, ~__rustier_high_{index}: u64).apply(p)
+                    }
+                    T::JsValue | T::String => frag!(__rustier_raw_{index}: u32).apply(p),
+                    _ => frag!(__rustier_raw_{index}: ~{ty.rust_name()}).apply(p),
+                })
+            },
+        ));
         let conversions = fragment(|p| {
-            for (index, type_) in function.inputs(db).iter().enumerate() {
-                match type_ {
-                    TransportTypeRs::String => {
-                        frag!(
-                            let __rustier_handle_{index} = unsafe {{
-                                __rustier_bridge::clone_from_raw(__rustier_raw_{index})
-                            }}.to_string().expect("Expected a JavaScript string");@
-                        )
-                        .apply(p);
-                    }
-                    TransportTypeRs::Void => {
-                        frag!(let __rustier_handle_{index} = ();@).apply(p);
-                    }
-                    TransportTypeRs::I128 | TransportTypeRs::U128 => {
-                        let ty = type_.rust_name();
+            for (index, kind) in inputs {
+                let value = frag!(unsafe {
+                    { __rustier_bridge::clone_from_raw(__rustier_raw_ { index }) }
+                });
+                match kind {
+                    T::String => frag!(let __rustier_handle_{index} = ~{value}.to_string().expect("Expected a JavaScript string");@).apply(p),
+                    T::JsValue => frag!(let __rustier_handle_{index}: ::rustier::JsValue = ~{value}.into();@).apply(p),
+                    T::Void => frag!(let __rustier_handle_{index} = ();@).apply(p),
+                    T::I128 | T::U128 => {
+                        let ty = kind.rust_name();
                         frag!(
                             let __rustier_handle_{index} = ({ty}::from(__rustier_high_{index}) << 64) | {ty}::from(__rustier_low_{index});@
                         ).apply(p);
                     }
-                    TransportTypeRs::F64
-                    | TransportTypeRs::Bool
-                    | TransportTypeRs::Usize
-                    | TransportTypeRs::I64
-                    | TransportTypeRs::U64 => {
-                        frag!(let __rustier_handle_{index} = __rustier_raw_{index};@).apply(p);
-                    }
-                    TransportTypeRs::JsValue => {
-                        frag!(
-                            let __rustier_handle_{index}: ::rustier::JsValue = unsafe {{
-                                __rustier_bridge::clone_from_raw(
-                                    __rustier_raw_{index}
-                                )
-                            }}.into();@
-                        )
-                        .apply(p);
-                    }
+                    _ => frag!(let __rustier_handle_{index} = __rustier_raw_{index};@).apply(p),
                 }
             }
         });
-        let export = fragment(|p| match function.ret_type(db) {
-            TransportTypeRs::String => frag!(__rustier_bridge::into_raw(
-                __rustier_bridge::SysValue::string({ env }, &__rustier_output)
-            ))
-            .apply(p),
-            TransportTypeRs::Void => frag!(()).apply(p),
-            kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => {
-                frag!(__rustier_bridge::into_raw(
-                    __rustier_bridge::SysValue::{kind.rust_name()}({ env }, __rustier_output)
-                ))
-                .apply(p)
-            }
-            TransportTypeRs::F64
-            | TransportTypeRs::Bool
-            | TransportTypeRs::Usize
-            | TransportTypeRs::I64
-            | TransportTypeRs::U64 => frag!(__rustier_output).apply(p),
-            TransportTypeRs::JsValue => {
-                frag!(__rustier_bridge::into_raw(__rustier_output.into())).apply(p)
+        let kind = function.ret_type(db);
+        let export = fragment(|p| {
+            match kind {
+                T::String => frag!(__rustier_bridge::into_raw(__rustier_bridge::SysValue::string({env}, &__rustier_output))).apply(p),
+                T::I128 | T::U128 => frag!(__rustier_bridge::into_raw(__rustier_bridge::SysValue::{kind.rust_name()}({env}, __rustier_output))).apply(p),
+                T::JsValue => frag!(__rustier_bridge::into_raw(__rustier_output.into())).apply(p),
+                T::Void => frag!(()).apply(p),
+                _ => frag!(__rustier_output).apply(p),
             }
         });
-        let ret = match function.ret_type(db) {
-            TransportTypeRs::I128
-            | TransportTypeRs::U128
-            | TransportTypeRs::JsValue
-            | TransportTypeRs::String => "u32",
+        let ret = match kind {
+            T::I128 | T::U128 | T::JsValue | T::String => "u32",
             ty => ty.rust_name(),
         };
         let unwrap = function.can_return_error(db).then(|| {
@@ -335,14 +315,6 @@ impl TransportBackendWasm {
         result_var: &str,
     ) -> String {
         let name = function.symbol(db);
-        let inputs = fragment(|p| {
-            for (type_, argument) in function.inputs(db).iter().zip(arguments) {
-                if matches!(type_, TransportTypeRs::JsValue | TransportTypeRs::String) {
-                    frag!(handles.push(__rustier_values.__rustier_js_insert({argument}));@)
-                        .apply(p);
-                }
-            }
-        });
         let result = fragment(|p| match function.ret_type(db).js() {
             TransportTypeJs::Boolean => frag!(Boolean(result)).apply(p),
             TransportTypeJs::Undefined => frag!(undefined).apply(p),
@@ -361,38 +333,17 @@ impl TransportBackendWasm {
                 frag!(__rustier_values.__rustier_js_take(result)).apply(p)
             }
         });
-        let mut handle_index = 0;
-        let call_arguments = comma_list(
-            function
-                .inputs(db)
-                .iter()
-                .zip(arguments)
-                .filter(|&(ty, _)| *ty != TransportTypeRs::Void)
-                .map(|(ty, argument)| {
-                    let index = handle_index;
-                    if matches!(ty, TransportTypeRs::JsValue | TransportTypeRs::String) {
-                        handle_index += 1;
-                    }
-
-                    fragment(move |p| match ty {
-                        TransportTypeRs::I128 | TransportTypeRs::U128 => {
-                            frag!({argument}, ~{argument} >> {"64n"}).apply(p);
-                        }
-                        TransportTypeRs::Usize if !self.mem64 => {
-                            frag!(Number({ argument })).apply(p)
-                        }
-                        TransportTypeRs::F64
-                        | TransportTypeRs::Bool
-                        | TransportTypeRs::Usize
-                        | TransportTypeRs::I64
-                        | TransportTypeRs::U64 => frag!({ argument }).apply(p),
-                        TransportTypeRs::JsValue | TransportTypeRs::String => {
-                            frag!(handles[{ index }]).apply(p);
-                        }
-                        TransportTypeRs::Void => unreachable!(),
-                    })
-                }),
-        );
+        let args = function.inputs(db).iter().zip(arguments).enumerate();
+        let call_arguments = comma_list(args.clone().filter(|&(_, (ty, _))| *ty != T::Void).map(
+            |(index, (ty, argument))| {
+                fragment(move |p| match ty {
+                    T::I128 | T::U128 => frag!({argument}, ~{argument} >> {"64n"}).apply(p),
+                    T::Usize if !self.mem64 => frag!(Number({ argument })).apply(p),
+                    T::JsValue | T::String => frag!(handle_ { index }).apply(p),
+                    _ => argument.apply(p),
+                })
+            },
+        ));
 
         let check_error = function.can_return_error(db).then(|| {
             frag!(
@@ -405,25 +356,17 @@ impl TransportBackendWasm {
             {result_var} = {result};@
         );
 
-        if function
-            .inputs(db)
-            .iter()
-            .any(|type_| matches!(type_, TransportTypeRs::JsValue | TransportTypeRs::String))
-        {
-            frag!(
-                {{
-                    const handles = [];@
-                    try {{
-                        {inputs}
-                        {call}
-                    }} finally {{
-                        for (const handle of handles) __rustier_values.__rustier_js_drop_ref(handle);@
-                    }}
-                }}
-            )
-            .print()
-        } else {
-            frag!({ { { call } } }).print()
-        }
+        let handles = args.filter(|(_, (ty, _))| matches!(ty, T::JsValue | T::String));
+        let inputs = fragment(|p| {
+            for (index, (_, argument)) in handles.clone() {
+                frag!(const handle_{index} = __rustier_values.__rustier_js_insert({argument});@try {"{\n"}).apply(p);
+            }
+        });
+        let release = fragment(|p| {
+            for (index, _) in handles.clone().rev() {
+                frag!({"}"} finally {{ __rustier_values.__rustier_js_drop_ref(handle_{index});@ }}@).apply(p);
+            }
+        });
+        frag!({{ {inputs}@{call}{release} }}).print()
     }
 }

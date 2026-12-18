@@ -116,6 +116,7 @@ struct Owners {
 enum Destination<'a> {
     Bytes {
         rest: &'a mut [u8],
+        overflow: Option<&'a mut Vec<u8>>,
         #[cfg(target_family = "wasm")]
         owners: &'a mut Owners,
     },
@@ -298,7 +299,18 @@ impl Encoder<'_> {
     }
 
     #[doc(hidden)]
-    pub fn tag(&mut self, key: &str, name: &str) -> Result<()> {
+    pub fn variant(
+        &mut self,
+        index: impl Js,
+        key: &str,
+        name: &str,
+        write: impl FnOnce(&mut Encoder) -> Result<()>,
+    ) -> Result<()> {
+        if self.is_binary() {
+            index.encode(self)?;
+            return write(self);
+        }
+        write(self)?;
         self.put(
             key,
             rustier_sys::JsValue::string(self.env.into(), name).into(),
@@ -307,6 +319,9 @@ impl Encoder<'_> {
 
     #[doc(hidden)]
     pub fn payload(&mut self, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<()> {
+        if self.is_binary() {
+            return write(self);
+        }
         self.put("values", encode_value(self.env, write)?)
     }
 
@@ -328,13 +343,34 @@ impl Encoder<'_> {
 
     #[inline]
     fn write(&mut self, data: &[u8]) -> Result<()> {
-        let Destination::Bytes { rest, .. } = &mut self.destination else {
+        let Destination::Bytes { rest, overflow, .. } = &mut self.destination else {
             unreachable!()
         };
-        let dst = rest
-            .split_off_mut(..data.len())
-            .ok_or_else(|| JsError::new("encoded value exceeds its declared size"))?;
+        let Some(dst) = rest.split_off_mut(..data.len()) else {
+            return Self::spill(rest, overflow.as_deref_mut(), data);
+        };
         dst.copy_from_slice(data);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn spill(rest: &mut &mut [u8], overflow: Option<&mut Vec<u8>>, data: &[u8]) -> Result<()> {
+        let bytes =
+            overflow.ok_or_else(|| JsError::new("encoded value exceeds its declared size"))?;
+        let (head, tail) = data.split_at(rest.len());
+        std::mem::take(rest).copy_from_slice(head);
+        // The inline prefix is still borrowed by the encoder. Fill it in once
+        // the complete argument list has been written.
+        if bytes.is_empty() {
+            bytes
+                .try_reserve(bridge::INLINE_INPUT)
+                .map_err(|_| JsError::new("value too large"))?;
+            bytes.resize(bridge::INLINE_INPUT, 0);
+        }
+        bytes
+            .try_reserve(tail.len())
+            .map_err(|_| JsError::new("value too large"))?;
+        bytes.extend_from_slice(tail);
         Ok(())
     }
 
@@ -352,7 +388,7 @@ impl Encoder<'_> {
 
     fn put(&self, key: impl bridge::Argument, value: JsValue) -> Result<()> {
         let object = self.container()?;
-        js!(Object.defineProperty(@{object.clone()}, @{key}, {
+        js!(Object.defineProperty(@{bridge::Borrowed(object)}, @{key}, {
             __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
         }))
         .at(self.env)
@@ -427,28 +463,42 @@ impl Decoder<'_> {
         let Self::Value(object) = self else {
             return T::decode(self);
         };
-        let object = &*object;
-        let descriptor = js!(return Object.getOwnPropertyDescriptor(@{object.clone()}, @{key}))
-            .at(object.env())?;
-        let value = if descriptor.type_of() == JsValueType::Undefined {
-            if !T::Repr::OPTIONAL {
-                return Err(JsError::new(format!("missing required field `{key}`")));
-            }
-            descriptor
-        } else {
-            js!(
-                const d = @{descriptor};
-                return Object.hasOwn(d, "value") ? d.value
-                    : d.get === undefined ? undefined : Reflect.apply(d.get, @{object.clone()}, []);
-            )
+        js!(return __rustier_own(@{bridge::Borrowed(object)}, @{key}, @{T::Repr::OPTIONAL}))
             .at(object.env())?
-        };
-        value.to()
+            .to()
     }
 
     #[doc(hidden)]
-    pub fn payload(&mut self) -> Result<Decoder<'static>> {
-        self.field("values").map(Decoder::Value)
+    pub fn variant<D: Js + TryInto<usize>>(
+        &mut self,
+        key: &str,
+        name: &str,
+        variants: &[&str],
+    ) -> Result<usize> {
+        let tag = match self {
+            Self::Value(_) => self.field::<String>(key)?,
+            Self::Bytes(_) => {
+                let index = D::decode(self)?
+                    .try_into()
+                    .map_err(|_| JsError::new("invalid variant index"))?;
+                if index < variants.len() {
+                    return Ok(index);
+                }
+                String::decode(self)?
+            }
+        };
+        variants
+            .iter()
+            .position(|&v| v == tag)
+            .ok_or_else(|| JsError::new(format!("unknown {name} variant `{tag}`")))
+    }
+
+    #[doc(hidden)]
+    pub fn payload<T>(&mut self, read: impl FnOnce(&mut Decoder) -> Result<T>) -> Result<T> {
+        match self {
+            Self::Bytes(_) => read(self),
+            Self::Value(_) => read(&mut Decoder::Value(self.field("values")?)),
+        }
     }
 
     fn take(&mut self) -> Result<JsValue> {

@@ -1,7 +1,7 @@
-//@ ui_dependency(Vec<u32>) -> JsValue
-//@ ui_generic(f64) -> JsValue
-//@ ui_generic(u32) -> JsValue
-//@ ui_pair(u16, bool) -> JsValue
+//@ ui_dependency(Vec<u32>) -> ()
+//@ ui_generic(f64) -> ()
+//@ ui_generic(u32) -> ()
+//@ ui_pair(u16, bool) -> ()
 use rustier::{Js, JsEnv, JsError, js};
 
 fn emit<T: Js>(env: JsEnv, value: T) -> Result<(), JsError> {

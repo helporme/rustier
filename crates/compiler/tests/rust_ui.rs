@@ -12,19 +12,27 @@ use rustier_workspace::{Workspace, WorkspaceOpts};
 fn shape(ty: &Repr) -> String {
     match ty {
         Repr::Scalar(name) => name.to_string(),
+        Repr::UnitEnum(name, variants) => format!("UnitEnum<{name}, {}>", variants.join(", ")),
         Repr::Vec(item) => format!("Vec<{}>", shape(item)),
+        Repr::Set(item) => format!("Set<{}>", shape(item)),
+        Repr::Map(key, value) => format!("Map<{}, {}>", shape(key), shape(value)),
         Repr::Option(item) => format!("Option<{}>", shape(item)),
         Repr::Array(item, n) => format!("[{}; {n}]", shape(item)),
         Repr::Tuple(fields) => format!(
             "({})",
             fields.iter().map(shape).collect::<Vec<_>>().join(", ")
         ),
-        Repr::Object(fields) => {
+        Repr::Object(fields) | Repr::Positional(fields) | Repr::Tagged(_, fields) => {
             let fields = fields
                 .iter()
                 .map(|(key, ty)| format!("{key}: {}", shape(ty)))
-                .collect::<Vec<_>>();
-            format!("{{ {} }}", fields.join(", "))
+                .collect::<Vec<_>>()
+                .join(", ");
+            match ty {
+                Repr::Tagged(tag, _) => format!("Tagged<{tag}, {fields}>"),
+                Repr::Positional(_) => format!("[{fields}]"),
+                _ => format!("{{ {fields} }}"),
+            }
         }
     }
 }

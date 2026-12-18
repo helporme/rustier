@@ -79,15 +79,13 @@ impl JsBuffer {
     /// Returns a handle to the same allocation if `value` is a buffer
     /// registered with this instance, or `None` otherwise.
     pub fn from_js_handle(value: JsValue) -> Option<Self> {
-        let mut fields = [0u64; 3];
-        if !unsafe { __rustier_js_read_buffer(value.as_raw(), &mut fields) } {
-            return None;
-        }
-
-        let [address, byte_len, kind] = fields;
-        let kind = JsBufferKind::from_raw(u32::try_from(kind).ok()?)?;
-        let data = std::ptr::with_exposed_provenance_mut(usize::try_from(address).ok()?);
-        let data = BufferData::new(data, usize::try_from(byte_len).ok()?, kind)?;
+        let mut fields = [0usize; 2];
+        let kind = JsBufferKind::from_raw(unsafe {
+            __rustier_js_read_buffer(value.as_raw(), &mut fields)
+        })?;
+        let [address, byte_len] = fields;
+        let data = std::ptr::with_exposed_provenance_mut(address);
+        let data = BufferData::new(data, byte_len, kind)?;
         Some(Self {
             data,
             state: BufferState::Exposed(value),
@@ -135,11 +133,26 @@ impl JsBuffer {
     /// Returns an error if the runtime cannot create the view. In that
     /// case the buffer retains ownership of its storage.
     pub fn as_js_handle(&mut self, _env: JsEnv) -> Result<JsValue, JsHandleError> {
-        let storage = match &self.state {
-            BufferState::Owned(storage) => storage,
-            BufferState::Exposed(value) => return Ok(value.clone()),
+        self.expose()?;
+        let BufferState::Exposed(value) = &self.state else {
+            unreachable!()
         };
+        Ok(value.clone())
+    }
 
+    #[doc(hidden)]
+    pub fn into_js_handle(mut self, _env: JsEnv) -> Result<JsValue, JsHandleError> {
+        self.expose()?;
+        let BufferState::Exposed(value) = self.state else {
+            unreachable!()
+        };
+        Ok(value)
+    }
+
+    fn expose(&mut self) -> Result<(), JsHandleError> {
+        let BufferState::Owned(storage) = &self.state else {
+            return Ok(());
+        };
         let mut failed = 0;
         let raw = unsafe {
             __rustier_js_attach_buffer(
@@ -157,9 +170,9 @@ impl JsBuffer {
         }
 
         // The registry now holds the allocation layout until either side calls free.
-        let previous = std::mem::replace(&mut self.state, BufferState::Exposed(value.clone()));
+        let previous = std::mem::replace(&mut self.state, BufferState::Exposed(value));
         std::mem::forget(previous);
-        Ok(value)
+        Ok(())
     }
 
     /// Releases the allocation, removing it from the registry if necessary.

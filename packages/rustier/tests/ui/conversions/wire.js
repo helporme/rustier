@@ -5,6 +5,104 @@
 import { expect, test } from 'vitest'
 import { rs } from 'rustier'
 
+test('distinguishes a discarded result from an explicit result for the same body', () => {
+  const calls = []
+  const push = value => calls.push(value)
+  expect(rs`
+    let cb: JsValue = ${push};
+    let _: () = js!(@{cb.clone()}(@{1u32}))?;
+    let result = js!(JsValue; @{cb.clone()}(@{2u32}))?;
+    js!((); @{cb}(@{3u32}))?;
+    Ok(result)
+  `).toBeUndefined()
+  expect(calls).toEqual([1, 2, 3])
+  expect(() => rs`js!((); return 1)`).toThrow('expected null or undefined')
+  expect(() => rs`js!(const id = @{vec![1u32]}; throw new Error("discard failed"))`).toThrow('discard failed')
+})
+
+test('fixed results survive memory growth and a nested typed call during a getter', () => {
+  const input = {
+    a: 10,
+    get b() {
+      return rs`
+        let bytes = vec![1u8; 8 * 1024 * 1024];
+        std::hint::black_box(&bytes);
+        js!(u32; return 42)
+      `
+    },
+  }
+  const read = value => rs`
+    #[derive(Js)]
+    struct Pair { a: u32, b: u32 }
+    let value: JsValue = ${value};
+    let pair = js!(Pair; return @{value})?;
+    Ok(pair.a + pair.b)
+  `
+  expect(read({ a: 1, b: 2 })).toBe(3)
+  expect(read(input)).toBe(52)
+  expect(read({ a: 3, b: 4 })).toBe(7)
+})
+
+test('writes string lengths in UTF-8 bytes across repeated buffer growth', () => {
+  const input = ['', 'a'.repeat(242), '🌱', '東'.repeat(3500), '\uFEFF', '\uD800', 'last']
+  const result = rs`
+    let value: JsValue = ${input};
+    let strings = js!(Vec<String>; return @{value})?;
+    js!(return @{strings})
+  `
+  expect(result).toStrictEqual(input.map(s => s.toWellFormed()))
+})
+
+test('a nested variable-length result cannot overwrite the outer prefix', () => {
+  const echo = input => rs`
+    let value: JsValue = ${input};
+    let values = js!(Vec<String>; return @{value})?;
+    js!(return @{values})
+  `
+  const nested = ['outer', '']
+  Object.defineProperty(nested, '1', {
+    get() {
+      expect(echo(['inner'])).toEqual(['inner'])
+      expect(() => echo(['bad', 1])).toThrow('expected String')
+      return 'tail'
+    },
+  })
+  expect(echo(nested)).toEqual(['outer', 'tail'])
+  expect(echo(['next'])).toEqual(['next'])
+})
+
+test('round-trips maps, sets and tagged variants with named and positional fields', () => {
+  const echo = value => rs`
+    use std::collections::{BTreeMap, BTreeSet};
+    #[derive(Js)]
+    struct Key(u32, String);
+    #[derive(Js)]
+    #[js(tag = "kind")]
+    enum Event {
+      Idle,
+      #[js(rename = "add!")]
+      Add(Key, BTreeSet<u32>),
+      Batch { items: BTreeMap<u32, Vec<String>> },
+    }
+    let value: JsValue = ${value};
+    let events = js!(BTreeMap<String, Event>; return @{value})?;
+    js!(return @{events})
+  `
+  const input = {
+    ['__proto__']: { kind: 'Idle' },
+    add: { kind: 'add!', values: [[1, 'a'], new Set([2, 3])] },
+    batch: { kind: 'Batch', items: new Map([[7, ['🌱'.repeat(512), 'z']]]) },
+  }
+  const output = echo(input)
+  expect(output).toStrictEqual(input)
+  expect(Object.getPrototypeOf(output)).toBe(Object.prototype)
+  expect(() => echo({ x: { kind: 'Unknown' } })).toThrow('unknown Event variant')
+  expect(() => echo({ x: { kind: 'add!', values: [[1, 'a']] } })).toThrow('length')
+  expect(() => echo({ x: { kind: 'add!', values: [[1, 'a'], []] } })).toThrow()
+  expect(() => echo({ x: { kind: 'Batch', items: {} } })).toThrow()
+  expect(() => echo(new Map())).toThrow('expected a record')
+})
+
 test('flat, pointer and heap-backed calls agree on field order and array lengths', () => {
   const result = rs`
     #[derive(Js)]

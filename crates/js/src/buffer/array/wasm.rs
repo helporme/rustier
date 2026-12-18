@@ -1,4 +1,5 @@
 use super::CHUNK_BYTES;
+use crate::convert::bridge::Borrowed;
 use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsValue, js};
 
 pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
@@ -6,6 +7,9 @@ pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
     env: JsEnv,
 ) -> Result<JsValue, JsError> {
     let items = items.as_ref();
+    if items.is_empty() {
+        return js!(return []).at(env);
+    }
     let len = u32::try_from(items.len()).map_err(|_| JsError::new("array too long"))?;
     let ptr = items.as_ptr().expose_provenance() as f64;
     js!(
@@ -36,7 +40,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let offset = items.as_mut_ptr().wrapping_add(start).expose_provenance();
         js!(
             __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                @{value.clone()}, @{base + start as u32}, @{offset as f64}, @{count as u32}
+                @{Borrowed(value)}, @{base + start as u32}, @{offset as f64}, @{count as u32}
             )
         )
         .at(env)?;

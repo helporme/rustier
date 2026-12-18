@@ -16,7 +16,7 @@ mod private {
 pub trait Repr: private::Sealed + 'static {
     /// The fixed number of bytes written by an input, or `None` if it varies.
     /// Memory borrowed through a pointer and length is not counted twice.
-    const BYTE_SIZE: Option<usize>;
+    const BYTE_SIZE: Option<usize> = None;
 
     #[doc(hidden)]
     const OPTIONAL: bool = false;
@@ -47,6 +47,15 @@ pub struct Tagged<const TAG: &'static str, V>(PhantomData<V>);
 pub struct Variant<const KEY: &'static str, F, Rest>(PhantomData<(F, Rest)>);
 #[doc(hidden)]
 pub enum End {}
+#[doc(hidden)]
+pub enum BackRef {}
+#[doc(hidden)]
+pub struct UnitEnum<const NAME: &'static str, V>(PhantomData<V>);
+
+impl<const NAME: &'static str, V: 'static> private::Sealed for UnitEnum<NAME, V> {}
+impl<const NAME: &'static str, V: 'static> Repr for UnitEnum<NAME, V> {
+    const BYTE_SIZE: Option<usize> = Some(4);
+}
 
 macro_rules! fixed {
     ($($ty:ty => $size:expr),+ $(,)?) => {$(
@@ -75,14 +84,11 @@ impl Repr for String {
 
 impl<T: Repr> private::Sealed for Option<T> {}
 impl<T: Repr> Repr for Option<T> {
-    const BYTE_SIZE: Option<usize> = None;
     const OPTIONAL: bool = true;
 }
 
 impl<T: Repr> private::Sealed for Vec<T> {}
-impl<T: Repr> Repr for Vec<T> {
-    const BYTE_SIZE: Option<usize> = None;
-}
+impl<T: Repr> Repr for Vec<T> {}
 
 impl<T: Repr, const N: usize> private::Sealed for [T; N] {}
 impl<T: Repr, const N: usize> Repr for [T; N] {
@@ -114,40 +120,32 @@ impl<F: Repr> Repr for Positional<F> {
 }
 
 impl<T: Repr> private::Sealed for Set<T> {}
-impl<T: Repr> Repr for Set<T> {
-    const BYTE_SIZE: Option<usize> = None;
-}
+impl<T: Repr> Repr for Set<T> {}
 
 impl<K: Repr, V: Repr> private::Sealed for Map<K, V> {}
-impl<K: Repr, V: Repr> Repr for Map<K, V> {
-    const BYTE_SIZE: Option<usize> = None;
-}
+impl<K: Repr, V: Repr> Repr for Map<K, V> {}
 
 impl<const TAG: &'static str, V: 'static> private::Sealed for Tagged<TAG, V> {}
-impl<const TAG: &'static str, V: 'static> Repr for Tagged<TAG, V> {
-    const BYTE_SIZE: Option<usize> = None;
+impl<const TAG: &'static str, V: 'static> Repr for Tagged<TAG, V> {}
+
+const fn tuple_size(mut fields: &[Option<usize>]) -> Option<usize> {
+    let mut total = 0usize;
+    while let [first, rest @ ..] = fields {
+        let Some(size) = first else { return None };
+        let Some(next) = total.checked_add(*size) else {
+            return None;
+        };
+        total = next;
+        fields = rest;
+    }
+    Some(total)
 }
 
 macro_rules! tuples {
     ([$($prev:ident,)*] $next:ident $(, $rest:ident)*) => {
         impl<$($prev: Repr,)* $next: Repr> private::Sealed for ($($prev,)* $next,) {}
         impl<$($prev: Repr,)* $next: Repr> Repr for ($($prev,)* $next,) {
-            const BYTE_SIZE: Option<usize> = {
-                let mut total = 0usize;
-                let mut fixed = true;
-                let sizes = [$($prev::BYTE_SIZE,)* $next::BYTE_SIZE];
-                let mut i = 0;
-                while i < sizes.len() {
-                    if let Some(size) = sizes[i] {
-                        total += size;
-                    } else {
-                        fixed = false;
-                        break;
-                    }
-                    i += 1;
-                }
-                if fixed { Some(total) } else { None }
-            };
+            const BYTE_SIZE: Option<usize> = tuple_size(&[$($prev::BYTE_SIZE,)* $next::BYTE_SIZE]);
         }
         tuples!([$($prev,)* $next,] $($rest),*);
     };

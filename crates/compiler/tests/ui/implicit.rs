@@ -1,5 +1,5 @@
-//@ ui_drop(u8) -> JsValue
-//@ ui_dynamic(bool) -> JsValue
+//@ ui_drop(u8) -> ()
+//@ ui_dynamic(bool) -> ()
 use rustier::{JsEnv, JsError, js};
 
 struct Guard(JsEnv);

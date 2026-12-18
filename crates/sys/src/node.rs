@@ -5,8 +5,20 @@ use napi_sys::{
 };
 
 pub struct HandleScope {
-    env: JsEnv,
+    pub(crate) env: JsEnv,
     raw: napi_handle_scope,
+}
+
+#[derive(Clone, Copy)]
+pub struct LocalValue<'scope> {
+    pub(crate) scope: &'scope HandleScope,
+    pub(crate) raw: napi_sys::napi_value,
+}
+
+impl LocalValue<'_> {
+    pub(crate) fn env(self) -> napi_env {
+        self.scope.env.into_raw() as napi_env
+    }
 }
 
 impl HandleScope {
@@ -34,14 +46,56 @@ impl HandleScope {
         call(|out| unsafe { napi_sys::napi_get_undefined(self.env.into_raw() as napi_env, out) })
     }
 
-    pub fn string(&self, s: &str) -> napi_sys::napi_value {
+    pub fn i64(&self, n: i64) -> napi_sys::napi_value {
         call(|out| unsafe {
-            napi_sys::napi_create_string_utf8(
+            napi_sys::napi_create_bigint_int64(self.env.into_raw() as napi_env, n, out)
+        })
+    }
+
+    pub fn u64(&self, n: u64) -> napi_sys::napi_value {
+        call(|out| unsafe {
+            napi_sys::napi_create_bigint_uint64(self.env.into_raw() as napi_env, n, out)
+        })
+    }
+
+    pub fn i128(&self, n: i128) -> napi_sys::napi_value {
+        self.bigint(n.is_negative(), n.unsigned_abs())
+    }
+
+    pub fn u128(&self, n: u128) -> napi_sys::napi_value {
+        self.bigint(false, n)
+    }
+
+    fn bigint(&self, negative: bool, magnitude: u128) -> napi_sys::napi_value {
+        let words = [magnitude as u64, (magnitude >> 64) as u64];
+        call(|out| unsafe {
+            napi_sys::napi_create_bigint_words(
                 self.env.into_raw() as napi_env,
-                s.as_ptr().cast(),
-                s.len() as isize,
+                negative.into(),
+                words.len(),
+                words.as_ptr(),
                 out,
             )
+        })
+    }
+
+    pub fn string(&self, s: &str) -> napi_sys::napi_value {
+        let env = self.env.into_raw() as napi_env;
+        if s.len() < 256 {
+            return call(|out| unsafe {
+                napi_sys::napi_create_string_utf8(env, s.as_ptr().cast(), s.len() as isize, out)
+            });
+        }
+        if s.is_ascii() {
+            return call(|out| unsafe {
+                napi_sys::napi_create_string_latin1(env, s.as_ptr().cast(), s.len() as isize, out)
+            });
+        }
+
+        let mut units = Vec::with_capacity(s.len());
+        units.extend(s.encode_utf16());
+        call(|out| unsafe {
+            napi_sys::napi_create_string_utf16(env, units.as_ptr(), units.len() as isize, out)
         })
     }
 
@@ -56,6 +110,25 @@ impl HandleScope {
             )
         })
         .map_err(Into::into)
+    }
+
+    pub fn record_args<'a>(
+        &self,
+        input: &[u8],
+        slots: &'a mut [napi_sys::napi_value; 8],
+    ) -> Result<&'a [napi_sys::napi_value], JsHandleError> {
+        let mut bytes = [0; 32];
+        if input.len() > bytes.len() {
+            slots[0] = self.buffer(input)?;
+            return Ok(&slots[..1]);
+        }
+
+        let slots = &mut slots[..input.len().div_ceil(4).max(1)];
+        bytes[..input.len()].copy_from_slice(input);
+        for (slot, word) in slots.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *slot = self.number(u32::from_le_bytes(*word).into());
+        }
+        Ok(slots)
     }
 
     pub fn value(&self, value: &JsValue) -> Result<napi_sys::napi_value, JsHandleError> {
@@ -76,46 +149,46 @@ impl Drop for HandleScope {
     }
 }
 
+#[inline]
+pub fn try_call<T: Default>(
+    operation: impl FnOnce(*mut T) -> napi_status,
+) -> Result<T, napi_status> {
+    let mut output = T::default();
+    match operation(&mut output) {
+        Status::napi_ok => Ok(output),
+        status => Err(status),
+    }
+}
+
 pub fn checked<T: Default>(
     js: JsEnv,
     operation: impl FnOnce(*mut T) -> napi_status,
 ) -> Result<T, JsValue> {
-    let mut output = T::default();
-    let status = operation(&mut output);
+    try_call(operation).map_err(|status| exception(js, status))
+}
 
-    if status == Status::napi_ok {
-        return Ok(output);
-    }
-
+#[cold]
+fn exception(js: JsEnv, status: napi_status) -> JsValue {
     let env = js.into_raw() as napi_env;
     let pending = call(|result| unsafe { napi_is_exception_pending(env, result) });
 
     if pending {
         let exception = call(|result| unsafe { napi_get_and_clear_last_exception(env, result) });
 
-        return Err(unsafe { JsValue::from_napi_value(exception as usize, js) });
+        return unsafe { JsValue::from_napi_value(exception as usize, js) };
     }
 
     if status == Status::napi_no_external_buffers_allowed {
-        return Err(JsValue::type_error(
-            js,
-            "external buffers are not supported",
-        ));
+        return JsValue::type_error(js, "external buffers are not supported");
     }
 
-    Err(JsValue::type_error(
+    JsValue::type_error(
         js,
         &format!("Node-API operation failed with status {status}"),
-    ))
+    )
 }
 
 pub fn call<T: Default>(operation: impl FnOnce(*mut T) -> napi_status) -> T {
-    let mut output = T::default();
-    let status = operation(&mut output);
-
-    if status != Status::napi_ok {
-        panic!("Node-API operation failed with status {status}");
-    }
-
-    output
+    try_call(operation)
+        .unwrap_or_else(|status| panic!("Node-API operation failed with status {status}"))
 }

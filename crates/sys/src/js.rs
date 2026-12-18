@@ -77,11 +77,14 @@ impl JsValue {
     /// Returns the bigint as an `i128`, or `None` if the value is not a
     /// bigint or is outside the range of `i128`.
     pub fn as_i128(&self) -> Option<i128> {
-        let (negative, magnitude) = self.bigint_parts()?;
-        if negative && magnitude == i128::MIN.unsigned_abs() {
-            return Some(i128::MIN);
-        }
-        let value = i128::try_from(magnitude).ok()?;
-        Some(if negative { -value } else { value })
+        signed_bigint(self.bigint_parts()?)
     }
+}
+
+fn signed_bigint((negative, magnitude): (bool, u128)) -> Option<i128> {
+    if negative && magnitude == i128::MIN.unsigned_abs() {
+        return Some(i128::MIN);
+    }
+    let value = i128::try_from(magnitude).ok()?;
+    Some(if negative { -value } else { value })
 }

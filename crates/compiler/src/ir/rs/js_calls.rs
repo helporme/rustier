@@ -1,7 +1,7 @@
 use ra_ap_base_db::Crate;
-use ra_ap_hir::{InFile, ModuleDef, ScopeDef, Semantics};
+use ra_ap_hir::{InFile, Semantics};
 use ra_ap_hir_def::{
-    DefWithBodyId, MacroId, ModuleDefId, TypeAliasId,
+    DefWithBodyId, MacroId, ModuleDefId,
     expr_store::ExpressionStore,
     nameres::crate_def_map,
     signatures::{ConstSignature, FunctionSignature, StaticFlags, StaticSignature},
@@ -9,12 +9,12 @@ use ra_ap_hir_def::{
 use ra_ap_hir_ty::{
     InferenceResult,
     next_solver::{
-        AliasTy, AliasTyKind, DbInterner, EarlyBinder, GenericArgs, Ty, TyKind, TypingMode,
+        DbInterner, EarlyBinder, GenericArgs, Ty, TypingMode,
         infer::{DbInternerInferExt, traits::ObligationCause},
         obligation_ctxt::ObligationCtxt,
     },
 };
-use ra_ap_syntax::{AstNode, AstPtr, WalkEvent, ast};
+use ra_ap_syntax::{AstNode, AstPtr, WalkEvent, ast, ast::HasArgList};
 
 use super::{JsMacroSrc, RsModule, RsProgram};
 use crate::db::Db;
@@ -22,28 +22,8 @@ use crate::db::Db;
 impl RsProgram {
     /// Finds occurrences in the virtual crate used to type-check an inline Rust body.
     pub(crate) fn probe_js_calls(self, db: &dyn Db, probe: Crate) -> Vec<JsMacroSrc<'_>> {
-        let inline = self.rustier_module(db).and_then(|root| {
-            root.scope(db, None).into_iter().find_map(|(name, def)| {
-                let ScopeDef::ModuleDef(ModuleDef::Module(module)) = def else {
-                    return None;
-                };
-                if name.as_str() != "__private" {
-                    return None;
-                }
-                module
-                    .scope(db, None)
-                    .into_iter()
-                    .find_map(|(name, def)| match def {
-                        ScopeDef::ModuleDef(ModuleDef::Macro(mac))
-                            if name.as_str() == "__js_in_rs" =>
-                        {
-                            Some(mac)
-                        }
-                        _ => None,
-                    })
-            })
-        });
-        let definitions = [inline, self.js_macro_definition(db)]
+        let symbols = self.js_symbols(db);
+        let definitions = [symbols.inline, symbols.mac]
             .map(|mac| mac.map(|mac| MacroId::from(mac).definition(db)));
         let modules = crate_def_map(db, probe);
         let mut sites = Vec::new();
@@ -164,49 +144,26 @@ impl<'db> JsMacroSrc<'db> {
         db: &'db dyn Db,
         program: RsProgram,
         args: GenericArgs<'db>,
-    ) -> Option<(Vec<Option<Ty<'db>>>, Option<Ty<'db>>)> {
+    ) -> Option<(Vec<Ty<'db>>, Ty<'db>)> {
         let sema = Semantics::new_dyn(db);
         let ptr = self.call(db);
         let call = sema.to_node(ptr);
         let owner = self.body(db);
         let (_, map) = ExpressionStore::with_source_map(db, owner.into());
-        let file = map.expansion(InFile::new(ptr.file_id, &call))?.into();
-        let expansion = sema.parse_or_expand(file);
-        let root = expansion.descendants().find_map(ast::Expr::cast)?;
-        let (file, root) = if let ast::Expr::MacroExpr(forward) = root {
-            let call = forward.macro_call()?;
-            let inner = map.expansion(InFile::new(file, &call))?.into();
+        let expand = |file, call: &ast::MacroCall| {
+            let file = map.expansion(InFile::new(file, call))?.into();
             let expr = sema
-                .parse_or_expand(inner)
+                .parse_or_expand(file)
                 .descendants()
                 .find_map(ast::Expr::cast)?;
-            (inner, expr)
-        } else {
-            (file, root)
+            Some((file, expr))
         };
-        let capture = match root {
-            ast::Expr::MatchExpr(expr) => expr,
-            ast::Expr::MethodCallExpr(at) => ast::MatchExpr::cast(at.receiver()?.syntax().clone())?,
-            _ => return None,
-        };
-        let inputs = ast::TupleExpr::cast(capture.expr()?.syntax().clone())?;
-        let repr = TypeAliasId::from(program.js_repr(db)?);
-        let inference = InferenceResult::of(db, owner);
-        let interner = DbInterner::new_with(db, program.root(db));
-        let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
-        let env = db.trait_environment(owner.generic_def(db));
-        let expr_ty = |arg: ast::Expr| {
-            let id = map.node_expr(InFile::new(file, &arg))?;
-            let ty = inference.expr_or_pat_ty(id);
-            Some(if args.is_empty() {
-                ty
-            } else {
-                EarlyBinder::bind(ty)
-                    .instantiate(interner, args)
-                    .skip_norm_wip()
-            })
-        };
-        let output = capture
+        let (mut file, mut root) = expand(ptr.file_id, &call)?;
+        if let ast::Expr::MacroExpr(forward) = &root {
+            (file, root) = expand(file, &forward.macro_call()?)?;
+        }
+        let capture = root.syntax().descendants().find_map(ast::MatchExpr::cast)?;
+        let invoke = capture
             .match_arm_list()?
             .syntax()
             .descendants()
@@ -215,40 +172,38 @@ impl<'db> JsMacroSrc<'db> {
                 matches!(call.expr(), Some(ast::Expr::PathExpr(path)) if
                     path.path().and_then(|path| path.segment()?.name_ref())
                         .is_some_and(|name| name.text() == "invoke"))
-            })
-            .and_then(|call| expr_ty(call.into()))
-            .and_then(|result| result.as_adt()?.1.types().next());
+            })?;
 
-        let normalize = |ty: Ty<'db>| {
-            if let Some((inner, _, _)) = ty.as_reference() {
-                return (program.is_js_value(db, inner)
-                    || matches!(inner.inner().internee, TyKind::Str))
-                .then_some(inner);
-            }
-            if ty.references_non_lt_error() {
-                return None;
-            }
-
-            let projection = AliasTy::new(
-                interner,
-                AliasTyKind::Projection {
-                    def_id: repr.into(),
-                },
-                [ty],
-            );
+        let inference = InferenceResult::of(db, owner);
+        let interner = DbInterner::new_with(db, program.root(db));
+        let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
+        let env = db.trait_environment(owner.generic_def(db));
+        let shape = |expr: ast::Expr| {
+            let id = map.node_expr(InFile::new(file, &expr))?;
+            let ty = inference.expr_or_pat_ty(id).as_adt()?.1.types().nth(1)?;
+            let ty = if args.is_empty() {
+                ty
+            } else {
+                EarlyBinder::bind(ty)
+                    .instantiate(interner, args)
+                    .skip_norm_wip()
+            };
             ObligationCtxt::new(&infcx)
-                .deeply_normalize(
-                    &ObligationCause::dummy(),
-                    env,
-                    Ty::new(interner, TyKind::Alias(projection)),
-                )
+                .deeply_normalize(&ObligationCause::dummy(), env, ty)
                 .ok()
+                .filter(|ty| !ty.references_non_lt_error())
         };
-        let inputs = inputs
-            .fields()
-            .map(|arg| expr_ty(arg).and_then(normalize))
-            .collect();
+        let inputs = ast::TupleExpr::cast(capture.expr()?.syntax().clone())?;
+        let mut params = invoke.arg_list()?.args().skip(1);
+        let mut fields = shape(params.next()?)?;
+        let output = shape(params.next()?)?;
+        let mut types = Vec::new();
+        for _ in inputs.fields() {
+            let pair = fields.as_tuple()?;
+            types.push(pair[0]);
+            fields = pair[1];
+        }
 
-        Some((inputs, output.and_then(normalize)))
+        Some((types, output))
     }
 }

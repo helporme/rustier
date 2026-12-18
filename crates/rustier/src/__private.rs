@@ -1,13 +1,16 @@
 //! Internal interface used by generated bridge code and macro expansions.
 
-pub use rustier_js::__private::{Adapter, Call, Reply, RustHandle, Slot, add, invoke, scalar};
+pub use rustier_js::__private::{
+    Adapter, Call, DefaultShape, Probe, Recursive, Reply, RustHandle, Slot, UnitEnum, add, invoke,
+    scalar,
+};
 pub use rustier_js_proc::__js_in_rs;
 pub use rustier_sys::JsValue as SysValue;
 pub use rustier_sys::abi::TransportError;
 #[cfg(not(target_family = "wasm"))]
 pub use rustier_sys::abi::{
-    NodeFunction, allocate_buffer, allocate_static_data, env_from_raw, free_buffer,
-    into_napi_value, napi_sys, static_data, throw_error,
+    HandleScope, NodeFunction, allocate_buffer, allocate_static_data, env_from_raw, free_buffer,
+    free_local_buffer, into_napi_value, napi_sys, static_data, throw_error,
 };
 #[cfg(target_family = "wasm")]
 pub use rustier_sys::abi::{

@@ -129,53 +129,55 @@ impl<'a> Product<'a> {
     }
 
     fn add_bounds(&mut self, name: &Ident, generics: &mut Generics, rt: &TokenStream) {
+        let generic = !generics.params.is_empty();
+        let mut refs = FieldTypes {
+            container: name,
+            params: generics.type_params().map(|p| p.ident.clone()).collect(),
+            recursive: false,
+            used: Vec::new(),
+        };
+        let bounds = &mut generics.make_where_clause().predicates;
         for Field { ty, mode, .. } in &mut self.fields {
-            let bound = match mode {
-                Mode::Skip => quote!(::core::default::Default),
-                _ => quote!(#rt::Js),
-            };
-            if matches!(mode, Mode::Convert) {
-                let mut refs = FieldTypes {
-                    container: name,
-                    recursive: false,
-                    params: generics.type_params().map(|p| &p.ident).collect(),
-                    used: Vec::new(),
-                };
-                refs.visit_type(ty);
-                if refs.recursive {
-                    *mode = Mode::Recursive;
-                    let used = refs.used;
-                    generics
-                        .make_where_clause()
-                        .predicates
-                        .push(parse_quote!(#ty: 'static));
-                    for param in used {
-                        generics
-                            .make_where_clause()
-                            .predicates
-                            .push(parse_quote!(#param: #bound));
-                    }
-                    continue;
+            if matches!(mode, Mode::Skip) {
+                if generic {
+                    bounds.push(parse_quote!(#ty: ::core::default::Default));
                 }
+                continue;
             }
-            if !generics.params.is_empty() {
-                generics
-                    .make_where_clause()
-                    .predicates
-                    .push(parse_quote!(#ty: #bound));
+
+            refs.recursive = false;
+            refs.used.clear();
+            refs.visit_type(ty);
+            if refs.recursive {
+                *mode = Mode::Recursive;
+                bounds.push(parse_quote!(#ty: 'static));
+                for param in &refs.used {
+                    bounds.push(parse_quote!(#param: #rt::Js));
+                }
+            } else if generic {
+                bounds.push(parse_quote!(#ty: #rt::Js));
             }
         }
     }
 
-    fn representation(&self, rt: &TokenStream) -> TokenStream {
+    fn included(&self) -> impl Iterator<Item = &Field<'a>> {
+        self.fields.iter().filter(|f| !matches!(f.mode, Mode::Skip))
+    }
+
+    fn representation(
+        &self,
+        rt: &TokenStream,
+        mut recursive: Option<&mut Recursion>,
+    ) -> TokenStream {
         let fields: Vec<_> = self
             .fields
             .iter()
             .filter_map(|Field { ty, mode, key, .. }| {
-                let repr = match mode {
-                    Mode::Skip => return None,
-                    Mode::Recursive => quote!(#rt::repr::Handle),
-                    Mode::Convert => quote!(<#ty as #rt::Js>::Repr),
+                let repr = match (&mut recursive, mode) {
+                    (Some(plan), _) => plan.field(ty, mode, rt)?,
+                    (None, Mode::Skip) => return None,
+                    (None, Mode::Recursive) => quote!(#rt::repr::Handle),
+                    (None, Mode::Convert) => quote!(<#ty as #rt::Js>::Repr),
                 };
                 Some(quote!(#rt::repr::Field<#key, #repr>))
             })
@@ -194,29 +196,25 @@ impl<'a> Product<'a> {
         quote!(#wrapper<#ty>)
     }
 
-    fn size(&self, rt: &TokenStream) -> TokenStream {
-        let sizes = self.fields.iter().filter_map(
-            |Field {
-                 mode, member, ty, ..
-             }| match mode {
-                Mode::Skip => None,
-                Mode::Recursive => Some(quote!(4usize)),
-                Mode::Convert => Some(quote!(<#ty as #rt::Js>::byte_size(&self.#member)?)),
-            },
-        );
+    fn size(&self, rt: &TokenStream, initial: TokenStream) -> TokenStream {
+        let sizes = self.included().map(|field| {
+            let Field { binding, ty, .. } = field;
+            if matches!(field.mode, Mode::Recursive) {
+                quote!(4usize)
+            } else {
+                quote!(<#ty as #rt::Js>::byte_size(#binding)?)
+            }
+        });
         quote! {
-            if let Some(size) = <Self::Repr as #rt::Repr>::BYTE_SIZE { return Ok(size); }
-            let mut size = 0usize;
-            #(size = #rt::__private::add(size, #sizes)?;)*
+            let size = #initial;
+            #(let size = #rt::__private::add(size, #sizes)?;)*
             Ok(size)
         }
     }
 
     fn write(&self) -> TokenStream {
         let fields = self
-            .fields
-            .iter()
-            .filter(|field| !matches!(field.mode, Mode::Skip))
+            .included()
             .map(|Field { key, binding, .. }| quote!(out.field(#key, #binding)?;));
         let start = if self.positional {
             quote!(out.array()?;)
@@ -227,54 +225,99 @@ impl<'a> Product<'a> {
     }
 
     fn pattern(&self, ctor: &TokenStream) -> TokenStream {
-        let fields = self.fields.iter().map(
-            |Field {
-                 member,
-                 binding,
-                 mode,
-                 ..
-             }| match mode {
-                Mode::Skip => quote!(#member: _),
-                _ => quote!(#member: #binding),
-            },
-        );
-        quote!(#ctor { #(#fields),* })
+        let fields = self.included().map(|field| {
+            let Field {
+                member, binding, ..
+            } = field;
+            quote!(#member: #binding)
+        });
+        quote!(#ctor { #(#fields,)* .. })
     }
 
     fn read(&self, ctor: &TokenStream) -> TokenStream {
-        let len = self
-            .fields
-            .iter()
-            .filter(|f| !matches!(f.mode, Mode::Skip))
-            .count();
         let check = if self.positional {
+            let len = self.included().count();
             quote!(input.array(#len)?;)
         } else {
             quote!(input.object()?;)
         };
-        let fields = self.fields.iter().map(
-            |Field {
-                 member,
-                 key,
-                 ty,
-                 mode,
-                 ..
-             }| {
-                let expr = match mode {
-                    Mode::Skip => quote!(::core::default::Default::default()),
-                    _ => quote!(input.field::<#ty>(#key)?),
-                };
-                quote!(#member: #expr)
-            },
-        );
+        let fields = self.fields.iter().map(|field| {
+            let Field {
+                member, key, ty, ..
+            } = field;
+            match field.mode {
+                Mode::Skip => quote!(#member: ::core::default::Default::default()),
+                _ => quote!(#member: input.field::<#ty>(#key)?),
+            }
+        });
         quote!(#check Ok(#ctor { #(#fields),* }))
+    }
+}
+
+#[derive(Default)]
+struct Recursion {
+    found: bool,
+    unsupported: bool,
+    checks: Vec<TokenStream>,
+    bounds: Vec<TokenStream>,
+}
+
+impl Recursion {
+    fn field(&mut self, ty: &Type, mode: &Mode, rt: &TokenStream) -> Option<TokenStream> {
+        let (expected, shape) = match mode {
+            Mode::Skip => {
+                self.unsupported = true;
+                return None;
+            }
+            Mode::Recursive => {
+                self.found = true;
+                let Some(link) = Self::link(ty, rt) else {
+                    self.unsupported = true;
+                    return None;
+                };
+                link
+            }
+            Mode::Convert => {
+                self.bounds.push(quote!(#ty));
+                let repr = quote!(<#ty as #rt::Js>::Repr);
+                (repr.clone(), repr)
+            }
+        };
+        self.checks.push(quote!(
+            ::core::any::TypeId::of::<#ty>() == ::core::any::TypeId::of::<#expected>()
+        ));
+        Some(shape)
+    }
+
+    fn link(ty: &Type, rt: &TokenStream) -> Option<(TokenStream, TokenStream)> {
+        let Type::Path(path) = ty else { return None };
+        let segment = path.path.segments.last()?;
+        let wrapper = match segment.ident.to_string().as_str() {
+            "Box" => quote!(::std::boxed::Box),
+            "Option" => quote!(::core::option::Option),
+            "Vec" => quote!(::std::vec::Vec),
+            _ => return Some((quote!(Self), quote!(#rt::repr::BackRef))),
+        };
+        let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
+            return None;
+        };
+        let syn::GenericArgument::Type(inner) = args.args.first()? else {
+            return None;
+        };
+        let (expected, shape) = Self::link(inner, rt)?;
+        let shape = if segment.ident == "Box" {
+            shape
+        } else {
+            quote!(#wrapper<#shape>)
+        };
+        Some((quote!(#wrapper<#expected>), shape))
     }
 }
 
 struct FieldTypes<'a> {
     container: &'a Ident,
     recursive: bool,
-    params: HashSet<&'a Ident>,
+    params: HashSet<Ident>,
     used: Vec<Ident>,
 }
 
@@ -324,7 +367,9 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
     };
     let mut generics = input.generics;
     let ident = input.ident;
-    let (repr, size, write, read) = match input.data {
+    let mut recursion = Recursion::default();
+    let mut unit = TokenStream::new();
+    let (repr, shape, size, write, read) = match input.data {
         Data::Union(_) => {
             return Err(Error::new(
                 ident.span(),
@@ -336,9 +381,19 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
             product.add_bounds(&ident, &mut generics, &rt);
             let pattern = product.pattern(&quote!(Self));
             let write = product.write();
+            let size = product.size(&rt, quote!(0usize));
+            let shape = product
+                .included()
+                .any(|f| matches!(f.mode, Mode::Recursive))
+                .then(|| product.representation(&rt, Some(&mut recursion)));
             (
-                product.representation(&rt),
-                product.size(&rt),
+                product.representation(&rt, None),
+                quote!(#shape),
+                quote! {
+                    if let Some(size) = <Self::Repr as #rt::Repr>::BYTE_SIZE { return Ok(size); }
+                    let #pattern = self;
+                    #size
+                },
                 quote!(let #pattern = self; #write Ok(())),
                 product.read(&quote!(Self)),
             )
@@ -354,7 +409,15 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
             let mut sizes = Vec::new();
             let mut reads = Vec::new();
             let mut repr = quote!(#rt::repr::End);
-            for v in data.variants.iter().rev() {
+            let mut shape = quote!(#rt::repr::End);
+            let mut tags = Vec::new();
+            let indexed = !tagged && (1..=64).contains(&data.variants.len());
+            let index_ty = match data.variants.len() {
+                0..=255 => quote!(u8),
+                256..=65535 => quote!(u16),
+                _ => quote!(u32),
+            };
+            for (index, v) in data.variants.iter().enumerate().rev() {
                 let name = case.name(&v.ident, attrs(&v.attrs, &["rename"])?.get("rename"));
                 if !names.insert(name.clone()) {
                     return Err(Error::new(
@@ -365,6 +428,9 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
                 let variant = &v.ident;
                 let ctor = quote!(Self::#variant);
                 if !tagged {
+                    if indexed {
+                        repr = quote!(#rt::repr::Variant<#name, (), #repr>);
+                    }
                     writes.push(quote!(#ctor => out.write_str(#name)));
                     sizes.push(quote!(#ctor => Ok(4 + #name.len())));
                     reads.push(quote!(#name => Ok(#ctor)));
@@ -373,53 +439,102 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
                 let mut product = Product::parse(&v.fields, &case, Some(tag))?;
                 product.add_bounds(&ident, &mut generics, &rt);
                 let pat = product.pattern(&ctor);
-                let ty = product.representation(&rt);
+                let ty = product.representation(&rt, None);
                 repr = quote!(#rt::repr::Variant<#name, #ty, #repr>);
+                let wire = product.representation(&rt, Some(&mut recursion));
+                shape = quote!(#rt::repr::Variant<#name, #wire, #shape>);
+                let size = product.size(&rt, quote!(::core::mem::size_of::<#index_ty>()));
+                sizes.push(quote!(#pat => { #size }));
                 let fields = product.write();
                 let body = if product.positional {
                     quote!(out.object()?; out.payload(|out| { #fields Ok(()) })?;)
                 } else {
                     fields
                 };
-                writes.push(quote!(#pat => { #body out.tag(#tag, #name) }));
-                let payload = product
-                    .positional
-                    .then(|| quote!(let input = &mut input.payload()?;));
+                writes.push(
+                    quote!(#pat => out.variant(#index as #index_ty, #tag, #name, |out| {
+                        #body
+                        Ok(())
+                    })),
+                );
                 let construct = product.read(&ctor);
-                reads.push(quote!(#name => { #payload #construct }));
+                let read = if product.positional {
+                    quote!(input.payload(|input| { #construct }))
+                } else {
+                    quote!({ #construct })
+                };
+                reads.push(quote!(#index => #read));
+                tags.push(name);
             }
-            let source = if tagged {
-                quote!(input.field::<::std::string::String>(#tag)?)
-            } else {
-                quote!(<::std::string::String as #rt::Js>::decode(input)?)
-            };
-            let read = quote!(match #source.as_str() {
-                #(#reads,)*
-                unknown => Err(#rt::JsError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
-            });
             let write = quote!(match self { #(#writes,)* });
             if tagged {
+                tags.reverse();
                 (
                     quote!(#rt::repr::Tagged<#tag, #repr>),
-                    quote!(Ok(4)),
+                    quote!(#rt::repr::Tagged<#tag, #shape>),
+                    quote!(match self { #(#sizes,)* }),
                     write,
-                    read,
+                    quote!(match input.variant::<#index_ty>(#tag, stringify!(#ident), &[#(#tags),*])? {
+                        #(#reads,)*
+                        _ => unreachable!(),
+                    }),
                 )
             } else {
+                if indexed {
+                    let variants = data.variants.iter().map(|v| &v.ident).collect::<Vec<_>>();
+                    let indices = (0..data.variants.len() as u32).collect::<Vec<_>>();
+                    let (imp, args, where_) = generics.split_for_impl();
+                    unit = quote! {
+                        unsafe impl #imp #rt::__private::UnitEnum for #ident #args #where_ {
+                            type Names = #rt::repr::UnitEnum<{stringify!(#ident)}, #repr>;
+                            fn index(&self) -> u32 {
+                                match self { #(Self::#variants => #indices,)* }
+                            }
+                            fn from_index(index: u32) -> ::core::result::Result<Self, #rt::JsError> {
+                                match index {
+                                    #(#indices => Ok(Self::#variants),)*
+                                    _ => Err(#rt::JsError::new("invalid variant index")),
+                                }
+                            }
+                        }
+                    };
+                }
                 (
                     quote!(::std::string::String),
+                    TokenStream::new(),
                     quote!(match <Self::Repr as #rt::Repr>::BYTE_SIZE {
                         Some(size) => Ok(size),
                         None => match self { #(#sizes,)* },
                     }),
                     write,
-                    read,
+                    quote!(match <::std::string::String as #rt::Js>::decode(input)?.as_str() {
+                        #(#reads,)*
+                        unknown => Err(#rt::JsError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
+                    }),
                 )
             }
         }
     };
     let (imp, args, where_) = generics.split_for_impl();
+    let recursive = (recursion.found && !recursion.unsupported).then(|| {
+        let mut bounds = generics.clone();
+        let predicates = &mut bounds.make_where_clause().predicates;
+        predicates.push(parse_quote!(Self: 'static));
+        for ty in recursion.bounds {
+            predicates.push(parse_quote!(#ty: 'static));
+        }
+        let (imp, args, where_) = bounds.split_for_impl();
+        let checks = recursion.checks;
+        quote! {
+            unsafe impl #imp #rt::__private::Recursive for #ident #args #where_ {
+                type Shape = #shape;
+                fn supported() -> bool { #(#checks)&&* }
+            }
+        }
+    });
     Ok(quote! {
+        #unit
+        #recursive
         unsafe impl #imp #rt::Js for #ident #args #where_ {
             type Repr = #repr;
 

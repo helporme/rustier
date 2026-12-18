@@ -10,7 +10,9 @@
 mod allocation;
 mod array;
 
-use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsValue, convert::bridge::Argument};
+use crate::{
+    Decoder, Encoder, Js, JsEnv, JsError, JsValue, convert::bridge::Argument, value::IntoValue,
+};
 pub use allocation::Allocation;
 pub use array::{read_array, write_array};
 use rustier_sys::buffer as buffer_imp;
@@ -357,11 +359,17 @@ impl<T: JsBufferElement> ToJsBuffer<T> for &[T] {
     }
 }
 
+impl<T: JsBufferElement> IntoValue for JsBuffer<T> {
+    fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
+        Ok(self.inner.into_js_handle(env.into())?.into())
+    }
+}
+
 unsafe impl<T: JsBufferElement> Js for JsBuffer<T> {
     type Repr = crate::repr::Handle;
 
-    fn encode(mut self, out: &mut Encoder) -> Result<(), JsError> {
-        out.value(self.as_js(out.env)?)
+    fn encode(self, out: &mut Encoder) -> Result<(), JsError> {
+        out.value(self.into_value(out.env)?)
     }
 
     fn decode(input: &mut Decoder) -> Result<Self, JsError> {

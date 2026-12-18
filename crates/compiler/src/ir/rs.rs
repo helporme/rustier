@@ -1,7 +1,7 @@
 //! Rust modules in the active analysis workspace.
 
 use ra_ap_base_db::Crate;
-use ra_ap_hir::{InFile, ModuleDef, ScopeDef};
+use ra_ap_hir::{Adt, InFile, Macro, Module, ModuleDef, ScopeDef};
 use ra_ap_hir_def::DefWithBodyId;
 use ra_ap_syntax::{AstPtr, ast};
 use std::collections::HashSet;
@@ -16,6 +16,14 @@ mod js_calls;
 #[salsa::interned(no_lifetime)]
 pub struct RsProgram {
     pub root: Crate,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, salsa::Update)]
+pub(crate) struct JsSymbols {
+    pub mac: Option<Macro>,
+    pub inline: Option<Macro>,
+    pub repr: Option<Module>,
+    value: Option<ra_ap_hir_def::StructId>,
 }
 
 #[salsa::tracked]
@@ -60,61 +68,45 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    pub(crate) fn rustier_module(self, db: &dyn Db) -> Option<ra_ap_hir::Module> {
-        ra_ap_hir::Crate::from(self.root(db))
+    pub(crate) fn js_symbols(self, db: &dyn Db) -> JsSymbols {
+        let mut symbols = JsSymbols::default();
+        let Some(dep) = ra_ap_hir::Crate::from(self.root(db))
             .dependencies(db)
             .into_iter()
             .find(|dep| dep.name.as_str() == "rustier")
-            .map(|dep| dep.krate.root_module(db))
-    }
-
-    #[salsa::tracked]
-    pub fn js_macro_definition(self, db: &dyn Db) -> Option<ra_ap_hir::Macro> {
-        self.rustier_module(db)?
-            .scope(db, None)
-            .into_iter()
-            .find_map(|(name, def)| match def {
-                ScopeDef::ModuleDef(ModuleDef::Macro(mac)) if name.as_str() == "js" => Some(mac),
-                _ => None,
-            })
-    }
-
-    #[salsa::tracked]
-    fn js_value_struct(self, db: &dyn Db) -> Option<ra_ap_hir_def::StructId> {
-        self.rustier_module(db)?
-            .scope(db, None)
-            .into_iter()
-            .find_map(|(name, def)| match def {
-                ScopeDef::ModuleDef(ModuleDef::Adt(ra_ap_hir::Adt::Struct(s)))
-                    if name.as_str() == "JsValue" =>
-                {
-                    Some(s.into())
+        else {
+            return symbols;
+        };
+        for (name, def) in dep.krate.root_module(db).scope(db, None) {
+            let ScopeDef::ModuleDef(def) = def else {
+                continue;
+            };
+            match (name.as_str(), def) {
+                ("js", ModuleDef::Macro(mac)) => symbols.mac = Some(mac),
+                ("JsValue", ModuleDef::Adt(Adt::Struct(s))) => symbols.value = Some(s.into()),
+                ("repr", ModuleDef::Module(m)) => symbols.repr = Some(m),
+                ("__private", ModuleDef::Module(m)) => {
+                    for (name, def) in m.scope(db, None) {
+                        if name.as_str() == "__js_in_rs"
+                            && let ScopeDef::ModuleDef(ModuleDef::Macro(mac)) = def
+                        {
+                            symbols.inline = Some(mac);
+                        }
+                    }
                 }
-                _ => None,
-            })
+                _ => {}
+            }
+        }
+        symbols
+    }
+
+    pub fn js_macro_definition(self, db: &dyn Db) -> Option<Macro> {
+        self.js_symbols(db).mac
     }
 
     pub(crate) fn is_js_value(self, db: &dyn Db, ty: ra_ap_hir_ty::next_solver::Ty<'_>) -> bool {
         matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
-            if Some(id) == self.js_value_struct(db))
-    }
-
-    #[salsa::tracked]
-    pub(crate) fn js_repr(self, db: &dyn Db) -> Option<ra_ap_hir::TypeAlias> {
-        let trait_ = self
-            .rustier_module(db)?
-            .scope(db, None)
-            .into_iter()
-            .find_map(|(name, def)| match def {
-                ScopeDef::ModuleDef(ModuleDef::Trait(t)) if name.as_str() == "Js" => Some(t),
-                _ => None,
-            })?;
-
-        trait_
-            .items(db)
-            .into_iter()
-            .filter_map(|item| item.as_type_alias())
-            .find(|ty| ty.name(db).as_str() == "Repr")
+            if Some(id) == self.js_symbols(db).value)
     }
 
     /// A virtual source file analyzed with this program's dependencies, target and cfg.

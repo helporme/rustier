@@ -171,6 +171,7 @@ pub struct JsMacro<'db> {
     #[returns(ref)]
     pub body: String,
     pub input_count: usize,
+    pub output: rustier_js_syntax::JsOutput,
 }
 
 #[salsa::tracked]
@@ -178,7 +179,7 @@ impl<'db> JsMacro<'db> {
     /// The link name used by both the proc macro and generated glue.
     #[salsa::tracked(returns(ref))]
     pub fn symbol(self, db: &'db dyn Db) -> String {
-        rustier_js_syntax::symbol(self.body(db))
+        self.output(db).symbol(self.body(db))
     }
 }
 

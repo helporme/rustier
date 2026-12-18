@@ -2,8 +2,9 @@
   const values = [];
   let next = 0;
   let memory;
+  let fixedView;
+  let memoryBytes;
   let encoder;
-  let decoder;
   let pendingError;
 
   function __rustier_js_set_error(ptr, len) {
@@ -81,9 +82,9 @@
   }
 
   function stringFromMemory(ptr, len) {
-    decoder ??= new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
-    return decoder.decode(bytes);
+    const buffer = memory.buffer;
+    if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
+    return __rustier_decode_text(memoryBytes, memoryIndex(ptr), memoryIndex(len));
   }
 
   function __rustier_js_new_string(ptr, len) {
@@ -147,13 +148,34 @@
     return __rustier_js_insert(encoder.encode(values[handle >>> 0]));
   }
 
+  function __rustier_js_string_into(handle, ptr, len, failed) {
+    try {
+      const value = values[handle >>> 0];
+      const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
+      encoder ??= new TextEncoder();
+      const { read, written } = encoder.encodeInto(value, bytes);
+      if (read !== value.length || written > bytes.length) throw new RangeError("record too large");
+      return written;
+    } catch (error) {
+      return valueResult(failed, error, 1);
+    }
+  }
+
   function __rustier_js_buffer_length(handle) {
     return values[handle >>> 0].length;
   }
 
   function __rustier_js_buffer_copy(handle, ptr, len) {
-    const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
-    bytes.set(values[handle >>> 0]);
+    const source = values[handle >>> 0];
+    const offset = memoryIndex(ptr);
+    const length = memoryIndex(len);
+    const buffer = memory.buffer;
+    if (length <= 64 && source.length === length) {
+      if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
+      for (let i = 0; i < length; i++) memoryBytes[offset + i] = source[i];
+    } else {
+      new Uint8Array(buffer, offset, length).set(source);
+    }
   }
 
   function __rustier_js_attach_buffer(kind, count, address, capacityBytes, align, failed) {
@@ -170,14 +192,19 @@
 
   function __rustier_js_read_buffer(handle, ptr) {
     const allocation = __rustier_get_buffer(values[handle >>> 0]);
-    if (allocation === undefined) return false;
+    if (allocation === undefined) return -1;
 
     const offset = memoryIndex(ptr);
-    const view = new DataView(memory.buffer);
-    view.setBigUint64(offset, BigInt(allocation.offset), true);
-    view.setBigUint64(offset + 8, BigInt(allocation.bytes), true);
-    view.setBigUint64(offset + 16, BigInt(allocation.kind), true);
-    return true;
+    const buffer = __rustier_current_buffer();
+    if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+    if (typeof ptr === "bigint") {
+      fixedView.setBigUint64(offset, allocation.address, true);
+      fixedView.setBigUint64(offset + 8, BigInt(allocation.bytes), true);
+    } else {
+      fixedView.setUint32(offset, allocation.address, true);
+      fixedView.setUint32(offset + 4, allocation.bytes, true);
+    }
+    return allocation.kind;
   }
 
   function valueResult(failed, result, error) {
@@ -211,12 +238,15 @@
   }
 
   function result(ptr, value, type, fixed) {
+    if (type === null) return 0;
     if (type === __rustier_scalar.JsValue) return __rustier_js_insert(value);
     if (!fixed) return __rustier_js_insert(__rustier_encode(type, value));
     const writer = {
       offset: memoryIndex(ptr),
       reserve() {
-        if (this.view?.buffer !== memory.buffer) this.view = new DataView(memory.buffer);
+        const buffer = memory.buffer;
+        if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+        this.view = fixedView;
       },
     };
     type.write(writer, value);
@@ -225,33 +255,77 @@
 
   return {
     valueResult,
+    stringFromMemory,
+    recordResult(ptr, capacity, type, value) {
+      const bytes = __rustier_encode(type, value, (source, length) => {
+        const limit = memoryIndex(capacity) - 1;
+        if (length > limit || length > 255) return false;
+        const offset = memoryIndex(ptr);
+        const buffer = memory.buffer;
+        if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
+        for (let i = 0; i < length; i++) memoryBytes[offset + i] = source[i];
+        memoryBytes[offset + limit] = length;
+      });
+      return bytes === undefined ? 0 : __rustier_js_insert(bytes) + 1;
+    },
+    stringResult(ptr, capacity, value) {
+      if (typeof value !== "string") throw new TypeError("expected String");
+      if (value.length + 4 <= memoryIndex(capacity)) {
+        const offset = memoryIndex(ptr);
+        const buffer = memory.buffer;
+        if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
+        const end = __rustier_write_ascii(memoryBytes, offset + 4, value);
+        if (end === value.length) {
+          if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+          fixedView.setUint32(offset, end, true);
+          return 0;
+        }
+      }
+      return __rustier_js_insert(value) + 1;
+    },
+    fail(ptr, error) {
+      const slot = __rustier_js_insert(error);
+      new DataView(memory.buffer).setUint32(memoryIndex(ptr), slot + 1, true);
+    },
     result,
     get(index) { return values[index >>> 0]; },
-    bindImport(fn, count) {
+    bindImport(fn, count, finish = __rustier_js_insert) {
       return (failed, ptr) => {
         try {
-          if (count === 0) return __rustier_js_insert(fn());
+          if (count === 0) return finish(fn());
+          if (count <= 3) {
+            const buffer = memory.buffer;
+            if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+            const offset = memoryIndex(ptr);
+            const a = values[fixedView.getUint32(offset, true)];
+            if (count === 1) return finish(fn(a));
+            const b = values[fixedView.getUint32(offset + 4, true)];
+            if (count === 2) return finish(fn(a, b));
+            return finish(fn(a, b, values[fixedView.getUint32(offset + 8, true)]));
+          }
           const slots = new Uint32Array(memory.buffer, memoryIndex(ptr), count);
-          return __rustier_js_insert(fn(...Array.from(slots, slot => values[slot])));
+          return finish(fn(...Array.from(slots, slot => values[slot])));
         } catch (error) {
           return valueResult(failed, error, 1);
         }
       };
     },
     bindBytes(fn, inputs, output, fixed) {
+      const pointer = __rustier_pointer_bytes === 4
+        ? function () { return __rustier_scalar.u32.read(this); }
+        : function () {
+            const start = this.offset;
+            this.offset += 8;
+            return this.view.getBigUint64(start, true);
+          };
       return (failed, dst, ptr, len) => {
         try {
-          const reader = {
-            memory, offset: 0, string: stringFromMemory,
-            view: new DataView(memory.buffer, memoryIndex(ptr), memoryIndex(len)),
-            pointer() {
-              if (typeof ptr !== "bigint") return __rustier_scalar.u32.read(this);
-              const start = this.offset;
-              this.offset += 8;
-              return this.view.getBigUint64(start, true);
-            },
-          };
-          const value = fn(...inputs.map(type => type.read(reader)));
+          const buffer = memory.buffer;
+          if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+          const reader = { memory, offset: memoryIndex(ptr), string: stringFromMemory, view: fixedView, pointer };
+          const value = inputs.length === 1
+            ? fn(inputs[0].read(reader))
+            : fn(...inputs.map(type => type.read(reader)));
           return result(dst, value, output, fixed);
         } catch (error) {
           return valueResult(failed, error, 1);
@@ -280,6 +354,7 @@
     __rustier_js_number,
     __rustier_js_boolean,
     __rustier_js_string_encode,
+    __rustier_js_string_into,
     __rustier_js_buffer_length,
     __rustier_js_buffer_copy,
     __rustier_js_attach_buffer,

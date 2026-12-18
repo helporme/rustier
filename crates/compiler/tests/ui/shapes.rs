@@ -1,5 +1,5 @@
 //@ ui_record({ value: Option<u16> }) -> u32
-//@ ui_tuple(([i8; 3], bool)) -> JsValue
+//@ ui_tuple(([i8; 3], bool)) -> ()
 use rustier::{Js, JsEnv, JsError, js};
 
 #[derive(Js)]

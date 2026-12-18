@@ -1,7 +1,7 @@
 //! Node transport backend.
 
 use crate::{
-    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, frag, fragment},
+    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, doubles, frag, fragment},
     db::Db,
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -138,10 +138,18 @@ impl TransportBackendNode {
             )
             .apply(p);
         });
-        let free = self.render_rs_adapter_with_body(free, db, |_, args, p| {
-            let [value] = args else { unreachable!() };
-            frag!(unsafe {{ __rustier_bridge::free_buffer({value}.into()) }}{map_error}).apply(p);
-        });
+        let free = self.callback(
+            free,
+            db,
+            frag!(
+                if let Err(error) = unsafe {{
+                    __rustier_bridge::free_local_buffer(__rustier_env_handle, __rustier_args[0])
+                }}{map_error} {{
+                    __rustier_bridge::throw_error(__rustier_env_handle, error);@
+                }}@
+                ::std::ptr::null_mut()
+            ),
+        );
         frag!({alloc}@{free}@)
     }
 
@@ -151,7 +159,8 @@ impl TransportBackendNode {
         db: &'db dyn Db,
         render_body: impl FnOnce(&str, &[String], &mut Printer),
     ) -> String {
-        let name = function.symbol(db);
+        use TransportTypeRs as T;
+
         let count = function.inputs(db).len();
         let arguments: Vec<_> = (0..count)
             .map(|index| format!("__rustier_handle_{index}"))
@@ -169,33 +178,35 @@ impl TransportBackendNode {
             )
         });
         let conversions = fragment(|p| {
-            for (index, type_) in function.inputs(db).iter().enumerate() {
-                match type_ {
-                    TransportTypeRs::String => frag!(
-                        let __rustier_handle_{index} = unsafe {{
-                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
-                        }}.to_string().expect("Expected a JavaScript string");@
-                    ).apply(p),
-                    TransportTypeRs::Bool => frag!(
-                        let mut __rustier_handle_{index}: bool = false;@
-                        let status = unsafe {{
-                            __rustier_napi::napi_get_value_bool(env, __rustier_args[{index}], &mut __rustier_handle_{index})
-                        }};@
-                        if status != __rustier_napi::Status::napi_ok {{
-                            panic!("Expected a JavaScript boolean");@
-                        }}
-                    ).apply(p),
-                    TransportTypeRs::Void => frag!(
-                        let __rustier_handle_{index} = ();@
-                    ).apply(p),
-                    TransportTypeRs::I128 | TransportTypeRs::U128 => frag!(
-                        let __rustier_handle_{index} = unsafe {{
-                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
-                        }}.as_{type_.rust_name()}().expect("Expected a validated bigint");@
-                    ).apply(p),
-                    TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64 => {
-                        let suffix = if *type_ == TransportTypeRs::I64 { "int64" } else { "uint64" };
-                        let target = type_.rust_name();
+            for (index, &ty) in function.inputs(db).iter().enumerate() {
+                let handle = &arguments[index];
+                let target = ty.rust_name();
+                let arg = frag!(__rustier_args[{ index }] as usize, __rustier_env_handle);
+                let value =
+                    frag!(unsafe { { __rustier_bridge::SysValue::from_napi_value({ arg }) } });
+                match ty {
+                    T::Void => frag!(let ~{handle} = ();@).apply(p),
+                    T::JsValue => frag!(let ~{handle}: ::rustier::JsValue = ~{value}.into();@).apply(p),
+                    T::String => frag!(let ~{handle} = ~{value}.to_string().expect("Expected a JavaScript string");@).apply(p),
+                    T::I128 | T::U128 => frag!(let ~{handle} = ~{value}.as_{target}().expect("Expected a validated bigint");@).apply(p),
+                    T::Bool | T::F64 => {
+                        let (init, getter, error) = if ty == T::Bool {
+                            ("bool = false", "bool", "Expected a JavaScript boolean")
+                        } else {
+                            ("f64 = 0.0", "double", "Expected a JavaScript number")
+                        };
+                        frag!(
+                            let mut ~{handle}: ~{init};@
+                            let status = unsafe {{
+                                __rustier_napi::napi_get_value_{getter}(env, __rustier_args[{index}], &mut ~{handle})
+                            }};@
+                            if status != __rustier_napi::Status::napi_ok {{
+                                panic!({doubles(error)});@
+                            }}
+                        ).apply(p);
+                    }
+                    T::Usize | T::I64 | T::U64 => {
+                        let suffix = if ty == T::I64 { "int64" } else { "uint64" };
                         let error = format!("c\"Rustier input {index}: bigint outside {target} range\"");
                         frag!(
                             let mut raw = 0;@
@@ -209,94 +220,71 @@ impl TransportBackendNode {
                             }};@
                         ).apply(p);
                     }
-                    TransportTypeRs::F64 => frag!(
-                        let mut __rustier_handle_{index}: f64 = 0.0;@
-                        let status = unsafe {{
-                            __rustier_napi::napi_get_value_double(env, __rustier_args[{index}], &mut __rustier_handle_{index})
-                        }};@
-                        if status != __rustier_napi::Status::napi_ok {{
-                            panic!("Expected a JavaScript number");@
-                        }}
-                    ).apply(p),
-                    TransportTypeRs::JsValue => frag!(
-                        let __rustier_handle_{index}: ::rustier::JsValue = unsafe {{
-                            __rustier_bridge::SysValue::from_napi_value(__rustier_args[{index}] as usize, __rustier_env_handle)
-                        }}.into();@
-                    ).apply(p),
                 }
             }
         });
+        let ret = function.ret_type(db);
         let output = fragment(|p| {
-            match function.ret_type(db) {
-            TransportTypeRs::String => frag!(unsafe {
-                {
-                    __rustier_bridge::into_napi_value(__rustier_bridge::SysValue::string(__rustier_env_handle, &__rustier_output))
+            match ret {
+                T::String | T::I128 | T::U128 | T::JsValue => {
+                    let value = fragment(|p| match ret {
+                        T::String => frag!(__rustier_bridge::SysValue::string(__rustier_env_handle, &__rustier_output)).apply(p),
+                        T::JsValue => frag!(__rustier_output.into()).apply(p),
+                        ty => frag!(__rustier_bridge::SysValue::{ty.rust_name()}(__rustier_env_handle, __rustier_output)).apply(p),
+                    });
+                    frag!(unsafe {{ __rustier_bridge::into_napi_value({value}) }}).apply(p);
                 }
-            })
-            .apply(p),
-            TransportTypeRs::Bool => frag!(
-                {{
-                    let mut value = ::std::ptr::null_mut();@
-                    let status = unsafe {{
-                        __rustier_napi::napi_get_boolean(env, __rustier_output, &mut value)
-                    }};@@
+                T::Void => frag!({{
+                    let mut undefined = ::std::ptr::null_mut();@
+                    let status = unsafe {{ __rustier_napi::napi_get_undefined(env, &mut undefined) }};@
                     if status != __rustier_napi::Status::napi_ok {{
-                        panic!("Could not create a JavaScript boolean");@
+                        unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not obtain undefined".as_ptr()); }}@
+                        return ::std::ptr::null_mut();@
                     }}@
-                    value
-                }}
-            )
-            .apply(p),
-            TransportTypeRs::Void => frag!({{
-                let mut undefined = ::std::ptr::null_mut();@
-                let status = unsafe {{ __rustier_napi::napi_get_undefined(env, &mut undefined) }};@
-                if status != __rustier_napi::Status::napi_ok {{
-                    unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not obtain undefined".as_ptr()); }}@
-                    return ::std::ptr::null_mut();@
-                }}@
-                undefined
-            }}).apply(p),
-            kind @ (TransportTypeRs::I128 | TransportTypeRs::U128) => frag!(
-                unsafe {{
-                    __rustier_bridge::into_napi_value(
-                        __rustier_bridge::SysValue::{kind.rust_name()}(__rustier_env_handle, __rustier_output)
-                    )
-                }}
-            ).apply(p),
-            kind @ (TransportTypeRs::Usize | TransportTypeRs::I64 | TransportTypeRs::U64) => {
-                let (suffix, raw) = if kind == TransportTypeRs::I64 { ("int64", "i64") } else { ("uint64", "u64") };
-                frag!(
-                    {{
+                    undefined
+                }}).apply(p),
+                ty => {
+                    let (ctor, cast, kind) = match ty {
+                        T::Bool => ("get_boolean", None, "boolean"),
+                        T::F64 => ("create_double", None, "number"),
+                        T::I64 => ("create_bigint_int64", Some(" as i64"), "bigint"),
+                        T::U64 | T::Usize => ("create_bigint_uint64", Some(" as u64"), "bigint"),
+                        _ => unreachable!(),
+                    };
+                    let spacing = cast.is_none().then_some(frag!(@));
+                    frag!({{
                         let mut value = ::std::ptr::null_mut();@
                         let status = unsafe {{
-                            __rustier_napi::napi_create_bigint_{suffix}(env, __rustier_output as ~{raw}, &mut value)
-                        }};@
+                            __rustier_napi::napi_{ctor}(env, __rustier_output{cast}, &mut value)
+                        }};@{spacing}
                         if status != __rustier_napi::Status::napi_ok {{
-                            panic!("Could not create a JavaScript bigint");@
+                            panic!({doubles(frag!({"Could not create a JavaScript "}{kind}))});@
                         }}@
                         value
-                    }}
-                ).apply(p);
+                    }}).apply(p);
+                }
             }
-            TransportTypeRs::F64 => frag!(
-                {{
-                    let mut value = ::std::ptr::null_mut();@
-                    let status = unsafe {{
-                        __rustier_napi::napi_create_double(env, __rustier_output, &mut value)
-                    }};@@
-                    if status != __rustier_napi::Status::napi_ok {{
-                        panic!("Could not create a JavaScript number");@
-                    }}@
-                    value
-                }}
-            )
-            .apply(p),
-            TransportTypeRs::JsValue => frag!(unsafe {
-                { __rustier_bridge::into_napi_value(__rustier_output.into()) }
-            })
-            .apply(p),
-        }
         });
+        self.callback(
+            function,
+            db,
+            frag!(
+                {conversions}
+                let __rustier_output = {"{\n"}{body}{"\n};"}@
+                {unwrap}
+                {output}
+            ),
+        )
+    }
+
+    fn callback<'db>(
+        &self,
+        function: TransportFunction<'db>,
+        db: &'db dyn Db,
+        body: impl FragmentOnce,
+    ) -> String {
+        let name = function.symbol(db);
+        let count = function.inputs(db).len();
         frag!(
             unsafe extern "C" fn ~{name}(
                 env: __rustier_napi::napi_env,
@@ -314,10 +302,7 @@ impl TransportBackendNode {
                         return ::std::ptr::null_mut();@
                     }}@
                     let __rustier_env_handle = unsafe {{ __rustier_bridge::env_from_raw(env, data) }};@
-                    {conversions}
-                    let __rustier_output = {"{\n"}{body}{"\n};"}@
-                    {unwrap}
-                    {output}
+                    {body}
                 }}));@
                 match result {{
                     Ok(value) => value,

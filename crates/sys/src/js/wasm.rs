@@ -157,6 +157,34 @@ impl JsValue {
     }
 
     #[doc(hidden)]
+    pub fn string_bytes(&self) -> Result<Vec<u8>, crate::JsHandleError> {
+        let units = unsafe { __rustier_js_buffer_length(self.0) } as usize;
+        let mut bytes = Vec::new();
+        // A UTF-16 code unit needs at most three UTF-8 bytes, including
+        // replacement of unpaired surrogates. Fall back to an exact allocation
+        // when there isn't space for the upper bound.
+        let Some(capacity) = units
+            .checked_mul(3)
+            .filter(|&n| n <= u32::MAX as usize && bytes.try_reserve_exact(n).is_ok())
+        else {
+            let encoded = Self(unsafe { __rustier_js_string_encode(self.0) }, PhantomData);
+            return encoded
+                .result_bytes()
+                .ok_or(crate::JsHandleError::Message("expected a result buffer"));
+        };
+        bytes.resize(capacity, 0);
+        let mut failed = 0;
+        let written =
+            unsafe { __rustier_js_string_into(self.0, bytes.as_mut_ptr(), capacity, &mut failed) };
+        if failed != 0 {
+            return Err(unsafe { Self::from_raw(written) }.into());
+        }
+        bytes.truncate(written as usize);
+        bytes.shrink_to_fit();
+        Ok(bytes)
+    }
+
+    #[doc(hidden)]
     pub fn result_bytes(&self) -> Option<Vec<u8>> {
         let length = unsafe { __rustier_js_buffer_length(self.0) } as usize;
         let mut bytes = vec![0; length];
