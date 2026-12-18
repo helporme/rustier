@@ -655,6 +655,7 @@ version = "0.1.2"
 dependencies = [
  "rustier_js_proc",
  "rustier_sys",
+ "smallvec",
 ]
 
 [[package]]

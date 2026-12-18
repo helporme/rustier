@@ -1,4 +1,3 @@
-mod common;
 #[cfg(not(target_family = "wasm"))]
 mod node;
 #[cfg(target_family = "wasm")]
@@ -74,7 +73,7 @@ pub fn read_array<T: JsBufferElement>(
 /// assert_eq!(is_array.as_bool(), Some(true));
 /// # Ok(()) }
 /// ```
-pub fn write_array<T: JsBufferElement + crate::ToJs + 'static>(
+pub fn write_array<T: JsBufferElement + crate::Js + 'static>(
     env: JsEnv,
     values: impl AsRef<[T]> + Into<Allocation<T>>,
 ) -> Result<JsValue, JsError> {

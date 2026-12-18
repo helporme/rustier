@@ -46,12 +46,12 @@ test('preserves JS identity and wraps an opaque Rust input as an Rs handle', () 
   expect(rs`let item: handy_crate::CopyValue = ${pair.item}; item.0`).toBe(13)
 })
 
-test('borrows JS values and converts non-static Rust inputs', () => {
+test('moves JS handles, preserves identity through clones and accepts borrowed strings', () => {
   expect(rs`
-    let mut object = js!({})?;
+    let object = js!({})?;
     let text = String::from("hello");
-    js!(@{&mut object}.text = @{text.as_str()})?;
-    js!(bool; return @{&object}.text === "hello" && Array.isArray(@{vec![1, 2]}))
+    js!(@{object.clone()}.text = @{text.as_str()})?;
+    js!(bool; return @{object}.text === "hello" && Array.isArray(@{vec![1, 2]}))
   `).toBe(true)
 })
 
@@ -70,5 +70,36 @@ test('evaluates interpolations once in order and supports reentrant calls', () =
     let mut n = 0;
     js!(return [@{{ n += 1; n }}, @{callback}(), @{{ n += 1; n }}])
   `).toEqual([1, 3, 2])
+})
+
+test('one JavaScript body accepts distinct layouts, including generic calls', () => {
+  expect(rs`js!(return @{0xffffffffu32})`).toBe(0xffffffff)
+  expect(rs`js!(return @{-1i32})`).toBe(-1)
+  expect(rs`js!(return @{-0.0f64})`).toBe(-0)
+  expect(rs`js!(return @{true})`).toBe(true)
+  expect(rs`js!(return @{()})`).toBeUndefined()
+  expect(rs`handy_crate::deferred(42.5f32).at(${env})`).toBe(42.5)
+  expect(rs`handy_crate::deferred("hi 🌱".to_owned()).at(${env})`).toBe('hi 🌱')
+})
+
+test('mixed scalar widths, unsigned values and zero-width arguments preserve their positions', () => {
+  const obj = {}
+  const result = rs`
+    let obj: JsValue = ${obj};
+    js!(return [
+      @{255u8}, @{-1i8}, @{u16::MAX}, @{i16::MIN}, @{u32::MAX}, @{i32::MIN},
+      @{-0.0f32}, @{f64::INFINITY}, @{true}, @{()}, @{obj}, @{false}
+    ])
+  `
+  expect(result).toStrictEqual([255, -1, 65535, -32768, 0xffffffff, -2147483648, -0, Infinity, true, undefined, obj, false])
+  expect(result[10]).toBe(obj)
+})
+
+test('calls with more than 16 arguments retain every layout and value', () => {
+  expect(rs`js!(return [
+    @{()}, @{1u8}, @{2u16}, @{3u32}, @{4i8}, @{5i16}, @{6i32}, @{7.0f32},
+    @{8.0f64}, @{true}, @{"ten"}, @{11u32}, @{12u32}, @{13u32}, @{14u32},
+    @{15u32}, @{-16i32}, @{false}
+  ])`).toStrictEqual([undefined, 1, 2, 3, 4, 5, 6, 7, 8, true, 'ten', 11, 12, 13, 14, 15, -16, false])
 })
 

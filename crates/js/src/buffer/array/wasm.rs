@@ -1,21 +1,18 @@
 use super::CHUNK_BYTES;
 use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsValue, js};
 
-pub fn write_numbers<T: JsBufferElement + crate::ToJs + 'static>(
+pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
     items: impl Into<Allocation<T>> + AsRef<[T]>,
     env: JsEnv,
 ) -> Result<JsValue, JsError> {
-    match items.as_ref() {
-        [a, b, c, d, e] => js!(return [@{*a}, @{*b}, @{*c}, @{*d}, @{*e}]).at(env),
-        [a, b, c, d, e, f] => js!(return [@{*a}, @{*b}, @{*c}, @{*d}, @{*e}, @{*f}]).at(env),
-        [a, b, c, d, e, f, g] => {
-            js!(return [@{*a}, @{*b}, @{*c}, @{*d}, @{*e}, @{*f}, @{*g}]).at(env)
-        }
-        [a, b, c, d, e, f, g, h] => {
-            js!(return [@{*a}, @{*b}, @{*c}, @{*d}, @{*e}, @{*f}, @{*g}, @{*h}]).at(env)
-        }
-        _ => super::common::write_numbers(items, env),
-    }
+    let items = items.as_ref();
+    let len = u32::try_from(items.len()).map_err(|_| JsError::new("array too long"))?;
+    let ptr = items.as_ptr().expose_provenance() as f64;
+    js!(
+        const type = __rustier_buffer_types_by_kind[@{T::KIND as u32}];
+        return type.toArray(new type.constructor(__rustier_current_buffer(), @{ptr}, @{len}))
+    )
+    .at(env)
 }
 
 pub fn read_numbers<T: JsBufferElement>(
@@ -39,7 +36,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let offset = items.as_mut_ptr().wrapping_add(start).expose_provenance();
         js!(
             __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                @{value}, @{base + start as u32}, @{offset as f64}, @{count as u32}
+                @{value.clone()}, @{base + start as u32}, @{offset as f64}, @{count as u32}
             )
         )
         .at(env)?;

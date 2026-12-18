@@ -6,11 +6,11 @@ import { env, rs } from 'rustier'
 
 const convertArray = input => rs`
   let value: JsValue = ${input};
-  Vec::<u32>::from_js(value)?.to_js(${env})
+  JsValue::from(${env}, value.to::<Vec<u32>>()?)
 `
 
 const convertRecord = input => rs`
-  #[derive(rustier::FromJs, rustier::ToJs)]
+  #[derive(rustier::Js)]
   struct Record {
     count: u32,
     #[js(rename = "__proto__")]
@@ -18,7 +18,7 @@ const convertRecord = input => rs`
   }
 
   let value: JsValue = ${input};
-  Record::from_js(value)?.to_js(${env})
+  JsValue::from(${env}, value.to::<Record>()?)
 `
 
 test('reads inherited elements and validates holes as undefined', () => {
@@ -38,19 +38,19 @@ test('generic vectors, fixed arrays and tuples also use ordinary indexing', () =
   expect(rs`
     let value: JsValue = ${input};
     type Pair = (String, Option<String>);
-    let vector = Vec::<Option<String>>::from_js(value.clone())?;
-    let array = <[Option<String>; 2]>::from_js(value.clone())?;
-    let tuple = Pair::from_js(value)?;
-    (vector, array, tuple).to_js(${env})
+    let vector = value.clone().to::<Vec<Option<String>>>()?;
+    let array = value.clone().to::<[Option<String>; 2]>()?;
+    let tuple = value.to::<Pair>()?;
+    JsValue::from(${env}, (vector, array, tuple))
   `).toStrictEqual([['hello', undefined], ['hello', undefined], ['hello', undefined]])
 })
 
 test.each([
   ['generic', () => rs`
-    (0..129).map(|i| i.to_string()).collect::<Vec<_>>().to_js(${env})
+    JsValue::from(${env}, (0..129).map(|i| i.to_string()).collect::<Vec<_>>())
   `, String],
   ['numeric', () => rs`
-    (0u32..129).collect::<Vec<_>>().to_js(${env})
+    JsValue::from(${env}, (0u32..129).collect::<Vec<_>>())
   `, Number],
 ])('writes %s array elements without invoking inherited setters', (_, write, item) => {
   const original = Object.getOwnPropertyDescriptor(Array.prototype, '128')

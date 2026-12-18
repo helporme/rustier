@@ -7,7 +7,7 @@
 
 pub(crate) mod borrow;
 
-use crate::{FromJs, JsEnv, JsError, JsValue, ToJs, call::Input};
+use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsValue};
 use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
@@ -72,7 +72,10 @@ impl<T: 'static> Rs<T> {
     /// # Ok(()) }
     /// ```
     pub fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
-        crate::js!(return @{self}).at(env)
+        let address = self.handle.as_raw();
+        let value = crate::js!(return __rustier_new_handle(@{address})).at(env)?;
+        self.handle.into_raw();
+        Ok(value)
     }
 
     /// Immutably borrows the value until the returned guard is dropped.
@@ -138,22 +141,15 @@ impl<T: 'static> Rs<T> {
     }
 }
 
-impl<T: 'static> ToJs for Rs<T> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
-        self.into_value(env)
+unsafe impl<T: 'static> Js for Rs<T> {
+    type Repr = crate::repr::Handle;
+
+    fn encode(self, out: &mut Encoder) -> Result<(), JsError> {
+        out.value(self.into_value(out.env)?)
     }
 
-    fn __input<'a>(self, _: JsEnv) -> Result<Input<'a>, JsError>
-    where
-        Self: 'a,
-    {
-        Ok(Input::Rust(self.handle))
-    }
-}
-
-impl<T: 'static> FromJs for Rs<T> {
-    fn from_js(value: JsValue) -> Result<Self, JsError> {
-        value.try_into()
+    fn decode(input: &mut Decoder) -> Result<Self, JsError> {
+        JsValue::decode(input)?.try_into()
     }
 }
 
@@ -162,7 +158,7 @@ impl<T: 'static> TryFrom<JsValue> for Rs<T> {
 
     fn try_from(value: JsValue) -> Result<Self, JsError> {
         let address = crate::js!(
-            const value = @{&value};
+            const value = @{value.clone()};
             if (__rustier_has_handle(value)) {
                 return value[" __UNSAFE_ptr"];
             }

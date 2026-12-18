@@ -5,6 +5,81 @@ const record = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_c
 const item = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Item>(${x})`
 const collections = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Collections>(${x})`
 
+test('composes manual and derived representations in both directions', () => {
+  const convert = (input: unknown) => rs`
+    use rustier::repr::{Field, Object};
+    struct Age(u8);
+    unsafe impl Js for Age {
+      type Repr = Object<(Field<"years", u8>,)>;
+      fn encode(self, out: &mut rustier::Encoder) -> Result<(), JsError> {
+        if self.0 == 0 { return Err(JsError::new("zero age")); }
+        out.object()?;
+        out.field("years", self.0)
+      }
+      fn decode(input: &mut rustier::Decoder) -> Result<Self, JsError> {
+        let age = input.field("years")?;
+        if age > 120 { return Err(JsError::new("invalid age")); }
+        Ok(Self(age))
+      }
+    }
+    #[derive(Js)]
+    struct User { name: String, age: Age }
+
+    let input: JsValue = ${input};
+    let users = js!(Vec<User>; return @{input})?;
+    js!(return @{users})
+  `
+  const users = [{ name: 'Alice', age: { years: 31 } }, { name: 'Bob', age: { years: 24 } }]
+  expect(convert(users)).toStrictEqual(users)
+  expect(convert([])).toStrictEqual([])
+  const many = Array.from({ length: 4096 }, (_, i) => ({ name: `🌱${i}`, age: { years: 42 } }))
+  expect(convert(many)).toStrictEqual(many)
+  expect(() => convert([{ name: 'A', age: { years: 121 } }])).toThrow('invalid age')
+  expect(() => convert([{ name: 'B', age: { years: 0 } }])).toThrow('zero age')
+})
+
+test('mixes records with ordinary arguments and preserves own-property semantics', () => {
+  const convert = (input: unknown) => rs`
+    #[derive(Js)]
+    struct Data {
+      #[js(rename = "__proto__")]
+      name: String,
+      count: u32,
+      optional: Option<bool>,
+      values: Vec<i16>,
+    }
+
+    let input: JsValue = ${input};
+    let data = js!(Data; return @{input.clone()})?;
+    js!(return [@{input}, @{1u32}, @{data}, arguments.length])
+  `
+  const input = {
+    ['__proto__']: '🌱',
+    get count() { return this['__proto__'].length },
+    values: [-32768, 0, 32767],
+  }
+  const result = convert(input)
+  expect(result[0]).toBe(input)
+  expect(result[1]).toBe(1)
+  expect(result[2]).toStrictEqual({ ...input, optional: undefined })
+  expect(Object.getPrototypeOf(result[2])).toBe(Object.prototype)
+  expect(result[3]).toBe(3)
+  expect(() => convert(Object.create(input))).toThrow('missing required field')
+  expect(() => convert({ ...input, count: 1.5 })).toThrow('expected u32')
+  expect(() => convert({ ...input, values: [32768] })).toThrow('expected i16')
+})
+
+test('shares the call buffer across fixed and dynamic records without exposing metadata', () => {
+  expect(rs`
+    #[derive(Js)]
+    struct Point { x: u32, y: i8 }
+    #[derive(Js)]
+    struct Label { text: String }
+    js!(return [@{Point { x: 5, y: -3 }}, @{()}, @{Label { text: "🌱".into() }},
+      @{7u16}, @{Point { x: 42, y: 1 }}, arguments.length])
+  `).toStrictEqual([{ x: 5, y: -3 }, undefined, { text: '🌱' }, 7, { x: 42, y: 1 }, 5])
+})
+
 test('converts private and generic fields, including magic own keys', () => {
   const input = { someValue: 3, ['__proto__']: 'plain', ignored: 42 }
   for (const opt of [{}, { optional: undefined }, { optional: null }]) {
@@ -46,18 +121,21 @@ test('recursively converts generic structs', () => {
   expect(rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Tree<u32>>(${tree})`).toStrictEqual(tree)
 })
 
-test('handle fields wrap even strings and move the original value exactly once', () => {
-  const ticket = () => rs`handy_crate::conversions::Ticket { payload: String::from("Fluffy"), count: 1 }.to_js(${env})`
-  const read = (value: unknown) => rs`handy_crate::conversions::Ticket::<String>::from_js(${value}).map(|t| t.payload)`
+test('explicit Rs fields only move the payload when taken after successful decoding', () => {
+  const ticket = () => rs`JsValue::from(${env}, handy_crate::conversions::Ticket { payload: Rs::new(String::from("Fluffy")), count: 1 })`
+  const read = (value: unknown) => rs`
+    let t = JsValue::to::<handy_crate::conversions::Ticket<String>>(${value})?;
+    t.payload.take().ok_or_else(|| JsError::new("payload moved"))
+  `
   const value = ticket()
   expect(rs`let value: JsValue = ${value.token}; value.as_rust_handle::<String>().is_some()`).toBe(true)
   expect(read(value)).toBe('Fluffy')
   expect(() => read(value)).toThrow('moved')
-  expect(() => read({ token: 'Fluffy', count: 1 })).toThrow('expected Rust handle')
+  expect(() => read({ token: 'Fluffy', count: 1 })).toThrow('expected a registered Rust handle')
   expect(() => read({ count: 1 })).toThrow('missing required field')
   const invalid = { ...ticket(), count: -1 }
   expect(() => read(invalid)).toThrow('expected u8')
-  expect(() => read(invalid)).toThrow('moved')
+  expect(read({ ...invalid, count: 1 })).toBe('Fluffy')
 })
 
 test('tuple variants accept ordinary Rust handles without conversion traits', () => {
@@ -68,7 +146,7 @@ test('tuple variants accept ordinary Rust handles without conversion traits', ()
   const out = convert(value)
   expect(out.type).toBe('Store')
   expect(rs`let value: handy_crate::CopyValue = ${out.values[0]}; value.0`).toBe(42)
-  expect(() => convert(value)).toThrow('moved')
+  expect(rs`let value: JsValue = ${handle}; value.as_rust_handle::<handy_crate::CopyValue>().unwrap().take().is_none()`).toBe(true)
 })
 
 test('round-trips wide integers without passing through JS number', () => {

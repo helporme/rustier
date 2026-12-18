@@ -29,14 +29,15 @@ pub use node::JsBuffer;
 pub use wasm::{JsBuffer, allocate_buffer_bytes, free_buffer_bytes};
 
 /// Retains the original allocation layout, including any spare vector capacity.
+#[doc(hidden)]
 #[derive(Debug)]
-struct Storage {
+pub struct Storage {
     ptr: NonNull<u8>,
     layout: Layout,
 }
 
 impl Storage {
-    fn from_vec<T: JsBufferElement>(values: Vec<T>) -> Self {
+    pub fn from_vec<T: JsBufferElement>(values: Vec<T>) -> Self {
         let layout = Layout::array::<T>(values.capacity()).unwrap();
         let (ptr, _, _) = values.into_raw_parts();
         Self {

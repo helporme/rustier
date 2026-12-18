@@ -186,16 +186,6 @@
     return rooted;
   }
 
-  function argumentsFromMemory(ptr, len) {
-    const length = memoryIndex(len);
-    const handles = new Uint32Array(memory.buffer, memoryIndex(ptr), length);
-    const args = new Array(length);
-    for (let index = 0; index < length; index++) {
-      args[index] = values[handles[index]];
-    }
-    return args;
-  }
-
   function __rustier_js_exception_message(handle) {
     try {
       return __rustier_js_insert(Reflect.get(values[handle >>> 0], "message"));
@@ -220,11 +210,49 @@
     next = handle;
   }
 
+  function result(ptr, value, type, fixed) {
+    if (type === __rustier_scalar.JsValue) return __rustier_js_insert(value);
+    if (!fixed) return __rustier_js_insert(__rustier_encode(type, value));
+    const writer = {
+      offset: memoryIndex(ptr),
+      reserve() {
+        if (this.view?.buffer !== memory.buffer) this.view = new DataView(memory.buffer);
+      },
+    };
+    type.write(writer, value);
+    return 0;
+  }
+
   return {
-    bindImport(fn) {
-      return (ptr, len, failed) => {
+    valueResult,
+    result,
+    get(index) { return values[index >>> 0]; },
+    bindImport(fn, count) {
+      return (failed, ptr) => {
         try {
-          return valueResult(failed, fn(...argumentsFromMemory(ptr, len)), 0);
+          if (count === 0) return __rustier_js_insert(fn());
+          const slots = new Uint32Array(memory.buffer, memoryIndex(ptr), count);
+          return __rustier_js_insert(fn(...Array.from(slots, slot => values[slot])));
+        } catch (error) {
+          return valueResult(failed, error, 1);
+        }
+      };
+    },
+    bindBytes(fn, inputs, output, fixed) {
+      return (failed, dst, ptr, len) => {
+        try {
+          const reader = {
+            memory, offset: 0, string: stringFromMemory,
+            view: new DataView(memory.buffer, memoryIndex(ptr), memoryIndex(len)),
+            pointer() {
+              if (typeof ptr !== "bigint") return __rustier_scalar.u32.read(this);
+              const start = this.offset;
+              this.offset += 8;
+              return this.view.getBigUint64(start, true);
+            },
+          };
+          const value = fn(...inputs.map(type => type.read(reader)));
+          return result(dst, value, output, fixed);
         } catch (error) {
           return valueResult(failed, error, 1);
         }

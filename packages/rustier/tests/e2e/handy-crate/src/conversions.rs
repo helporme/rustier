@@ -1,7 +1,7 @@
 use rustier::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-#[derive(rustier::convert::FromJs, rustier::convert::ToJs)]
+#[derive(rustier::convert::Js)]
 #[js(case = "camelCase")]
 pub struct Record<T> {
     some_value: T,
@@ -15,7 +15,7 @@ pub struct Record<T> {
 #[derive(Default)]
 struct NotConvertible;
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 #[js(case = "snake_case")]
 pub enum Fruit {
     GreenApple,
@@ -23,7 +23,7 @@ pub enum Fruit {
     Pear,
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 #[js(tag = "kind")]
 pub enum Item {
     Empty,
@@ -31,32 +31,32 @@ pub enum Item {
     Named { count: u32 },
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 pub enum Batch<T> {
     Empty,
     One(T),
     Many { items: Vec<T> },
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 pub struct Ticket<T> {
-    #[js(handle, rename = "token")]
-    pub payload: T,
+    #[js(rename = "token")]
+    pub payload: Rs<T>,
     pub count: u8,
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 pub enum Action<T> {
-    Store(#[js(handle)] T),
+    Store(Rs<T>),
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 pub struct Tree<T> {
     value: T,
     children: Vec<Self>,
 }
 
-#[derive(FromJs, ToJs)]
+#[derive(Js)]
 pub struct Collections {
     array: [i32; 2],
     tuple: (f32, bool),
@@ -67,7 +67,6 @@ pub struct Collections {
     map: BTreeMap<i32, u8>,
 }
 
-pub fn round_trip<T: FromJs + ToJs>(input: JsValue) -> Result<JsValue, JsError> {
-    let env = input.env();
-    T::from_js(input)?.to_js(env)
+pub fn round_trip<T: Js>(input: JsValue) -> Result<JsValue, JsError> {
+    JsValue::from(input.env(), input.to::<T>()?)
 }

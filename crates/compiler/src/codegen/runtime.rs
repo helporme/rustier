@@ -17,6 +17,8 @@ use crate::{
 
 mod buffers;
 mod imports;
+pub use imports::JsImport;
+mod records;
 
 pub fn runtime_exports<'db>(db: &'db dyn Db, runtime: Runtime<'db>) -> Vec<String> {
     let buffer_exports = runtime.uses_buffers(db).then_some(BufferBuiltin::ALL);
@@ -44,14 +46,22 @@ impl<'db> Runtime<'db> {
         bin_file_path: &String,
     ) -> String {
         fragment(|p| {
-            let imports = self.js_imports(db);
+            let imports = self.js_imports(db, backend);
+            let pointer_bytes = match backend {
+                TransportBackend::Node(_) => size_of::<usize>(),
+                TransportBackend::Wasm(wasm) => {
+                    if wasm.mem64 {
+                        8
+                    } else {
+                        4
+                    }
+                }
+            };
+            frag!(const __rustier_pointer_bytes = {pointer_bytes};@).apply(p);
+            include_str!("runtime/records.mjs").apply(p);
             render_transport_preamble_js(backend, bin_file_path, &imports).apply(p);
-            if self.uses_rust_handles(db) {
-                self.render_runtime_handles_preamble_js(db, backend)
-                    .apply(p);
-            } else {
-                frag!(const __rustier_has_handle = () => false;@).apply(p);
-            }
+            self.render_runtime_handles_preamble_js(db, backend)
+                .apply(p);
             buffers::render_buffer_types(backend).apply(p);
             include_str!("runtime/buffers.mjs").apply(p);
             render_buffers_js(backend).apply(p);
@@ -71,23 +81,11 @@ impl<'db> Runtime<'db> {
     pub fn render_rs_ffi(self, db: &'db dyn Db, backend: &TransportBackend) -> String {
         fragment(|p| {
             render_transport_preamble_rs(backend).apply(p);
-            if self.uses_rust_handles(db) {
-                self.render_runtime_handles_preamble_rs(db, backend)
-                    .apply(p);
-            }
+            self.render_runtime_handles_preamble_rs(db, backend)
+                .apply(p);
             render_buffers_rs(db, backend).apply(p);
-            let imports = self.js_imports(db);
+            let imports = self.js_imports(db, backend);
             let registration = self.render_rs_imports(db, backend, &imports, p);
-            if self
-                .js_macros(db)
-                .iter()
-                .any(|mac| mac.input_count(db) != 0)
-            {
-                self.render_js_input_conversion(db).apply(p);
-            }
-            for mac in self.js_macros(db) {
-                mac.render_rs_boundary(db).apply(p);
-            }
             let macros = self
                 .rs_macros(db)
                 .iter()
@@ -100,10 +98,7 @@ impl<'db> Runtime<'db> {
                 registration,
                 macros
                     .map(|mac| TransportFunction::lower(db, mac.symbol(db), mac.signature(db)))
-                    .chain(
-                        self.uses_rust_handles(db)
-                            .then(|| TransportFunction::handle_drop(db)),
-                    ),
+                    .chain([TransportFunction::handle_drop(db)]),
             )
             .apply(p);
         })
@@ -128,33 +123,6 @@ impl<'db> Runtime<'db> {
             .filter(|macro_| local.contains(macro_) && macro_.is_compilable(db));
 
         render_rs_adapters(db, backend, macros).print()
-    }
-
-    fn render_js_input_conversion(self, db: &'db dyn Db) -> impl FragmentOnce {
-        let opaque = fragment(move |p| {
-            if self.has_js_handle_inputs(db) {
-                frag!(
-                    __rustier_bridge::Input::Rust(handle) => {{
-                        let pointer = __rustier_bridge::SysValue::string(env.into(), &handle.as_raw().to_string());@
-                        let value = import___rustier_new_handle(env, [&pointer])?;@
-                        handle.into_raw();@
-                        Ok(::std::borrow::Cow::Owned(value.into()))
-                    }}
-                )
-                .apply(p);
-            } else {
-                frag!(__rustier_bridge::Input::Rust(_) => unreachable!("no opaque inputs in this bridge")).apply(p);
-            }
-        });
-        frag!(
-            fn __rustier_input(env: ::rustier::JsEnv, input: __rustier_bridge::Input<'_>)
-            -> Result<::std::borrow::Cow<'_, __rustier_bridge::SysValue>, ::rustier::JsError> {{
-                match input {{
-                    __rustier_bridge::Input::Value(value) => Ok(value),@
-                    {opaque}
-                }}
-            }}@
-        )
     }
 
     fn render_runtime_handles_preamble_js(
@@ -216,26 +184,6 @@ impl<'db> JsMacro<'db> {
     fn render_js_callback(self, db: &'db dyn Db) -> impl FragmentOnce {
         let params = comma_list((0..self.input_count(db)).map(|i| frag!(__rustier_input_ { i })));
         frag!(function ~{self.symbol(db)}({params}) {{ {self.body(db)} }}@)
-    }
-
-    fn render_rs_boundary(self, db: &'db dyn Db) -> impl FragmentOnce {
-        let params =
-            (0..self.input_count(db)).map(|i| frag!(, arg_{i}: __rustier_bridge::Input<'_>));
-        let params = fragment(move |p| {
-            for param in params {
-                param.apply(p);
-            }
-        });
-        let args = comma_list(
-            (0..self.input_count(db)).map(|i| frag!(__rustier_input(env, arg_ { i })?.as_ref())),
-        );
-        frag!(
-            #[unsafe(no_mangle)]@
-            pub extern "Rust" fn ~{self.symbol(db)}(env: ::rustier::JsEnv{params})
-            -> Result<::rustier::JsValue, ::rustier::JsError> {{
-                import_{self.symbol(db)}(env, [{args}])
-            }}@
-        )
     }
 }
 

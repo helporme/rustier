@@ -6,6 +6,7 @@ mod analysis;
 mod diagnostics;
 
 pub use analysis::CompileError;
+pub use analysis::{Repr, Signature};
 
 use crate::{
     db::Db,
@@ -43,31 +44,11 @@ impl<'db> Runtime<'db> {
         macros
     }
 
-    /// Whether any `js!` input or `rs` return value needs a JavaScript-owned Rust handle.
-    pub fn uses_rust_handles(self, db: &'db dyn Db) -> bool {
-        self.has_js_handle_inputs(db)
-            || self
-                .rs_macros(db)
-                .iter()
-                .any(|macro_| matches!(macro_.ret_type(db), RsType::RustHandle { .. }))
-    }
-
     pub fn uses_buffers(self, db: &'db dyn Db) -> bool {
         self.js_program(db)
             .modules(db)
             .iter()
             .any(|module| !module.buffer_calls(db).is_empty())
-    }
-
-    /// Whether converting `js!` inputs requires the bridge's Rust handle constructor.
-    #[salsa::tracked]
-    pub(crate) fn has_js_handle_inputs(self, db: &'db dyn Db) -> bool {
-        let program = self.rs_program(db);
-
-        self.js_macro_sources(db).iter().any(|site| {
-            site.inferred_inputs(db)
-                .is_none_or(|inputs| inputs.into_iter().any(|ty| program.is_rs(db, ty)))
-        })
     }
 
     /// All analyzed `js!` call sites in Rust dependencies and inline `rs` bodies.
@@ -88,17 +69,8 @@ impl<'db> Runtime<'db> {
     }
 
     /// Distinct `js!` implementations from all call sites, ordered by generated symbol.
-    #[salsa::tracked(returns(ref))]
-    pub fn js_macros(self, db: &'db dyn Db) -> Vec<JsMacro<'db>> {
-        let mut seen = HashSet::new();
-        let mut macros: Vec<_> = self
-            .js_macro_sources(db)
-            .iter()
-            .filter_map(|src| self.lower_js(db, *src))
-            .filter(|macro_| seen.insert(*macro_))
-            .collect();
-        macros.sort_unstable_by(|a, b| a.symbol(db).cmp(b.symbol(db)));
-        macros
+    pub fn js_macros(self, db: &'db dyn Db) -> &'db [JsMacro<'db>] {
+        &self.imports(db).bindings
     }
 }
 

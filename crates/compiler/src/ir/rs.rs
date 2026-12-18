@@ -15,7 +15,7 @@ mod js_calls;
 /// Its root identifies the dependency graph and settings used to analyze Rust bodies.
 #[salsa::interned(no_lifetime)]
 pub struct RsProgram {
-    root: Crate,
+    pub root: Crate,
 }
 
 #[salsa::tracked]
@@ -60,7 +60,7 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    fn rustier_module(self, db: &dyn Db) -> Option<ra_ap_hir::Module> {
+    pub(crate) fn rustier_module(self, db: &dyn Db) -> Option<ra_ap_hir::Module> {
         ra_ap_hir::Crate::from(self.root(db))
             .dependencies(db)
             .into_iter()
@@ -69,7 +69,7 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    fn js_macro_definition(self, db: &dyn Db) -> Option<ra_ap_hir::Macro> {
+    pub fn js_macro_definition(self, db: &dyn Db) -> Option<ra_ap_hir::Macro> {
         self.rustier_module(db)?
             .scope(db, None)
             .into_iter()
@@ -80,32 +80,41 @@ impl RsProgram {
     }
 
     #[salsa::tracked]
-    fn runtime_structs(self, db: &dyn Db) -> [Option<ra_ap_hir_def::StructId>; 2] {
-        let Some(module) = self.rustier_module(db) else {
-            return [None; 2];
-        };
-        let scope = module.scope(db, None);
-
-        ["JsValue", "Rs"].map(|ident| {
-            scope.iter().find_map(|(name, def)| match def {
+    fn js_value_struct(self, db: &dyn Db) -> Option<ra_ap_hir_def::StructId> {
+        self.rustier_module(db)?
+            .scope(db, None)
+            .into_iter()
+            .find_map(|(name, def)| match def {
                 ScopeDef::ModuleDef(ModuleDef::Adt(ra_ap_hir::Adt::Struct(s)))
-                    if name.as_str() == ident =>
+                    if name.as_str() == "JsValue" =>
                 {
-                    Some((*s).into())
+                    Some(s.into())
                 }
                 _ => None,
             })
-        })
     }
 
     pub(crate) fn is_js_value(self, db: &dyn Db, ty: ra_ap_hir_ty::next_solver::Ty<'_>) -> bool {
         matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
-            if Some(id) == self.runtime_structs(db)[0])
+            if Some(id) == self.js_value_struct(db))
     }
 
-    pub(crate) fn is_rs(self, db: &dyn Db, ty: ra_ap_hir_ty::next_solver::Ty<'_>) -> bool {
-        matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
-            if Some(id) == self.runtime_structs(db)[1])
+    #[salsa::tracked]
+    pub(crate) fn js_repr(self, db: &dyn Db) -> Option<ra_ap_hir::TypeAlias> {
+        let trait_ = self
+            .rustier_module(db)?
+            .scope(db, None)
+            .into_iter()
+            .find_map(|(name, def)| match def {
+                ScopeDef::ModuleDef(ModuleDef::Trait(t)) if name.as_str() == "Js" => Some(t),
+                _ => None,
+            })?;
+
+        trait_
+            .items(db)
+            .into_iter()
+            .filter_map(|item| item.as_type_alias())
+            .find(|ty| ty.name(db).as_str() == "Repr")
     }
 
     /// A virtual source file analyzed with this program's dependencies, target and cfg.
@@ -129,7 +138,7 @@ impl RsProgram {
 #[salsa::interned]
 pub struct RsModule<'db> {
     program: RsProgram,
-    src: ra_ap_hir::Module,
+    pub src: ra_ap_hir::Module,
 }
 
 /// One `js!` occurrence in dependency source or a generated `rs` analysis file.
@@ -138,5 +147,5 @@ pub struct JsMacroSrc<'db> {
     /// The complete invocation in its originating Rust file.
     call: InFile<AstPtr<ast::MacroCall>>,
     /// The body in which rust-analyzer infers the interpolation expressions.
-    body: DefWithBodyId,
+    pub body: DefWithBodyId,
 }

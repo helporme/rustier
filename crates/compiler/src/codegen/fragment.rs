@@ -673,24 +673,6 @@ where
     }
 }
 
-/// Wraps the given fragment in single quotes.
-///
-/// ```ignore
-/// # use rustier_compiler::fragment::{singles, FragmentPrint};
-/// #
-/// assert_eq!(singles("value").print(), "'value'");
-/// ```
-pub fn singles<F>(fragment: F) -> Delimited<F>
-where
-    F: FragmentOnce,
-{
-    Delimited {
-        opening: "'",
-        fragment,
-        closing: "'",
-    }
-}
-
 /// Wraps the given fragment in double quotes.
 ///
 /// ```ignore
@@ -768,77 +750,6 @@ where
     F::Item: FragmentOnce,
 {
     CommaList {
-        fragments: fragments.into_iter(),
-    }
-}
-
-/// A fragment iterator joined with one blank line between items.
-pub struct Spaced<I> {
-    fragments: I,
-}
-
-impl<I> FragmentOnce for Spaced<I>
-where
-    I: Iterator,
-    I::Item: FragmentOnce,
-{
-    fn apply(self, printer: &mut Printer) {
-        for (index, fragment) in self.fragments.enumerate() {
-            if index > 0 && !printer.out.ends_with("\n\n") {
-                if !printer.at_line_start {
-                    printer.write("\n");
-                }
-                printer.write("\n");
-            }
-
-            fragment.apply(printer);
-        }
-    }
-}
-
-impl<I> Fragment for Spaced<I>
-where
-    I: Iterator + Clone,
-    I::Item: FragmentOnce,
-{
-    fn apply_ref(&self, printer: &mut Printer) {
-        for (index, fragment) in self.fragments.clone().enumerate() {
-            if index > 0 && !printer.out.ends_with("\n\n") {
-                if !printer.at_line_start {
-                    printer.write("\n");
-                }
-                printer.write("\n");
-            }
-
-            fragment.apply(printer);
-        }
-    }
-}
-
-/// Joins fragments with one blank line between them.
-///
-/// The returned fragment is reusable when the input's iterator is cloneable.
-/// If the previous fragment does not end with a newline, `spaced` inserts two;
-/// if it ends with one, `spaced` inserts one more. Existing blank lines are
-/// preserved.
-///
-/// ```ignore
-/// # use rustier_compiler::fragment::{spaced, Fragment, FragmentPrint};
-/// #
-/// fn require_fragment(_: impl Fragment) {}
-///
-/// assert_eq!(spaced(["one", "two"]).print(), "one\n\ntwo");
-/// assert_eq!(spaced(["one\n", "two"]).print(), "one\n\ntwo");
-/// assert_eq!(spaced(["one\n\n", "two"]).print(), "one\n\ntwo");
-/// assert_eq!(spaced(Vec::<&str>::new()).print(), "");
-/// require_fragment(spaced(["one", "two"]));
-/// ```
-pub fn spaced<F>(fragments: F) -> Spaced<F::IntoIter>
-where
-    F: IntoIterator,
-    F::Item: FragmentOnce,
-{
-    Spaced {
         fragments: fragments.into_iter(),
     }
 }

@@ -1,26 +1,77 @@
-use crate::{JsEnv, JsValue};
+use crate::{JsEnv, JsHandleError, JsValue};
 use napi_sys::{
     Status, napi_close_handle_scope, napi_env, napi_get_and_clear_last_exception,
     napi_handle_scope, napi_is_exception_pending, napi_open_handle_scope, napi_status,
 };
 
 pub struct HandleScope {
-    env: napi_env,
+    env: JsEnv,
     raw: napi_handle_scope,
 }
 
 impl HandleScope {
-    pub fn open(js: JsEnv) -> Self {
+    pub(crate) fn open(js: JsEnv) -> Self {
         let env = js.into_raw() as napi_env;
         let raw = call(|out| unsafe { napi_open_handle_scope(env, out) });
-        Self { env, raw }
+        Self { env: js, raw }
+    }
+
+    #[inline]
+    pub fn with<T>(env: JsEnv, call: impl FnOnce(&Self) -> T) -> T {
+        call(&Self::open(env))
+    }
+
+    #[inline]
+    pub fn number(&self, n: f64) -> napi_sys::napi_value {
+        call(|out| unsafe { napi_sys::napi_create_double(self.env.into_raw() as napi_env, n, out) })
+    }
+
+    pub fn boolean(&self, b: bool) -> napi_sys::napi_value {
+        call(|out| unsafe { napi_sys::napi_get_boolean(self.env.into_raw() as napi_env, b, out) })
+    }
+
+    pub fn undefined(&self) -> napi_sys::napi_value {
+        call(|out| unsafe { napi_sys::napi_get_undefined(self.env.into_raw() as napi_env, out) })
+    }
+
+    pub fn string(&self, s: &str) -> napi_sys::napi_value {
+        call(|out| unsafe {
+            napi_sys::napi_create_string_utf8(
+                self.env.into_raw() as napi_env,
+                s.as_ptr().cast(),
+                s.len() as isize,
+                out,
+            )
+        })
+    }
+
+    pub fn buffer(&self, bytes: &[u8]) -> Result<napi_sys::napi_value, JsHandleError> {
+        checked(self.env, |out| unsafe {
+            napi_sys::napi_create_buffer_copy(
+                self.env.into_raw() as napi_env,
+                bytes.len(),
+                bytes.as_ptr().cast(),
+                std::ptr::null_mut(),
+                out,
+            )
+        })
+        .map_err(Into::into)
+    }
+
+    pub fn value(&self, value: &JsValue) -> Result<napi_sys::napi_value, JsHandleError> {
+        if value.env() != self.env {
+            return Err(JsHandleError::Message(
+                "JsValue belongs to another JavaScript environment",
+            ));
+        }
+        Ok(value.value(self.env.into_raw() as napi_env))
     }
 }
 
 impl Drop for HandleScope {
     fn drop(&mut self) {
         unsafe {
-            napi_close_handle_scope(self.env, self.raw);
+            napi_close_handle_scope(self.env.into_raw() as napi_env, self.raw);
         }
     }
 }

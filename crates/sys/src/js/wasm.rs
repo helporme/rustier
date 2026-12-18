@@ -150,16 +150,22 @@ impl JsValue {
         }
 
         let encoded = Self(unsafe { __rustier_js_string_encode(self.0) }, PhantomData);
-        let length = unsafe { __rustier_js_buffer_length(encoded.0) } as usize;
+        Some(
+            String::from_utf8(encoded.result_bytes()?)
+                .expect("JavaScript encoder returned invalid UTF-8"),
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn result_bytes(&self) -> Option<Vec<u8>> {
+        let length = unsafe { __rustier_js_buffer_length(self.0) } as usize;
         let mut bytes = vec![0; length];
 
         unsafe {
-            __rustier_js_buffer_copy(encoded.0, bytes.as_mut_ptr(), bytes.len());
+            __rustier_js_buffer_copy(self.0, bytes.as_mut_ptr(), bytes.len());
         }
 
-        drop(encoded);
-
-        Some(String::from_utf8(bytes).expect("JavaScript encoder returned invalid UTF-8"))
+        Some(bytes)
     }
 
     /// Reads the `message` property of an exception.

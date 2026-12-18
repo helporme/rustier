@@ -5,6 +5,7 @@
 
 import { bench, describe } from 'vitest'
 import { buffer, env, free, rs } from 'rustier'
+import { timing } from '../../bench'
 
 // Each input stays live and unmodified throughout the timed loop.
 const vectors = [
@@ -16,7 +17,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    vec![255u8; length as usize].to_js_buffer(env).to_js(env)
+    JsValue::from(env, vec![255u8; length as usize].to_js_buffer(env))
   `],
   ['u32', 4294967295, input => rs`
     let input: JsValue = ${input};
@@ -26,7 +27,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    vec![u32::MAX; length as usize].to_js_buffer(env).to_js(env)
+    JsValue::from(env, vec![u32::MAX; length as usize].to_js_buffer(env))
   `],
   ['u64', (1n << 64n) - 1n, input => rs`
     let input: JsValue = ${input};
@@ -36,7 +37,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    vec![u64::MAX; length as usize].to_js_buffer(env).to_js(env)
+    JsValue::from(env, vec![u64::MAX; length as usize].to_js_buffer(env))
   `],
   ['f32', 1.5, input => rs`
     let input: JsValue = ${input};
@@ -46,7 +47,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    vec![1.5f32; length as usize].to_js_buffer(env).to_js(env)
+    JsValue::from(env, vec![1.5f32; length as usize].to_js_buffer(env))
   `],
 ]
 
@@ -55,6 +56,7 @@ for (const length of [0, 4, 64, 1024, 16 * 1024, 128 * 1024]) {
     for (const [kind, value, fromJs] of vectors) {
       let input
       bench(`Vec<${kind}>`, () => fromJs(input), {
+        ...timing,
         setup() { input = buffer(kind, length).fill(value) },
         teardown() { free(input) },
       })
@@ -63,7 +65,7 @@ for (const length of [0, 4, 64, 1024, 16 * 1024, 128 * 1024]) {
 
   describe(`Build Vec → JS buffer (${length} items)`, () => {
     for (const [kind, , , toJs] of vectors) {
-      bench(`Vec<${kind}>`, () => free(toJs(length)))
+      bench(`Vec<${kind}>`, () => free(toJs(length)), timing)
     }
   })
 }

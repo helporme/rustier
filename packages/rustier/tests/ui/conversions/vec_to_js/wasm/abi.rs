@@ -2,7 +2,7 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_030003ff12318a317ca57323256a351bef68b13746a54e1110f8602a5133c68a(
+pub unsafe extern "C" fn __rustier_7d2b3c48de83b71f4f7cf64f7f7373d468fb1573928325eff6ea80052c7f5b48(
 	__rustier_raw_0: f64
 )->u32 {
 let __rustier_handle_0= __rustier_raw_0;
@@ -27,7 +27,7 @@ let __rustier_output =(|| -> ::rustier::JsValue {
 
     let mut value = std::vec::Vec::<u32>::new();
     value.push(__rustier_arg_0);
-    value.to_js(__rustier_env).unwrap()
+    JsValue::from(__rustier_env, value).unwrap()
 
 })();
 __rustier_output

@@ -22,7 +22,13 @@
 //! If you depend on `rustier_js` directly, use `rustier_js` in place of
 //! `rustier` in those imports.
 
-#![feature(min_specialization)]
+#![allow(incomplete_features)]
+#![feature(
+    adt_const_params,
+    unsized_const_params,
+    min_specialization,
+    array_try_from_fn
+)]
 
 pub mod buffer;
 mod call;
@@ -31,11 +37,12 @@ mod env;
 mod error;
 pub mod handle;
 pub mod platform;
+pub mod repr;
 mod value;
 
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use call::JsMacro;
-pub use convert::{FromJs, ToJs};
+pub use convert::{Decoder, Encoder, Js, Repr};
 pub use env::JsEnv;
 pub use error::JsError;
 pub use handle::Rs;
@@ -43,27 +50,32 @@ pub use value::{JsValue, JsValueType};
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::call::{Call, Input};
-    pub use crate::convert::derive::{
-        array, check_length, check_object, object, own_field, put, read_field, read_handle,
-        write_handle,
-    };
+    pub use crate::call::Call;
+    pub use crate::convert::add;
+    pub use crate::convert::bridge::{Adapter, Reply, Slot, invoke, scalar};
     pub use crate::handle::borrow::RustHandle;
     pub use rustier_js_proc::__expand_js;
 }
 
 /// Creates a JavaScript call that can be executed once.
 ///
+/// Each `@{expression}` is evaluated when the call is created. The call
+/// takes ownership of the result. Pass a [`JsValue`] by value, or clone
+/// its handle if you still need it in Rust. `&JsValue` and `&mut JsValue`
+/// are not accepted.
+///
 /// * `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `f32` and `f64` become numbers.
-/// * `i64`, `u64`, `i128`, `u128` and `usize` become bigints.
+/// * `i64`, `u64`, `i128`, `u128`, `isize` and `usize` become bigints.
 /// * `bool` becomes a boolean.
-/// * `String` becomes a string.
+/// * `String`, `&str` and `char` become strings.
 /// * `()` becomes `undefined`.
-/// * Other inputs use [`ToJs`]. Use [`Rs`] for opaque handles.
+/// * Other inputs use [`Js`]. Use [`Rs`] for opaque handles.
 ///
 /// # Examples
 ///
-/// Returning a value from JavaScript:
+/// A `return` with a value produces a [`JsValue`] by default. To decode it
+/// as a Rust type implementing [`Js`], put the type and a semicolon before
+/// the JavaScript body. A conversion failure returns a [`JsError`].
 ///
 /// ```
 /// # use rustier_js as rustier;
@@ -72,6 +84,10 @@ pub mod __private {
 /// fn greet(env: JsEnv, name: String) -> Result<JsValue, JsError> {
 ///     let call = js!(return "Hello, " + @{name});
 ///     call.at(env)
+/// }
+///
+/// fn numbers(env: JsEnv) -> Result<Vec<u32>, JsError> {
+///     js!(Vec<u32>; return [1, 2, 3]).at(env)
 /// }
 /// ```
 ///
@@ -84,7 +100,7 @@ pub mod __private {
 ///
 /// fn point(env: JsEnv, x: i32) -> Result<JsValue, JsError> {
 ///     let point = js!({ x: @{x} }).at(env)?;
-///     js!(@{&point}.y = 0).at(env)?;
+///     js!(@{point.clone()}.y = 0).at(env)?;
 ///     Ok(point)
 /// }
 /// ```

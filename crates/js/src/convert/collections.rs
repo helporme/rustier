@@ -1,248 +1,333 @@
-mod numeric;
-
-use super::{FromJs, Result, ToJs, derive::put};
-use crate::{JsEnv, JsError, JsValue, js};
+use super::{Decoder, Encoder, Js, Map, Repr, Result, Set, add, materialize};
+use crate::{JsError, JsValue, buffer, js};
 use std::{
+    any::TypeId,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{BuildHasher, Hash},
 };
 
-impl<T: ToJs> ToJs for Vec<T> {
-    default fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_array(self, env)
+fn elements_size<T: Js>(items: &[T]) -> Result<usize> {
+    if let Some(size) = T::Repr::BYTE_SIZE {
+        return items
+            .len()
+            .checked_mul(size)
+            .ok_or_else(|| JsError::new("array too large"));
+    }
+    items
+        .iter()
+        .try_fold(0, |size, item| add(size, item.byte_size()?))
+}
+
+// Keep specialization off Js so rust-analyzer can normalize Js::Repr
+// without having to select a concrete numeric implementation.
+trait Sequence: Sized {
+    fn size(&self) -> Result<usize>;
+    fn write(self, out: &mut Encoder) -> Result<()>;
+    fn read(value: &JsValue, len: usize) -> Result<Self>;
+}
+
+impl<T: Js> Sequence for Vec<T> {
+    default fn size(&self) -> Result<usize> {
+        add(
+            4 + usize::from(cfg!(target_family = "wasm")),
+            elements_size(self)?,
+        )
+    }
+
+    default fn write(self, out: &mut Encoder) -> Result<()> {
+        if out.is_binary() {
+            #[cfg(target_family = "wasm")]
+            out.write(&[0])?;
+            out.length(self.len())?;
+        }
+        encode_elements(self, out)
+    }
+
+    default fn read(value: &JsValue, len: usize) -> Result<Self> {
+        (0..len).map(|i| element(value, i)?.to()).collect()
     }
 }
 
-impl<T: FromJs> FromJs for Vec<T> {
-    default fn from_js(value: JsValue) -> Result<Self> {
-        (0..length(&value)?)
-            .map(|i| T::from_js(element(&value, i)?))
-            .collect()
+unsafe impl<T: Js> Js for Vec<T> {
+    type Repr = Vec<T::Repr>;
+
+    fn byte_size(&self) -> Result<usize> {
+        self.size()
+    }
+    fn encode(self, out: &mut Encoder) -> Result<()> {
+        self.write(out)
+    }
+
+    fn decode(input: &mut Decoder) -> Result<Self> {
+        match input {
+            Decoder::Bytes(_) => {
+                let len = u32::decode(input)?;
+                (0..len).map(|_| T::decode(input)).collect()
+            }
+            Decoder::Value(value) => Self::read(value, length(value)?),
+        }
     }
 }
 
-impl<T: ToJs, const N: usize> ToJs for [T; N] {
-    default fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_array(self, env)
+impl<T: Js, const N: usize> Sequence for [T; N] {
+    fn size(&self) -> Result<usize> {
+        elements_size(self)
+    }
+    default fn write(self, out: &mut Encoder) -> Result<()> {
+        encode_elements(self, out)
+    }
+    default fn read(value: &JsValue, _: usize) -> Result<Self> {
+        std::array::try_from_fn(|i| element(value, i)?.to())
     }
 }
 
-impl<T: FromJs, const N: usize> FromJs for [T; N] {
-    default fn from_js(value: JsValue) -> Result<Self> {
-        check_length(&value, N)?;
-        let items: Vec<_> = (0..N)
-            .map(|i| T::from_js(element(&value, i)?))
-            .collect::<Result<_>>()?;
-        Ok(items.try_into().unwrap_or_else(|_| unreachable!()))
+unsafe impl<T: Js, const N: usize> Js for [T; N] {
+    type Repr = [T::Repr; N];
+    fn byte_size(&self) -> Result<usize> {
+        self.size()
+    }
+    fn encode(self, out: &mut Encoder) -> Result<()> {
+        self.write(out)
+    }
+    fn decode(input: &mut Decoder) -> Result<Self> {
+        input.array(N)?;
+        match input {
+            Decoder::Bytes(_) => std::array::try_from_fn(|_| T::decode(input)),
+            Decoder::Value(value) => Self::read(value, N),
+        }
     }
 }
+
+fn encode_elements<T: Js>(items: impl IntoIterator<Item = T>, out: &mut Encoder) -> Result<()> {
+    if out.is_binary() {
+        for item in items {
+            item.encode(out)?;
+        }
+        return Ok(());
+    }
+
+    out.array()?;
+    for (i, item) in items.into_iter().enumerate() {
+        if i >= u32::MAX as usize {
+            return Err(JsError::new("array too long"));
+        }
+        out.put(i as u32, materialize(out.env, item)?)?;
+    }
+    Ok(())
+}
+
+macro_rules! numeric_collections {
+    ($($ty:ty => $kind:ident),+ $(,)?) => {$(
+        impl Sequence for Vec<$ty> {
+            #[cfg(target_family = "wasm")]
+            fn size(&self) -> Result<usize> { Ok(5 + size_of::<usize>()) }
+
+            fn write(self, out: &mut Encoder) -> Result<()> {
+                if out.is_binary() {
+                    #[cfg(target_family = "wasm")]
+                    {
+                        out.write(&[buffer::JsBufferKind::$kind as u8 + 1])?;
+                        return out.write_allocation(self.into());
+                    }
+                    #[cfg(not(target_family = "wasm"))]
+                    {
+                        out.length(self.len())?;
+                        return encode_elements(self, out);
+                    }
+                }
+                out.value(buffer::write_array(out.env, self)?)
+            }
+
+            fn read(value: &JsValue, len: usize) -> Result<Self> {
+                buffer::read_array(value, 0..len as u32)
+            }
+        }
+
+        impl<const N: usize> Sequence for [$ty; N] {
+            fn write(self, out: &mut Encoder) -> Result<()> {
+                if out.is_binary() {
+                    return encode_elements(self, out);
+                }
+                out.value(buffer::write_array(out.env, self)?)
+            }
+            fn read(value: &JsValue, _: usize) -> Result<Self> {
+                let items = buffer::read_array::<$ty>(value, 0..N as u32)?;
+                Ok(items.try_into().unwrap_or_else(|_| unreachable!()))
+            }
+        }
+    )+};
+}
+
+buffer::for_buffer_elements!(numeric_collections);
+
+unsafe impl<T: Js> Js for Box<T> {
+    type Repr = T::Repr;
+    fn byte_size(&self) -> Result<usize> {
+        (**self).byte_size()
+    }
+    fn encode(self, out: &mut Encoder) -> Result<()> {
+        (*self).encode(out)
+    }
+    fn decode(input: &mut Decoder) -> Result<Self> {
+        T::decode(input).map(Box::new)
+    }
+}
+
 macro_rules! tuples {
-    (@grow [$($seen:ident:$old:tt),*] $ty:ident:$idx:tt $(,$rest:ident:$next:tt)*) => {
-        tuples!(@impl $($seen:$old,)* $ty:$idx);
-        tuples!(@grow [$($seen:$old,)* $ty:$idx] $($rest:$next),*);
+    ([$($prev:ident:$old:tt,)*] $next:ident:$i:tt $(, $rest:ident:$n:tt)*) => {
+        tuples!(@impl $($prev:$old,)* $next:$i);
+        tuples!([$($prev:$old,)* $next:$i,] $($rest:$n),*);
     };
-    (@grow [$($seen:ident:$old:tt),*]) => {};
+    ([$($prev:ident:$old:tt,)*]) => {};
     (@impl $($ty:ident:$idx:tt),+) => {
-        impl<$($ty: ToJs),+> ToJs for ($($ty,)+) {
-            fn to_js(self, env: JsEnv) -> Result<JsValue> {
-                let out = array(env)?;
-                $(put(&out, stringify!($idx), self.$idx.to_js(env)?)?;)+
-                Ok(out)
+        unsafe impl<$($ty: Js),+> Js for ($($ty,)+) {
+            type Repr = ($($ty::Repr,)+);
+            fn byte_size(&self) -> Result<usize> {
+                let mut size = 0;
+                $(size = add(size, self.$idx.byte_size()?)?;)+
+                Ok(size)
+            }
+            fn encode(self, out: &mut Encoder) -> Result<()> {
+                out.array()?;
+                $(out.field(stringify!($idx), self.$idx)?;)+
+                Ok(())
+            }
+            fn decode(input: &mut Decoder) -> Result<Self> {
+                input.array([$(stringify!($idx)),+].len())?;
+                Ok(($(input.element::<$ty>($idx)?,)+))
+            }
+        }
+    };
+}
+tuples!([] A:0, B:1, C:2, D:3, E:4, F:5, G:6, H:7, I:8, J:9, K:10, L:11);
+
+macro_rules! collections {
+    ($set:ident, $map:ident, $bounds:ident $(+ $extra:ident)? $(, $hasher:ident)?) => {
+        unsafe impl<T: Js + $bounds $(+ $extra)?, $($hasher: BuildHasher + Default)?> Js for $set<T, $($hasher)?> {
+            type Repr = Set<T::Repr>;
+
+            fn encode(self, out: &mut Encoder) -> Result<()> {
+                encode_elements(self, out)?;
+                out.wrap_set()
+            }
+            fn decode(input: &mut Decoder) -> Result<Self> {
+                set_items(input.take()?)?.to::<Vec<T>>().map(|items| items.into_iter().collect())
             }
         }
 
-        impl<$($ty: FromJs),+> FromJs for ($($ty,)+) {
-            fn from_js(value: JsValue) -> Result<Self> {
-                check_length(&value, [$(stringify!($idx)),+].len())?;
-                Ok(($($ty::from_js(element(&value, $idx)?)?,)+))
+        unsafe impl<K: Js + $bounds $(+ $extra)?, V: Js, $($hasher: BuildHasher + Default)?> Js for $map<K, V, $($hasher)?> {
+            type Repr = Map<K::Repr, V::Repr>;
+
+            fn encode(self, out: &mut Encoder) -> Result<()> {
+                let mut entries = out.map::<K>()?;
+                for (key, value) in self {
+                    entries.insert(materialize(out.env, key)?, materialize(out.env, value)?)?;
+                }
+                out.value(entries.value)
+            }
+            fn decode(input: &mut Decoder) -> Result<Self> {
+                let entries = map_entries::<K>(input.take()?)?;
+                entries.to::<Vec<(K, V)>>().map(|entries| entries.into_iter().collect())
             }
         }
     };
 }
 
-tuples!(@grow [] A:0, B:1, C:2, D:3, E:4, F:5, G:6, H:7, I:8, J:9, K:10, L:11);
+collections!(HashSet, HashMap, Eq + Hash, S);
+collections!(BTreeSet, BTreeMap, Ord);
 
-fn write_set<T: ToJs>(items: impl IntoIterator<Item = T>, env: JsEnv) -> Result<JsValue> {
-    let items = write_array(items, env)?;
-    js!(return new Set(@{items})).at(env)
-}
-
-fn read_set<T: FromJs, C: FromIterator<T>>(value: JsValue) -> Result<C> {
+fn set_items(value: JsValue) -> Result<JsValue> {
     let env = value.env();
-    let items = js!(return Array.from(Set.prototype.values.call(@{value}))).at(env)?;
-    (0..length(&items)?)
-        .map(|i| T::from_js(element(&items, i)?))
-        .collect()
+    js!(return Array.from(Set.prototype.values.call(@{value}))).at(env)
 }
 
-impl<T: ToJs, S> ToJs for HashSet<T, S> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_set(self, env)
+fn string_key<K: Js>() -> bool {
+    let key = TypeId::of::<K::Repr>();
+    key == TypeId::of::<String>() || key == TypeId::of::<char>()
+}
+
+fn map_entries<K: Js>(value: JsValue) -> Result<JsValue> {
+    let env = value.env();
+    if string_key::<K>() {
+        js!(
+            const obj = @{value};
+            if (obj === null || typeof obj !== "object") throw new TypeError("expected a record");
+            const proto = Object.getPrototypeOf(obj);
+            if (proto !== null && Object.getPrototypeOf(proto) !== null) throw new TypeError("expected a record");
+            return Object.entries(obj);
+        ).at(env)
+    } else {
+        js!(return Array.from(Map.prototype.entries.call(@{value}))).at(env)
     }
 }
 
-impl<T: FromJs + Eq + Hash, S: BuildHasher + Default> FromJs for HashSet<T, S> {
-    fn from_js(value: JsValue) -> Result<Self> {
-        read_set(value)
+struct Entries {
+    value: JsValue,
+    record: bool,
+}
+
+impl Entries {
+    fn insert(&mut self, key: JsValue, value: JsValue) -> Result<()> {
+        if self.record {
+            js!(Object.defineProperty(@{self.value.clone()}, @{key}, {
+                __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
+            })).at(self.value.env())
+        } else {
+            js!(Map.prototype.set.call(@{self.value.clone()}, @{key}, @{value}))
+                .at(self.value.env())
+        }
     }
 }
 
-impl<T: ToJs> ToJs for BTreeSet<T> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_set(self, env)
+impl Encoder<'_> {
+    fn wrap_set(&mut self) -> Result<()> {
+        let items = self.container()?;
+        let value = js!(return new Set(@{items.clone()})).at(self.env)?;
+        self.value(value)
+    }
+
+    fn map<K: Js>(&self) -> Result<Entries> {
+        let record = string_key::<K>();
+        let value = if record {
+            js!({}).at(self.env)?
+        } else {
+            js!(return new Map()).at(self.env)?
+        };
+        Ok(Entries { value, record })
     }
 }
 
-impl<T: FromJs + Ord> FromJs for BTreeSet<T> {
-    fn from_js(value: JsValue) -> Result<Self> {
-        read_set(value)
+impl Decoder<'_> {
+    #[doc(hidden)]
+    pub fn array(&self, expected: usize) -> Result<()> {
+        if let Self::Value(value) = self {
+            let len = length(value)?;
+            if len != expected {
+                return Err(JsError::new(format!(
+                    "expected array length {expected}, got {len}"
+                )));
+            }
+        }
+        Ok(())
     }
-}
 
-impl<K: ToJs, V: ToJs, S> ToJs for HashMap<K, V, S> {
-    default fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_map(self, env)
+    fn element<T: Js>(&mut self, index: usize) -> Result<T> {
+        match self {
+            Self::Value(array) => element(array, index)?.to(),
+            Self::Bytes(_) => T::decode(self),
+        }
     }
-}
-
-impl<V: ToJs, S> ToJs for HashMap<String, V, S> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_record(self, env)
-    }
-}
-
-impl<V: ToJs, S> ToJs for HashMap<&str, V, S> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_record(self, env)
-    }
-}
-
-impl<K: FromJs + Eq + Hash, V: FromJs, S: BuildHasher + Default> FromJs for HashMap<K, V, S> {
-    default fn from_js(value: JsValue) -> Result<Self> {
-        read_map(value)
-    }
-}
-
-impl<V: FromJs, S: BuildHasher + Default> FromJs for HashMap<String, V, S> {
-    fn from_js(value: JsValue) -> Result<Self> {
-        read_record(value)
-    }
-}
-
-impl<K: ToJs, V: ToJs> ToJs for BTreeMap<K, V> {
-    default fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_map(self, env)
-    }
-}
-
-impl<V: ToJs> ToJs for BTreeMap<String, V> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_record(self, env)
-    }
-}
-
-impl<V: ToJs> ToJs for BTreeMap<&str, V> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        write_record(self, env)
-    }
-}
-
-impl<K: FromJs + Ord, V: FromJs> FromJs for BTreeMap<K, V> {
-    default fn from_js(value: JsValue) -> Result<Self> {
-        read_map(value)
-    }
-}
-
-impl<V: FromJs> FromJs for BTreeMap<String, V> {
-    fn from_js(value: JsValue) -> Result<Self> {
-        read_record(value)
-    }
-}
-
-#[doc(hidden)]
-pub fn array(env: JsEnv) -> Result<JsValue> {
-    js!(return []).at(env)
-}
-
-#[doc(hidden)]
-pub fn object(env: JsEnv) -> Result<JsValue> {
-    js!({}).at(env)
 }
 
 fn length(value: &JsValue) -> Result<usize> {
-    let len = js!(return Array.isArray(@{value}) ? @{value}.length : null).at(value.env())?;
+    let len =
+        js!(const array = @{value.clone()}; return Array.isArray(array) ? array.length : null)
+            .at(value.env())?;
     len.as_u32()
         .map(|n| n as usize)
         .ok_or_else(|| JsError::new("expected an array"))
 }
 
-#[doc(hidden)]
-pub fn check_length(value: &JsValue, expected: usize) -> Result<()> {
-    let len = length(value)?;
-    if len != expected {
-        return Err(JsError::new(format!(
-            "expected array length {expected}, got {len}"
-        )));
-    }
-    Ok(())
-}
-
-fn write_array<T: ToJs>(items: impl IntoIterator<Item = T>, env: JsEnv) -> Result<JsValue> {
-    let out = array(env)?;
-    for (index, item) in items.into_iter().enumerate() {
-        if index >= u32::MAX as usize {
-            return Err(JsError::new("array too long"));
-        }
-        put(&out, &index.to_string(), item.to_js(env)?)?;
-    }
-
-    Ok(out)
-}
-
 fn element(array: &JsValue, index: usize) -> Result<JsValue> {
-    js!(return @{array}[@{index as u32}]).at(array.env())
-}
-
-fn read_record<V: FromJs, C: FromIterator<(String, V)>>(value: JsValue) -> Result<C> {
-    let env = value.env();
-    let entries = js!(
-        const obj = @{value};
-        if (obj === null || typeof obj !== "object") throw new TypeError("expected a record");
-        const proto = Object.getPrototypeOf(obj);
-        if (proto !== null && Object.getPrototypeOf(proto) !== null) throw new TypeError("expected a record");
-        return Object.entries(obj);
-    ).at(env)?;
-
-    read_entries(entries)
-}
-
-fn write_map<K: ToJs, V: ToJs>(
-    items: impl IntoIterator<Item = (K, V)>,
-    env: JsEnv,
-) -> Result<JsValue> {
-    let entries = write_array(items, env)?;
-    js!(return new Map(@{entries})).at(env)
-}
-
-fn read_map<K: FromJs, V: FromJs, C: FromIterator<(K, V)>>(value: JsValue) -> Result<C> {
-    let env = value.env();
-    let entries = js!(return Array.from(Map.prototype.entries.call(@{value}))).at(env)?;
-    read_entries(entries)
-}
-
-fn read_entries<K: FromJs, V: FromJs, C: FromIterator<(K, V)>>(entries: JsValue) -> Result<C> {
-    (0..length(&entries)?)
-        .map(|i| <(K, V)>::from_js(element(&entries, i)?))
-        .collect()
-}
-
-fn write_record<K: AsRef<str>, V: ToJs>(
-    entries: impl IntoIterator<Item = (K, V)>,
-    env: JsEnv,
-) -> Result<JsValue> {
-    let object = object(env)?;
-    for (key, value) in entries {
-        put(&object, key.as_ref(), value.to_js(env)?)?;
-    }
-    Ok(object)
+    js!(return @{array.clone()}[@{index as u32}]).at(array.env())
 }

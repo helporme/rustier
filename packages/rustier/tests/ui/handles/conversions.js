@@ -23,7 +23,7 @@ test('converts the integer taken from a handle to a BigInt', () => {
     let env: JsEnv = ${env};
     let value = Rs::new(u128::MAX).into_value(env)?;
     let handle = value.into_rust_handle::<u128>().unwrap();
-    handle.take().unwrap().to_js(env)
+    JsValue::from(env, handle.take().unwrap())
   `).toBe((1n << 128n) - 1n)
 })
 
@@ -39,7 +39,7 @@ test('re-exporting a typed handle shares its Rust allocation', () => {
   `).toBe(true)
 })
 
-test('FromJs rejects handles of the wrong type and never reads an unbranded pointer', () => {
+test('Js rejects handles of the wrong type and never reads an unbranded pointer', () => {
   expect(() => alias(rs`vec![41i32]`)).toThrow('expected Rust handle')
   expect(() => alias({
     get [' __UNSAFE_ptr']() { throw new Error('unexpected pointer read') },

@@ -1,7 +1,7 @@
 //! Calling JavaScript from Rust and exchanging values with it.
 //!
 //! A [`JsValue`] represents a value in a JavaScript environment. To convert
-//! a Rust value, pass a [`JsEnv`] to [`ToJs::to_js`]. To use the same
+//! a Rust value, pass a [`JsEnv`] to [`JsValue::from`]. To use the same
 //! environment as an existing value, call [`JsValue::env`].
 //!
 //! The [`js!`] macro lets you use these values in JavaScript. In a Rust
@@ -13,14 +13,13 @@
 //!
 //! fn has_name(object: JsValue) -> Result<bool, JsError> {
 //!     let env = object.env();
-//!     let result = js!(return Object.hasOwn(@{object}, "name")).at(env)?;
-//!     bool::from_js(result)
+//!     js!(bool; return Object.hasOwn(@{object}, "name")).at(env)
 //! }
 //! ```
 //!
 //! # Choosing a representation
 //!
-//! * Use [`trait@ToJs`] and [`trait@FromJs`] to convert data such as strings,
+//! * Use [`trait@Js`] to convert data such as strings,
 //!   vectors and structs. For instance, `Vec<u8>` converts to an ordinary
 //!   JavaScript array.
 //! * Use [`ToJsBuffer`] to give JavaScript access to the elements of a
@@ -39,15 +38,11 @@ pub mod prelude;
 pub mod __private;
 
 pub use rustier_js as js;
-pub use rustier_js::{buffer, handle, js, platform};
+pub use rustier_js::{buffer, handle, js, platform, repr};
 
 /// Conversions between Rust and JavaScript values.
 ///
-/// The [`ToJs`](trait@ToJs) and [`FromJs`](trait@FromJs) traits can be
-/// derived for structs and enums. The two derives use the same representation,
-/// so a single set of `#[js]` attributes applies in both directions.
-/// See [`rustier_js::convert`] for the representations of primitives and
-/// collections.
+/// The [`Js`](trait@Js) trait can be derived for structs and enums.
 ///
 /// # Examples
 ///
@@ -55,19 +50,18 @@ pub use rustier_js::{buffer, handle, js, platform};
 /// as a fixed-size array:
 ///
 /// ```
-/// use rustier::{FromJs, JsError, JsEnv, ToJs};
+/// use rustier::{JsValue, JsError, JsEnv};
 ///
 /// fn coordinates(env: JsEnv) -> Result<[i32; 2], JsError> {
-///     let array = vec![3, 4].to_js(env)?;
-///     <[i32; 2]>::from_js(array)
+///     JsValue::from(env, vec![3, 4])?.to()
 /// }
 /// ```
 pub mod convert {
-    pub use rustier_js::convert::{FromJs, ToJs};
-    pub use rustier_js_proc::{FromJs, ToJs};
+    pub use rustier_js::convert::{Decoder, Encoder, Js, Repr};
+    pub use rustier_js_proc::Js;
 }
 
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
-pub use convert::{FromJs, ToJs};
+pub use convert::{Decoder, Encoder, Js, Repr};
 pub use handle::Rs;
 pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType};

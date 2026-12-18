@@ -14,7 +14,7 @@ const recognizes = input => rs`
 
 const readFirstByte = input => rs`
   let value: JsValue = ${input};
-  let buffer = rustier::JsBuffer::<u8>::from_js(value).unwrap();
+  let buffer = value.to::<JsBuffer<u8>>().unwrap();
   unsafe { buffer.as_slice()[0] }
 `
 
@@ -27,7 +27,7 @@ test('JavaScript and Rust read and write the same bytes', () => {
 
     expect(rs`
       let value: JsValue = ${bytes};
-      let mut buffer = rustier::JsBuffer::<u8>::from_js(value).unwrap();
+      let mut buffer = value.to::<JsBuffer<u8>>().unwrap();
       let bytes = unsafe { buffer.as_mut_slice() };
       bytes[1] += bytes[2];
       bytes[1]
@@ -47,7 +47,7 @@ test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with 
     let allocation = unsafe { rustier::Allocation::from_raw_parts(ptr, len, capacity) };
     assert_eq!(allocation.capacity(), capacity);
     let buffer = rustier::JsBuffer::from_allocation(env, allocation)?;
-    let value = buffer.to_js(env)?;
+    let value = JsValue::from(env, buffer)?;
     assert_eq!(value.clone().to::<JsBuffer<u32>>()?.as_ptr(), ptr);
     Ok::<JsValue, JsError>(value)
   `
@@ -89,9 +89,9 @@ test('to_js_buffer reuses vector storage and boxes arrays and slices', () => {
     assert_eq!(words.as_ptr(), ptr);
     let bytes = [1u8, 2, 3];
     js!(return [
-      @{words.to_js(env)?},
-      @{bytes.to_js_buffer(env).to_js(env)?},
-      @{bytes[1..].to_js_buffer(env).to_js(env)?},
+      @{words},
+      @{bytes.to_js_buffer(env)},
+      @{bytes[1..].to_js_buffer(env)},
     ])
   `
   try {
@@ -115,9 +115,9 @@ test('transfers fresh, boxed and empty allocations', () => {
     let empty = Vec::<u32>::with_capacity(8);
     let empty = rustier::JsBuffer::from_allocation(env, rustier::Allocation::from(empty))?;
     js!(return [
-      @{rustier::JsBuffer::from_allocation(env, fresh)?.to_js(env)?},
-      @{bytes.to_js(env)?},
-      @{empty.to_js(env)?},
+      @{rustier::JsBuffer::from_allocation(env, fresh)?},
+      @{bytes},
+      @{empty},
     ])
   `
   try {
@@ -131,7 +131,7 @@ test('transfers a zero-capacity allocation', () => {
   const empty = rs`
     let env: JsEnv = ${env};
     let allocation = rustier::Allocation::<u16>::new(0)?;
-    rustier::JsBuffer::from_allocation(env, allocation)?.to_js(env)
+    JsValue::from(env, rustier::JsBuffer::from_allocation(env, allocation)?)
   `
   try {
     expect(empty).toStrictEqual(new Uint16Array(0))
@@ -161,7 +161,7 @@ test.each([
       let value: JsValue = ${view};
       let kind: String = ${kind};
       fn byte_len<T: rustier::JsBufferElement>(value: &JsValue) -> u32 {
-        rustier::JsBuffer::<T>::from_js(value.clone()).unwrap().byte_len() as u32
+        value.clone().to::<JsBuffer<T>>().unwrap().byte_len() as u32
       }
       match kind.as_str() {
         "i8" => byte_len::<i8>(&value),
@@ -204,7 +204,7 @@ test('produces an empty Rust slice for a zero-length allocation', () => {
     expect(empty.length).toBe(0)
     expect(rs`
       let value: JsValue = ${empty};
-      let buffer = rustier::JsBuffer::<u16>::from_js(value).unwrap();
+      let buffer = value.to::<JsBuffer<u16>>().unwrap();
       unsafe { buffer.as_slice().is_empty() }
     `).toBe(true)
   } finally {

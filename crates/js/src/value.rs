@@ -1,4 +1,4 @@
-use crate::{FromJs, JsEnv, JsError, ToJs};
+use crate::{Decoder, Js, JsEnv, JsError};
 pub use rustier_sys::JsValueType;
 use rustier_sys::js as js_imp;
 
@@ -49,12 +49,12 @@ impl AsRef<js_imp::JsValue> for JsValue {
 }
 
 impl JsValue {
-    pub fn from<T: ToJs>(env: JsEnv, value: T) -> Result<Self, JsError> {
-        value.to_js(env)
+    pub fn from<T: Js>(env: JsEnv, value: T) -> Result<Self, JsError> {
+        crate::js!(return @{value}).at(env)
     }
 
-    pub fn to<T: FromJs>(self) -> Result<T, JsError> {
-        T::from_js(self)
+    pub fn to<T: Js>(self) -> Result<T, JsError> {
+        T::decode(&mut Decoder::Value(self))
     }
 
     /// Returns the environment to which this value belongs.

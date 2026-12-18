@@ -1,5 +1,6 @@
 use crate::{
     codegen::fragment::{FragmentOnce, Printer, fragment},
+    codegen::runtime::JsImport,
     db::Db,
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -37,7 +38,7 @@ impl TransportTypeRs {
 pub(super) fn render_transport_preamble_js(
     backend: &TransportBackend,
     bin_file_path: &String,
-    imports: &[&str],
+    imports: &[JsImport<'_>],
 ) -> impl FragmentOnce {
     fragment(move |p| match backend {
         TransportBackend::Node(backend) => {

@@ -9,3 +9,6 @@ repository = "https://github.com/helporme/rustier"
 [dependencies]
 rustier_sys = { path = "../sys", version = "=0.1.2" }
 rustier_js_proc = { path = "../js-proc", version = "=0.1.2" }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+smallvec = "1"

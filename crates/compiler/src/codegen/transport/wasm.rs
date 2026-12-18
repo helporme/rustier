@@ -2,8 +2,10 @@
 
 use crate::{
     codegen::fragment::{FragmentOnce, FragmentPrint, Printer, comma_list, frag, fragment},
+    codegen::runtime::JsImport,
     db::Db,
     ir::runtime::BigIntType,
+    ir::runtime::Repr,
     ir::transport::{TransportFunction, TransportTypeJs, TransportTypeRs},
 };
 
@@ -34,15 +36,45 @@ pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
 pub(super) fn render_transport_preamble_js(
     wasm: &TransportBackendWasm,
     bin_file_path: &String,
-    imports: &[&str],
+    imports: &[JsImport<'_>],
 ) -> impl FragmentOnce {
     let wasm_path = format!("\"{bin_file_path}\"");
     let values = include_str!("wasm/runtime.mjs");
     let macros = (!imports.is_empty()).then(|| {
         fragment(move |p| {
             ", \"rustier:js\": {".apply(p);
-            for name in imports {
-                frag!(call_{name}: __rustier_values.bindImport({name}),@).apply(p);
+            for JsImport { name, count, signatures } in imports {
+                frag!(call_{name}: __rustier_values.bindImport({name}, {count}),@).apply(p);
+                for (index, signature) in signatures.iter().enumerate() {
+                    let output = signature.output.javascript();
+                    let fixed = if signature.output.fixed_output() { "true" } else { "false" };
+                    let Some(flat) = signature.flattened() else {
+                        let inputs = comma_list(signature.inputs.iter().map(Repr::javascript));
+                        frag!(direct_{index}_{name}: __rustier_values.bindBytes({name}, [{inputs}], {output}, {fixed}),@).apply(p);
+                        continue;
+                    };
+                    let params = comma_list((0..flat.len()).map(|i| frag!(a_{i})));
+                    let field = std::cell::Cell::new(0);
+                    let args = comma_list(signature.inputs.iter().map(|ty| ty.expanded(&field)));
+                    let result = if signature.output.contains_value() {
+                        "__rustier_values.__rustier_js_insert(value)"
+                    } else if signature.output.fixed_output() {
+                        "__rustier_values.result(output, value, type, true)"
+                    } else {
+                        "__rustier_values.result(output, value, type, false)"
+                    };
+                    frag!(
+                        direct_{index}_{name}: (type => (failed, output, {params}) => {{
+                            try {{
+                                const value = {name}({args});@
+                                return ~{result};@
+                            }} catch (error) {{
+                                return __rustier_values.valueResult(failed, error, 1);@
+                            }}
+                        }})({output}),@
+                    )
+                    .apply(p);
+                }
             }
             "}".apply(p);
         })

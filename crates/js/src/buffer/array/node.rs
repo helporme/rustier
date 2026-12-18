@@ -1,6 +1,31 @@
 use super::CHUNK_BYTES;
-pub use super::common::write_numbers;
-use crate::{JsBuffer, JsBufferElement, JsError, JsValue, js};
+use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsValue, js};
+
+pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
+    items: impl Into<Allocation<T>> + AsRef<[T]>,
+    env: JsEnv,
+) -> Result<JsValue, JsError> {
+    // At small arities a literal is cheaper than registering a temporary view.
+    match items.as_ref() {
+        [] => return js!(return []).at(env),
+        [a] => return js!(return [@{*a}]).at(env),
+        [a, b] => return js!(return [@{*a}, @{*b}]).at(env),
+        [a, b, c] => return js!(return [@{*a}, @{*b}, @{*c}]).at(env),
+        [a, b, c, d] => return js!(return [@{*a}, @{*b}, @{*c}, @{*d}]).at(env),
+        values if values.len() > u32::MAX as usize => {
+            return Err(JsError::new("array too long"));
+        }
+        _ => {}
+    }
+
+    let mut buffer = JsBuffer::from_allocation(env, items.into())?;
+    let view = buffer.as_js(env)?;
+    let result =
+        js!(return __rustier_buffer_types_by_kind[@{T::KIND as u32}].toArray(@{view})).at(env);
+    // The temporary view is no longer needed, even if copying threw.
+    unsafe { buffer.free()? };
+    result
+}
 
 pub fn read_numbers<T: JsBufferElement>(
     value: &JsValue,
@@ -20,7 +45,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                    @{value}, @{start + items.len() as u32}, @{&view}
+                    @{value.clone()}, @{start + items.len() as u32}, @{view.clone()}
                 )
             )
             .at(env)?;

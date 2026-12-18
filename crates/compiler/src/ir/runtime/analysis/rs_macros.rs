@@ -137,7 +137,7 @@ impl<'db> RsMacro<'db> {
     }
 
     #[salsa::tracked]
-    fn output_probe(self, db: &'db dyn Db) -> ra_ap_base_db::Crate {
+    pub fn output_probe(self, db: &'db dyn Db) -> ra_ap_base_db::Crate {
         let types = self.inputs(db);
         let source = self.render_analysis_rs(db, Some(types), None);
 

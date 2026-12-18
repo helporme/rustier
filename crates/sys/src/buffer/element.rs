@@ -7,7 +7,7 @@ mod sealed {
 /// This trait is implemented for the signed and unsigned 8-, 16-, 32-
 /// and 64-bit integers, `f32` and `f64`. It cannot be implemented for
 /// other types. See [`JsBufferKind`] for the corresponding typed arrays.
-pub trait JsBufferElement: sealed::BufferElement + Copy + Default {
+pub trait JsBufferElement: sealed::BufferElement + Copy + Default + 'static {
     /// The element kind corresponding to this Rust type.
     #[doc(hidden)]
     const KIND: JsBufferKind;

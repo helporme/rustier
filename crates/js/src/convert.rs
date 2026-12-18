@@ -1,177 +1,514 @@
-//! Conversions to and from [`JsValue`].
-//!
-//! [`ToJs`] and [`FromJs`] are independent. For instance, a `&str` can be
-//! copied into a JavaScript string, but reading a string produces an owned
-//! [`String`] rather than a borrow into JavaScript memory.
-//!
-//! # Representations
-//!
-//! | Rust | JavaScript |
-//! | --- | --- |
-//! | `bool` | Boolean |
-//! | `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `f32`, `f64` | Number |
-//! | `i64`, `u64`, `i128`, `u128`, `isize`, `usize` | Bigint |
-//! | `char`, `String`, `&str` | String |
-//! | `()`, `None` | `undefined` |
-//! | `Some(value)` | The representation of `value` |
-//! | `Vec<T>`, `[T; N]`, tuples of 1 to 12 elements | Array |
-//! | `HashSet`, `BTreeSet` | `Set` |
-//! | `HashMap`, `BTreeMap` with `String` or `&str` keys | Object |
-//! | Other `HashMap` and `BTreeMap` types | `Map` |
-//! | [`JsBuffer<T>`](crate::JsBuffer) | Zero-copy typed array |
-//! | [`Rs<T>`](crate::Rs) | Opaque Rust value handle |
-//!
-//! Reading `null` or `undefined` produces `None` for an `Option<T>` and
-//! `()` for the unit type. In particular, `Some(())` and `None` both
-//! convert to `undefined` and cannot be distinguished on the way back.
-//!
-//! Integer conversions reject fractional or out-of-range values. A finite
-//! number that rounds to infinity is rejected when reading an `f32`.
-//! Reading a `char` requires a string containing one Unicode scalar value.
-//!
-//! Arrays and tuples require the exact number of elements. A vector
-//! accepts any array length. A map with `String` keys reads the object's
-//! own enumerable string properties, not inherited properties.
-//!
-//! # Examples
-//!
-//! ```
-//! use rustier_js::{FromJs, JsError, JsEnv, ToJs};
-//!
-//! fn example(env: JsEnv) -> Result<(), JsError> {
-//!     let pair = (3_i32, 4_i32).to_js(env)?;
-//!     assert!(<[i32; 3]>::from_js(pair.clone()).is_err());
-//!     assert_eq!(<[i32; 2]>::from_js(pair)?, [3, 4]);
-//!     Ok(())
-//! }
-//! ```
+//! Conversions between Rust values and their JavaScript representations.
 
+pub use crate::repr::{Map, Repr, Set};
+use crate::{JsEnv, JsError, JsValue, JsValueType, js};
+#[cfg(target_family = "wasm")]
+use rustier_sys::buffer::Storage;
+
+pub(crate) mod bridge;
 mod collections;
-pub(crate) mod derive;
-mod option;
 mod primitives;
-
-use crate::{JsEnv, JsError, JsValue, call::Input};
-use std::borrow::Cow;
 
 type Result<T> = std::result::Result<T, JsError>;
 
-/// A type that can be converted into a JavaScript value.
+/// A value that can cross a JavaScript call boundary.
+///
+/// Prefer `#[derive(Js)]` for structs and enums. A manual implementation may
+/// reuse another type's representation, for example to validate a newtype.
+/// Use an explicit [`Rs<T>`](crate::Rs) field to pass a Rust value as an
+/// opaque handle instead of converting its contents.
+///
+/// # Safety
+///
+/// `encode` must write exactly the declared representation in field order.
+/// `byte_size` must agree with the encoded size. `decode` must read the
+/// same representation in the same field order.
+/// Only encoder operations may produce handles or memory descriptors.
 ///
 /// # Examples
 ///
 /// ```
-/// # use rustier_js::{JsError, JsEnv, JsValue, ToJs};
-/// struct Port(u16);
+/// use rustier_js::{Decoder, Encoder, Js, JsError};
 ///
-/// impl ToJs for Port {
-///     fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
-///         self.0.to_js(env)
+/// struct Count(u32);
+///
+/// // SAFETY: Both directions delegate to the declared u32 representation.
+/// unsafe impl Js for Count {
+///     type Repr = u32;
+///
+///     fn encode(self, out: &mut Encoder) -> Result<(), JsError> {
+///         self.0.encode(out)
+///     }
+///
+///     fn decode(input: &mut Decoder) -> Result<Self, JsError> {
+///         u32::decode(input).map(Count)
 ///     }
 /// }
 /// ```
-pub trait ToJs {
-    /// Converts `self` into a value in `env`.
+pub unsafe trait Js: Sized {
+    /// The type-level shape, not an intermediate allocation.
+    type Repr: Repr;
+
+    /// Returns the input size in bytes. Variable-width types must override this.
+    fn byte_size(&self) -> Result<usize> {
+        Self::Repr::BYTE_SIZE.ok_or_else(|| JsError::new("missing variable input size"))
+    }
+
+    /// Consumes the value. The bridge keeps any storage and handles needed
+    /// by JavaScript alive for the synchronous call.
+    fn encode(self, out: &mut Encoder) -> Result<()>;
+
+    /// Reads one value, rejecting invalid JavaScript inputs.
+    fn decode(input: &mut Decoder) -> Result<Self>;
+}
+
+/// Encodes a Rust value for use in JavaScript.
+///
+/// An implementation of [`Js::encode`] receives an `Encoder`. It can
+/// delegate to another type's implementation or write the fields of an
+/// object or array in the order specified by [`Js::Repr`].
+///
+/// # Examples
+///
+/// Encoding a point as an object with two properties:
+///
+/// ```
+/// # use rustier_js as rustier;
+/// use rustier::{Decoder, Encoder, Js, JsError};
+/// use rustier::repr::{Field, Object};
+///
+/// struct Point {
+///     x: f64,
+///     y: f64,
+/// }
+///
+/// // SAFETY: Both methods use the declared field types and order.
+/// unsafe impl Js for Point {
+///     type Repr = Object<(Field<"x", f64>, Field<"y", f64>)>;
+///
+///     fn encode(self, out: &mut Encoder) -> Result<(), JsError> {
+///         out.object()?;
+///         out.field("x", self.x)?;
+///         out.field("y", self.y)
+///     }
+///
+///     fn decode(input: &mut Decoder) -> Result<Self, JsError> {
+///         input.object()?;
+///         Ok(Point {
+///             x: input.field("x")?,
+///             y: input.field("y")?,
+///         })
+///     }
+/// }
+/// ```
+pub struct Encoder<'a> {
+    pub(crate) env: JsEnv,
+    destination: Destination<'a>,
+}
+
+#[cfg(target_family = "wasm")]
+#[derive(Default)]
+struct Owners {
+    allocations: smallvec::SmallVec<[Storage; 4]>,
+    values: smallvec::SmallVec<[JsValue; 4]>,
+}
+
+enum Destination<'a> {
+    Bytes {
+        rest: &'a mut [u8],
+        #[cfg(target_family = "wasm")]
+        owners: &'a mut Owners,
+    },
+    Value(Option<JsValue>),
+    #[cfg(not(target_family = "wasm"))]
+    Local(&'a rustier_sys::abi::HandleScope, &'a mut bridge::Slot),
+}
+
+impl Encoder<'_> {
+    /// Writes a static string, such as a string literal, as a JavaScript string.
+    ///
+    /// For an owned `String`, use [`Js::encode`] to transfer its storage.
     ///
     /// # Errors
     ///
-    /// Returns an error if `self` cannot be represented in `env`.
+    /// Returns an error if the string is too long or does not fit in the
+    /// space reserved for it.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsError, JsEnv, JsValueType, ToJs};
-    /// # fn example(env: JsEnv) -> Result<(), JsError> {
-    /// assert_eq!(42_u32.to_js(env)?.type_of(), JsValueType::Number);
-    /// assert_eq!(42_u64.to_js(env)?.type_of(), JsValueType::Bigint);
+    /// # use rustier_js::{Encoder, JsError};
+    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
+    /// out.write_str("Hello, world!")?;
     /// # Ok(()) }
     /// ```
-    fn to_js(self, env: JsEnv) -> Result<JsValue>;
+    pub fn write_str(&mut self, value: &'static str) -> Result<()> {
+        self.string(value)
+    }
+
+    fn string(&mut self, value: &str) -> Result<()> {
+        match &mut self.destination {
+            Destination::Bytes { .. } => {
+                #[cfg(target_family = "wasm")]
+                self.write(&value.as_ptr().expose_provenance().to_le_bytes())?;
+                self.length(value.len())?;
+                #[cfg(not(target_family = "wasm"))]
+                self.write(value.as_bytes())?;
+            }
+            Destination::Value(slot) => {
+                *slot = Some(rustier_sys::JsValue::string(self.env.into(), value).into());
+            }
+            #[cfg(not(target_family = "wasm"))]
+            Destination::Local(scope, slot) => **slot = scope.string(value),
+        }
+        Ok(())
+    }
+
+    #[cfg(target_family = "wasm")]
+    fn write_allocation<T: crate::JsBufferElement>(
+        &mut self,
+        allocation: crate::Allocation<T>,
+    ) -> Result<()> {
+        self.write(&allocation.as_ptr().expose_provenance().to_le_bytes())?;
+        self.length(allocation.len())?;
+        let Destination::Bytes { owners, .. } = &mut self.destination else {
+            unreachable!()
+        };
+        if allocation.capacity() != 0 {
+            owners
+                .allocations
+                .push(Storage::from_vec(allocation.into_vec()));
+        }
+        Ok(())
+    }
+
+    /// Consumes the handle and writes the JavaScript value it refers to.
+    ///
+    /// If `value` refers to an object, JavaScript receives the same object,
+    /// not a copy. Pass `value.clone()` to keep a handle in Rust.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `value` belongs to a different JavaScript
+    /// environment or the reference cannot be written.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{Encoder, JsError, JsValue};
+    /// # fn encode(out: &mut Encoder, callback: JsValue) -> Result<(), JsError> {
+    /// out.write_js_value(callback)?;
+    /// # Ok(()) }
+    /// ```
+    #[inline]
+    pub fn write_js_value(&mut self, value: JsValue) -> Result<()> {
+        match &mut self.destination {
+            #[cfg(target_family = "wasm")]
+            Destination::Bytes { owners, .. } => {
+                let slot = value.as_ref().as_raw();
+                owners.values.push(value);
+                self.write(&slot.to_le_bytes())
+            }
+            #[cfg(not(target_family = "wasm"))]
+            Destination::Local(scope, slot) => {
+                **slot = scope.value(value.as_ref())?;
+                Ok(())
+            }
+            _ => self.value(value),
+        }
+    }
+
+    /// Begins an object.
+    ///
+    /// Call [`field`](Self::field) once for each property, in the order
+    /// given by the object's representation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the object cannot be created.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{Encoder, JsError};
+    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
+    /// out.object()?;
+    /// out.field("width", 640u32)?;
+    /// out.field("height", 480u32)?;
+    /// # Ok(()) }
+    /// ```
+    pub fn object(&mut self) -> Result<()> {
+        if !self.is_binary() {
+            self.value(rustier_sys::JsValue::object(self.env.into()).into())?;
+        }
+        Ok(())
+    }
+
+    /// Begins an array.
+    ///
+    /// Write the elements in order with [`field`](Self::field), using
+    /// their indices as names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the array cannot be created.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{Encoder, JsError};
+    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
+    /// out.array()?;
+    /// out.field("0", 3i32)?;
+    /// out.field("1", 4i32)?;
+    /// # Ok(()) }
+    /// ```
+    pub fn array(&mut self) -> Result<()> {
+        if !self.is_binary() {
+            self.value(js!(return []).at(self.env)?)?;
+        }
+        Ok(())
+    }
+
+    /// Consumes `value` and writes it as an own property named `name`.
+    ///
+    /// Call [`object`](Self::object) or [`array`](Self::array) before
+    /// writing the first field. The name and type of each field must
+    /// match the corresponding field in [`Js::Repr`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `value` cannot be encoded or the property
+    /// cannot be defined.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{Encoder, JsError};
+    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
+    /// out.object()?;
+    /// out.field("visible", true)?;
+    /// # Ok(()) }
+    /// ```
+    pub fn field<T: Js>(&mut self, name: &str, value: T) -> Result<()> {
+        if self.is_binary() {
+            return value.encode(self);
+        }
+        self.put(name, materialize(self.env, value)?)
+    }
 
     #[doc(hidden)]
-    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
-    where
-        Self: Sized + 'a,
-    {
-        Ok(Input::Value(Cow::Owned(self.to_js(env)?.into())))
+    pub fn tag(&mut self, key: &str, name: &str) -> Result<()> {
+        self.put(
+            key,
+            rustier_sys::JsValue::string(self.env.into(), name).into(),
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn payload(&mut self, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<()> {
+        self.put("values", encode_value(self.env, write)?)
+    }
+
+    pub(crate) fn value(&mut self, value: JsValue) -> Result<()> {
+        if value.env() != self.env {
+            return Err(JsError::new("JsValue belongs to another environment"));
+        }
+        if self.is_binary() {
+            return Err(JsError::new("expected a binary input"));
+        }
+        self.destination = Destination::Value(Some(value));
+        Ok(())
+    }
+
+    #[inline]
+    fn is_binary(&self) -> bool {
+        matches!(self.destination, Destination::Bytes { .. })
+    }
+
+    #[inline]
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        let Destination::Bytes { rest, .. } = &mut self.destination else {
+            unreachable!()
+        };
+        let dst = rest
+            .split_off_mut(..data.len())
+            .ok_or_else(|| JsError::new("encoded value exceeds its declared size"))?;
+        dst.copy_from_slice(data);
+        Ok(())
+    }
+
+    fn length(&mut self, len: usize) -> Result<()> {
+        let len = u32::try_from(len).map_err(|_| JsError::new("value too long"))?;
+        self.write(&len.to_le_bytes())
+    }
+
+    fn container(&self) -> Result<&JsValue> {
+        match &self.destination {
+            Destination::Value(Some(value)) => Ok(value),
+            _ => Err(JsError::new("missing object")),
+        }
+    }
+
+    fn put(&self, key: impl bridge::Argument, value: JsValue) -> Result<()> {
+        let object = self.container()?;
+        js!(Object.defineProperty(@{object.clone()}, @{key}, {
+            __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
+        }))
+        .at(self.env)
     }
 }
 
-/// A type that can be constructed from a JavaScript value.
+fn encode_value(env: JsEnv, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<JsValue> {
+    let mut out = Encoder {
+        env,
+        destination: Destination::Value(None),
+    };
+    write(&mut out)?;
+    match out.destination {
+        Destination::Value(Some(value)) => Ok(value),
+        _ => Err(JsError::new("encoder did not write a value")),
+    }
+}
+
+fn materialize<T: Js>(env: JsEnv, value: T) -> Result<JsValue> {
+    encode_value(env, |out| value.encode(out))
+}
+
+/// Reads a Rust value from JavaScript.
 ///
-/// # Examples
+/// An implementation of [`Js::decode`] receives a `Decoder`. Read fields
+/// in the same order in which [`Js::encode`] writes them.
 ///
-/// ```
-/// # use rustier_js::{FromJs, JsError, JsValue};
-/// struct Port(u16);
-///
-/// impl FromJs for Port {
-///     fn from_js(value: JsValue) -> Result<Self, JsError> {
-///         u16::from_js(value).map(Port)
-///     }
-/// }
-/// ```
-pub trait FromJs: Sized {
-    /// Attempts to construct `Self` from `value`, consuming the handle.
+/// See [`Encoder`] for an example that implements both methods.
+pub enum Decoder<'a> {
+    #[doc(hidden)]
+    Bytes(&'a [u8]),
+    #[doc(hidden)]
+    Value(JsValue),
+}
+
+impl Decoder<'_> {
+    /// Checks that the value is an object.
     ///
     /// # Errors
     ///
-    /// Returns an error if the value is not a valid representation of
-    /// `Self`.
+    /// Returns an error if the value is not an object.
+    pub fn object(&self) -> Result<()> {
+        if let Self::Value(value) = self
+            && value.type_of() != JsValueType::Object
+        {
+            return Err(JsError::new("expected an object"));
+        }
+        Ok(())
+    }
+
+    /// Reads the own property named `key` as a value of type `T`.
+    ///
+    /// Inherited properties are ignored. If `T` is an [`Option`], a
+    /// missing property is read as [`None`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a required property is missing, its getter
+    /// throws an exception, or its value cannot be converted to `T`.
     ///
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{FromJs, JsError, JsEnv, js};
-    /// # fn example(env: JsEnv) -> Result<(), JsError> {
-    /// let value = js!(return null).at(env)?;
-    /// assert!(String::from_js(value.clone()).is_err());
-    /// assert_eq!(Option::<String>::from_js(value)?, None);
+    /// # use rustier_js::{Decoder, JsError};
+    /// # fn decode(input: &mut Decoder) -> Result<(), JsError> {
+    /// input.object()?;
+    /// let width: u32 = input.field("width")?;
+    /// let height: Option<u32> = input.field("height")?;
     /// # Ok(()) }
     /// ```
-    fn from_js(value: JsValue) -> Result<Self>;
-}
+    pub fn field<T: Js>(&mut self, key: &str) -> Result<T> {
+        let Self::Value(object) = self else {
+            return T::decode(self);
+        };
+        let object = &*object;
+        let descriptor = js!(return Object.getOwnPropertyDescriptor(@{object.clone()}, @{key}))
+            .at(object.env())?;
+        let value = if descriptor.type_of() == JsValueType::Undefined {
+            if !T::Repr::OPTIONAL {
+                return Err(JsError::new(format!("missing required field `{key}`")));
+            }
+            descriptor
+        } else {
+            js!(
+                const d = @{descriptor};
+                return Object.hasOwn(d, "value") ? d.value
+                    : d.get === undefined ? undefined : Reflect.apply(d.get, @{object.clone()}, []);
+            )
+            .at(object.env())?
+        };
+        value.to()
+    }
 
-impl ToJs for JsValue {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        if self.env() != env {
-            return Err(JsError::new("JsValue belongs to another environment"));
+    #[doc(hidden)]
+    pub fn payload(&mut self) -> Result<Decoder<'static>> {
+        self.field("values").map(Decoder::Value)
+    }
+
+    fn take(&mut self) -> Result<JsValue> {
+        match std::mem::replace(self, Decoder::Bytes(&[])) {
+            Decoder::Value(value) => Ok(value),
+            Decoder::Bytes(_) => Err(JsError::new("expected a JavaScript value")),
         }
-        Ok(self)
     }
 }
 
-impl FromJs for JsValue {
-    fn from_js(value: JsValue) -> Result<Self> {
-        Ok(value)
+unsafe impl Js for JsValue {
+    type Repr = Self;
+
+    #[inline]
+    fn encode(self, out: &mut Encoder) -> Result<()> {
+        out.write_js_value(self)
+    }
+
+    fn decode(input: &mut Decoder) -> Result<Self> {
+        input.take()
     }
 }
 
-impl ToJs for &JsValue {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        self.clone().to_js(env)
-    }
+unsafe impl<T: Js> Js for Option<T> {
+    type Repr = Option<T::Repr>;
 
-    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
-    where
-        Self: 'a,
-    {
-        if self.env() != env {
-            return Err(JsError::new("JsValue belongs to another environment"));
+    fn byte_size(&self) -> Result<usize> {
+        match self {
+            Some(value) => add(1, value.byte_size()?),
+            None => Ok(1),
         }
-        Ok(Input::Value(Cow::Borrowed(self.as_ref())))
+    }
+
+    fn encode(self, out: &mut Encoder) -> Result<()> {
+        if out.is_binary() {
+            out.write(&[u8::from(self.is_some())])?;
+            if let Some(value) = self {
+                value.encode(out)?;
+            }
+            return Ok(());
+        }
+        match self {
+            Some(value) => value.encode(out),
+            None => ().encode(out),
+        }
+    }
+
+    fn decode(input: &mut Decoder) -> Result<Self> {
+        let present = match input {
+            Decoder::Bytes(_) => bool::decode(input)?,
+            Decoder::Value(value) => {
+                !matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
+            }
+        };
+        present.then(|| T::decode(input)).transpose()
     }
 }
 
-impl ToJs for &mut JsValue {
-    fn to_js(self, env: JsEnv) -> Result<JsValue> {
-        (&*self).to_js(env)
-    }
-
-    fn __input<'a>(self, env: JsEnv) -> Result<Input<'a>>
-    where
-        Self: 'a,
-    {
-        (&*self).__input(env)
-    }
+#[doc(hidden)]
+pub fn add(a: usize, b: usize) -> Result<usize> {
+    a.checked_add(b)
+        .ok_or_else(|| JsError::new("value too large"))
 }

@@ -1,10 +1,19 @@
 use ra_ap_base_db::Crate;
 use ra_ap_hir::{InFile, ModuleDef, ScopeDef, Semantics};
 use ra_ap_hir_def::{
-    AssocItemId, DefWithBodyId, MacroId, ModuleDefId, expr_store::ExpressionStore,
+    DefWithBodyId, MacroId, ModuleDefId, TypeAliasId,
+    expr_store::ExpressionStore,
     nameres::crate_def_map,
+    signatures::{ConstSignature, FunctionSignature, StaticFlags, StaticSignature},
 };
-use ra_ap_hir_ty::{InferenceResult, next_solver::Ty};
+use ra_ap_hir_ty::{
+    InferenceResult,
+    next_solver::{
+        AliasTy, AliasTyKind, DbInterner, EarlyBinder, GenericArgs, Ty, TyKind, TypingMode,
+        infer::{DbInternerInferExt, traits::ObligationCause},
+        obligation_ctxt::ObligationCtxt,
+    },
+};
 use ra_ap_syntax::{AstNode, AstPtr, WalkEvent, ast};
 
 use super::{JsMacroSrc, RsModule, RsProgram};
@@ -36,41 +45,57 @@ impl RsProgram {
         });
         let definitions = [inline, self.js_macro_definition(db)]
             .map(|mac| mac.map(|mac| MacroId::from(mac).definition(db)));
-        let sema = Semantics::new_dyn(db);
         let modules = crate_def_map(db, probe);
         let mut sites = Vec::new();
-        let mut functions: Vec<_> = modules.modules[modules.root]
+        let body = |item: ModuleDefId| match item {
+            ModuleDefId::FunctionId(id) if FunctionSignature::of(db, id).has_body() => {
+                Some(DefWithBodyId::FunctionId(id))
+            }
+            ModuleDefId::ConstId(id) if ConstSignature::of(db, id).has_body() => {
+                Some(DefWithBodyId::ConstId(id))
+            }
+            ModuleDefId::StaticId(id)
+                if StaticSignature::of(db, id)
+                    .flags
+                    .contains(StaticFlags::HAS_BODY) =>
+            {
+                Some(DefWithBodyId::StaticId(id))
+            }
+            _ => None,
+        };
+        let mut bodies: Vec<_> = modules.modules[modules.root]
             .scope
             .declarations()
-            .filter_map(|item| match item {
-                ModuleDefId::FunctionId(id) => Some(id),
-                _ => None,
-            })
+            .filter_map(body)
             .collect();
-        while let Some(id) = functions.pop() {
-            let source = sema.source(ra_ap_hir::Function::from(id)).unwrap();
-            let owner = DefWithBodyId::FunctionId(id);
+        while let Some(owner) = bodies.pop() {
             let (store, map) = ExpressionStore::with_source_map(db, owner.into());
-            for (_, block) in store.blocks(db) {
-                let scope = &block.modules[block.root].scope;
-                functions.extend(scope.declarations().filter_map(|item| match item {
-                    ModuleDefId::FunctionId(id) => Some(id),
-                    _ => None,
-                }));
+            for (_, module) in store.blocks(db).flat_map(|(_, block)| block.modules()) {
+                let scope = &module.scope;
+                for item in scope.declarations() {
+                    if let ModuleDefId::TraitId(id) = item {
+                        bodies.extend(
+                            id.trait_items(db)
+                                .items
+                                .iter()
+                                .filter_map(|&(_, item)| body(item.into())),
+                        );
+                    } else if let Some(owner) = body(item) {
+                        bodies.push(owner);
+                    }
+                }
                 for id in scope.impls() {
-                    functions.extend(id.impl_items(db).items.iter().filter_map(|&(_, item)| {
-                        match item {
-                            AssocItemId::FunctionId(id) => Some(id),
-                            _ => None,
-                        }
-                    }));
+                    bodies.extend(
+                        id.impl_items(db)
+                            .items
+                            .iter()
+                            .filter_map(|&(_, item)| body(item.into())),
+                    );
                 }
             }
 
             for (ptr, expansion) in map.macro_calls() {
-                if ptr.file_id == source.file_id
-                    && definitions.contains(&Some(expansion.loc(db).def))
-                {
+                if definitions.contains(&Some(expansion.loc(db).def)) {
                     sites.push(JsMacroSrc::new(db, ptr, owner));
                 }
             }
@@ -134,8 +159,12 @@ impl<'db> JsMacroSrc<'db> {
         .ok()
     }
 
-    /// Rust types at this call site, before applying any runtime conversion rules.
-    pub(crate) fn inferred_inputs(self, db: &'db dyn Db) -> Option<Vec<Ty<'db>>> {
+    pub fn js_reprs(
+        self,
+        db: &'db dyn Db,
+        program: RsProgram,
+        args: GenericArgs<'db>,
+    ) -> Option<(Vec<Option<Ty<'db>>>, Option<Ty<'db>>)> {
         let sema = Semantics::new_dyn(db);
         let ptr = self.call(db);
         let call = sema.to_node(ptr);
@@ -161,13 +190,65 @@ impl<'db> JsMacroSrc<'db> {
             _ => return None,
         };
         let inputs = ast::TupleExpr::cast(capture.expr()?.syntax().clone())?;
+        let repr = TypeAliasId::from(program.js_repr(db)?);
         let inference = InferenceResult::of(db, owner);
-        inputs
-            .fields()
-            .map(|arg| {
-                let id = map.node_expr(InFile::new(file, &arg))?;
-                Some(inference.expr_or_pat_ty(id))
+        let interner = DbInterner::new_with(db, program.root(db));
+        let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
+        let env = db.trait_environment(owner.generic_def(db));
+        let expr_ty = |arg: ast::Expr| {
+            let id = map.node_expr(InFile::new(file, &arg))?;
+            let ty = inference.expr_or_pat_ty(id);
+            Some(if args.is_empty() {
+                ty
+            } else {
+                EarlyBinder::bind(ty)
+                    .instantiate(interner, args)
+                    .skip_norm_wip()
             })
-            .collect()
+        };
+        let output = capture
+            .match_arm_list()?
+            .syntax()
+            .descendants()
+            .filter_map(ast::CallExpr::cast)
+            .find(|call| {
+                matches!(call.expr(), Some(ast::Expr::PathExpr(path)) if
+                    path.path().and_then(|path| path.segment()?.name_ref())
+                        .is_some_and(|name| name.text() == "invoke"))
+            })
+            .and_then(|call| expr_ty(call.into()))
+            .and_then(|result| result.as_adt()?.1.types().next());
+
+        let normalize = |ty: Ty<'db>| {
+            if let Some((inner, _, _)) = ty.as_reference() {
+                return (program.is_js_value(db, inner)
+                    || matches!(inner.inner().internee, TyKind::Str))
+                .then_some(inner);
+            }
+            if ty.references_non_lt_error() {
+                return None;
+            }
+
+            let projection = AliasTy::new(
+                interner,
+                AliasTyKind::Projection {
+                    def_id: repr.into(),
+                },
+                [ty],
+            );
+            ObligationCtxt::new(&infcx)
+                .deeply_normalize(
+                    &ObligationCause::dummy(),
+                    env,
+                    Ty::new(interner, TyKind::Alias(projection)),
+                )
+                .ok()
+        };
+        let inputs = inputs
+            .fields()
+            .map(|arg| expr_ty(arg).and_then(normalize))
+            .collect();
+
+        Some((inputs, output.and_then(normalize)))
     }
 }

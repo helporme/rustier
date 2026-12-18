@@ -9,11 +9,11 @@
 //! use rustier::prelude::*;
 //!
 //! fn read_bytes(value: JsValue) -> Result<Vec<u8>, JsError> {
-//!     Vec::from_js(value)
+//!     value.to()
 //! }
 //! ```
 
 pub use crate::{
-    FromJs, JsBuffer, JsEnv, JsError, JsMacro, JsValue, JsValueType, Rs, ToJs, ToJsBuffer,
+    Js, JsBuffer, JsEnv, JsError, JsMacro, JsValue, JsValueType, Rs, ToJsBuffer,
     handle::JsValueHandleExt, js,
 };

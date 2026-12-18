@@ -9,12 +9,6 @@ use syn::{
     ext::IdentExt, parse_quote, spanned::Spanned, visit::Visit,
 };
 
-#[derive(Clone, Copy)]
-pub enum Direction {
-    Read,
-    Write,
-}
-
 fn attrs(list: &[Attribute], allowed: &[&str]) -> Result<HashMap<String, String>> {
     let mut out = HashMap::new();
     for attr in list.iter().filter(|attr| attr.path().is_ident("js")) {
@@ -62,7 +56,7 @@ impl Case {
 enum Mode {
     Convert,
     Skip,
-    Handle,
+    Recursive,
 }
 
 struct Field<'a> {
@@ -94,17 +88,11 @@ impl<'a> Product<'a> {
         let mut layout = Vec::new();
         let mut index = 0;
         for (i, field) in fields.iter().enumerate() {
-            let attrs = attrs(&field.attrs, &["skip", "rename", "handle"])?;
-            let mode = match (attrs.contains_key("skip"), attrs.contains_key("handle")) {
-                (true, true) => {
-                    return Err(Error::new(
-                        field.span(),
-                        "`skip` and `handle` cannot be combined",
-                    ));
-                }
-                (true, false) => Mode::Skip,
-                (false, true) => Mode::Handle,
-                (false, false) => Mode::Convert,
+            let attrs = attrs(&field.attrs, &["skip", "rename"])?;
+            let mode = if attrs.contains_key("skip") {
+                Mode::Skip
+            } else {
+                Mode::Convert
             };
             let (member, key) = if let Some(id) = &field.ident {
                 (
@@ -140,21 +128,12 @@ impl<'a> Product<'a> {
         })
     }
 
-    fn add_bounds(&self, name: &Ident, generics: &mut Generics, dir: Direction, rt: &TokenStream) {
-        if generics.params.is_empty() {
-            return;
-        }
-        for Field { ty, mode, .. } in &self.fields {
-            let bound = match (mode, dir) {
-                (Mode::Skip, Direction::Write) => continue,
-                (Mode::Skip, Direction::Read) => quote!(::core::default::Default),
-                (Mode::Handle, _) => quote!('static),
-                (_, Direction::Read) => quote!(#rt::FromJs),
-                (_, Direction::Write) => quote!(#rt::ToJs),
+    fn add_bounds(&mut self, name: &Ident, generics: &mut Generics, rt: &TokenStream) {
+        for Field { ty, mode, .. } in &mut self.fields {
+            let bound = match mode {
+                Mode::Skip => quote!(::core::default::Default),
+                _ => quote!(#rt::Js),
             };
-            // A predicate such as `Vec<Tree<T>>: FromJs` would require the
-            // very impl being derived. Only constrain independent parameters
-            // in such a field; the recursive conversion uses this impl.
             if matches!(mode, Mode::Convert) {
                 let mut refs = FieldTypes {
                     container: name,
@@ -164,7 +143,12 @@ impl<'a> Product<'a> {
                 };
                 refs.visit_type(ty);
                 if refs.recursive {
+                    *mode = Mode::Recursive;
                     let used = refs.used;
+                    generics
+                        .make_where_clause()
+                        .predicates
+                        .push(parse_quote!(#ty: 'static));
                     for param in used {
                         generics
                             .make_where_clause()
@@ -174,54 +158,72 @@ impl<'a> Product<'a> {
                     continue;
                 }
             }
-            generics
-                .make_where_clause()
-                .predicates
-                .push(parse_quote!(#ty: #bound));
+            if !generics.params.is_empty() {
+                generics
+                    .make_where_clause()
+                    .predicates
+                    .push(parse_quote!(#ty: #bound));
+            }
         }
     }
 
-    fn write(&self, rt: &TokenStream, tag: Option<(&str, &str)>) -> TokenStream {
-        let init = if self.positional {
-            quote!(#rt::__private::array(env)?)
-        } else {
-            quote!(#rt::__private::object(env)?)
-        };
-        let writes = self.fields.iter().filter_map(
-            |Field {
-                 key,
-                 binding,
-                 ty,
-                 mode,
-                 ..
-             }| {
-                let value = match mode {
+    fn representation(&self, rt: &TokenStream) -> TokenStream {
+        let fields: Vec<_> = self
+            .fields
+            .iter()
+            .filter_map(|Field { ty, mode, key, .. }| {
+                let repr = match mode {
                     Mode::Skip => return None,
-                    Mode::Handle => quote!(#rt::__private::write_handle(#binding, env)?),
-                    Mode::Convert => quote!(<#ty as #rt::ToJs>::to_js(#binding, env)?),
+                    Mode::Recursive => quote!(#rt::repr::Handle),
+                    Mode::Convert => quote!(<#ty as #rt::Js>::Repr),
                 };
-                Some(quote!(#rt::__private::put(&out, #key, #value)?;))
+                Some(quote!(#rt::repr::Field<#key, #repr>))
+            })
+            .collect();
+        let mut chunks = fields.chunks(16).rev();
+        let last = chunks.next().unwrap_or_default();
+        let ty = chunks.fold(
+            quote!((#(#last,)*)),
+            |tail, fields| quote!(#rt::repr::More<(#(#fields,)*), #tail>),
+        );
+        let wrapper = if self.positional {
+            quote!(#rt::repr::Positional)
+        } else {
+            quote!(#rt::repr::Object)
+        };
+        quote!(#wrapper<#ty>)
+    }
+
+    fn size(&self, rt: &TokenStream) -> TokenStream {
+        let sizes = self.fields.iter().filter_map(
+            |Field {
+                 mode, member, ty, ..
+             }| match mode {
+                Mode::Skip => None,
+                Mode::Recursive => Some(quote!(4usize)),
+                Mode::Convert => Some(quote!(<#ty as #rt::Js>::byte_size(&self.#member)?)),
             },
         );
-        let wrap = self.positional.then(|| {
-            quote!(
-                let values = out;
-                let out = #rt::__private::object(env)?;
-                #rt::__private::put(&out, "values", values)?;
-            )
-        });
-        let tagged = tag.map(|(key, name)| {
-            quote!(
-                #wrap
-                #rt::__private::put(&out, #key, #rt::ToJs::to_js(#name, env)?)?;
-            )
-        });
-        quote!({
-            let out = #init;
-            #(#writes)*
-            #tagged
-            Ok(out)
-        })
+        quote! {
+            if let Some(size) = <Self::Repr as #rt::Repr>::BYTE_SIZE { return Ok(size); }
+            let mut size = 0usize;
+            #(size = #rt::__private::add(size, #sizes)?;)*
+            Ok(size)
+        }
+    }
+
+    fn write(&self) -> TokenStream {
+        let fields = self
+            .fields
+            .iter()
+            .filter(|field| !matches!(field.mode, Mode::Skip))
+            .map(|Field { key, binding, .. }| quote!(out.field(#key, #binding)?;));
+        let start = if self.positional {
+            quote!(out.array()?;)
+        } else {
+            quote!(out.object()?;)
+        };
+        quote!(#start #(#fields)*)
     }
 
     fn pattern(&self, ctor: &TokenStream) -> TokenStream {
@@ -239,16 +241,16 @@ impl<'a> Product<'a> {
         quote!(#ctor { #(#fields),* })
     }
 
-    fn read(&self, ctor: &TokenStream, rt: &TokenStream) -> TokenStream {
+    fn read(&self, ctor: &TokenStream) -> TokenStream {
+        let len = self
+            .fields
+            .iter()
+            .filter(|f| !matches!(f.mode, Mode::Skip))
+            .count();
         let check = if self.positional {
-            let len = self
-                .fields
-                .iter()
-                .filter(|f| !matches!(f.mode, Mode::Skip))
-                .count();
-            quote!(#rt::__private::check_length(&value, #len)?;)
+            quote!(input.array(#len)?;)
         } else {
-            quote!(#rt::__private::check_object(&value)?;)
+            quote!(input.object()?;)
         };
         let fields = self.fields.iter().map(
             |Field {
@@ -260,18 +262,12 @@ impl<'a> Product<'a> {
              }| {
                 let expr = match mode {
                     Mode::Skip => quote!(::core::default::Default::default()),
-                    Mode::Handle => quote!(#rt::__private::read_handle::<#ty>(&value, #key)?),
-                    Mode::Convert if self.positional => quote!(<#ty as #rt::FromJs>::from_js(
-                    #rt::__private::own_field(&value, #key)?.ok_or_else(||
-                        #rt::JsError::new(concat!("missing array element ", #key))
-                    )?
-                )?),
-                    Mode::Convert => quote!(#rt::__private::read_field::<#ty>(&value, #key)?),
+                    _ => quote!(input.field::<#ty>(#key)?),
                 };
                 quote!(#member: #expr)
             },
         );
-        quote!({ #check Ok(#ctor { #(#fields),* }) })
+        quote!(#check Ok(#ctor { #(#fields),* }))
     }
 }
 
@@ -297,7 +293,7 @@ impl<'ast> Visit<'ast> for FieldTypes<'_> {
     }
 }
 
-pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
+pub fn expand(input: DeriveInput) -> Result<TokenStream> {
     let rt = match crate_name("rustier") {
         Ok(FoundCrate::Itself) => quote!(crate),
         Ok(FoundCrate::Name(name)) => {
@@ -328,7 +324,7 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
     };
     let mut generics = input.generics;
     let ident = input.ident;
-    let body = match input.data {
+    let (repr, size, write, read) = match input.data {
         Data::Union(_) => {
             return Err(Error::new(
                 ident.span(),
@@ -336,16 +332,16 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
             ));
         }
         Data::Struct(data) => {
-            let product = Product::parse(&data.fields, &case, None)?;
-            product.add_bounds(&ident, &mut generics, dir, &rt);
-            match dir {
-                Direction::Read => product.read(&quote!(Self), &rt),
-                Direction::Write => {
-                    let pattern = product.pattern(&quote!(Self));
-                    let write = product.write(&rt, None);
-                    quote!(let #pattern = self; #write)
-                }
-            }
+            let mut product = Product::parse(&data.fields, &case, None)?;
+            product.add_bounds(&ident, &mut generics, &rt);
+            let pattern = product.pattern(&quote!(Self));
+            let write = product.write();
+            (
+                product.representation(&rt),
+                product.size(&rt),
+                quote!(let #pattern = self; #write Ok(())),
+                product.read(&quote!(Self)),
+            )
         }
         Data::Enum(data) => {
             let tagged = data
@@ -354,8 +350,11 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 .any(|v| !matches!(v.fields, Fields::Unit));
             let tag = options.get("tag").map(String::as_str).unwrap_or("type");
             let mut names = HashSet::new();
-            let mut arms = Vec::new();
-            for v in &data.variants {
+            let mut writes = Vec::new();
+            let mut sizes = Vec::new();
+            let mut reads = Vec::new();
+            let mut repr = quote!(#rt::repr::End);
+            for v in data.variants.iter().rev() {
                 let name = case.name(&v.ident, attrs(&v.attrs, &["rename"])?.get("rename"));
                 if !names.insert(name.clone()) {
                     return Err(Error::new(
@@ -365,58 +364,77 @@ pub fn expand(input: DeriveInput, dir: Direction) -> Result<TokenStream> {
                 }
                 let variant = &v.ident;
                 let ctor = quote!(Self::#variant);
-                let product = Product::parse(&v.fields, &case, tagged.then_some(tag))?;
-                product.add_bounds(&ident, &mut generics, dir, &rt);
-                arms.push(match (dir, tagged) {
-                    (Direction::Write, false) => quote!(#ctor => #rt::ToJs::to_js(#name, env)),
-                    (Direction::Read, false) => quote!(#name => Ok(#ctor)),
-                    (Direction::Write, true) => {
-                        let pat = product.pattern(&ctor);
-                        let write = product.write(&rt, Some((tag, &name)));
-                        quote!(#pat => #write)
-                    }
-                    (Direction::Read, true) => {
-                        let payload = product.positional.then(|| quote!(
-                            let value = #rt::__private::own_field(&value, "values")?
-                                .ok_or_else(|| #rt::JsError::new("missing tuple variant payload"))?;
-                        ));
-                        let read = product.read(&ctor, &rt);
-                        quote!(#name => { #payload #read })
-                    }
-                });
-            }
-            match dir {
-                Direction::Write => quote!(match self { #(#arms,)* }),
-                Direction::Read => {
-                    let discriminant = if tagged {
-                        quote!(#rt::__private::own_field(&value, #tag)?.and_then(|v| v.to_string()))
-                    } else {
-                        quote!(value.to_string())
-                    };
-                    quote!(match #discriminant.ok_or_else(|| #rt::JsError::new("expected a string enum tag"))?.as_str() {
-                        #(#arms,)*
-                        unknown => Err(#rt::JsError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
-                    })
+                if !tagged {
+                    writes.push(quote!(#ctor => out.write_str(#name)));
+                    sizes.push(quote!(#ctor => Ok(4 + #name.len())));
+                    reads.push(quote!(#name => Ok(#ctor)));
+                    continue;
                 }
+                let mut product = Product::parse(&v.fields, &case, Some(tag))?;
+                product.add_bounds(&ident, &mut generics, &rt);
+                let pat = product.pattern(&ctor);
+                let ty = product.representation(&rt);
+                repr = quote!(#rt::repr::Variant<#name, #ty, #repr>);
+                let fields = product.write();
+                let body = if product.positional {
+                    quote!(out.object()?; out.payload(|out| { #fields Ok(()) })?;)
+                } else {
+                    fields
+                };
+                writes.push(quote!(#pat => { #body out.tag(#tag, #name) }));
+                let payload = product
+                    .positional
+                    .then(|| quote!(let input = &mut input.payload()?;));
+                let construct = product.read(&ctor);
+                reads.push(quote!(#name => { #payload #construct }));
+            }
+            let source = if tagged {
+                quote!(input.field::<::std::string::String>(#tag)?)
+            } else {
+                quote!(<::std::string::String as #rt::Js>::decode(input)?)
+            };
+            let read = quote!(match #source.as_str() {
+                #(#reads,)*
+                unknown => Err(#rt::JsError::new(format!("unknown {} variant `{unknown}`", stringify!(#ident)))),
+            });
+            let write = quote!(match self { #(#writes,)* });
+            if tagged {
+                (
+                    quote!(#rt::repr::Tagged<#tag, #repr>),
+                    quote!(Ok(4)),
+                    write,
+                    read,
+                )
+            } else {
+                (
+                    quote!(::std::string::String),
+                    quote!(match <Self::Repr as #rt::Repr>::BYTE_SIZE {
+                        Some(size) => Ok(size),
+                        None => match self { #(#sizes,)* },
+                    }),
+                    write,
+                    read,
+                )
             }
         }
     };
     let (imp, args, where_) = generics.split_for_impl();
-    Ok(match dir {
-        Direction::Read => quote!(
-            impl #imp #rt::FromJs for #ident #args #where_ {
-                fn from_js(value: #rt::JsValue) -> ::core::result::Result<Self, #rt::JsError> {
-                    #body
-                }
+    Ok(quote! {
+        unsafe impl #imp #rt::Js for #ident #args #where_ {
+            type Repr = #repr;
+
+            fn byte_size(&self) -> ::core::result::Result<usize, #rt::JsError> {
+                #size
             }
-        ),
-        Direction::Write => quote!(
-            impl #imp #rt::ToJs for #ident #args #where_ {
-                fn to_js(self, env: #rt::JsEnv) -> ::core::result::Result<#rt::JsValue, #rt::JsError> {
-                    #body
-                }
+
+            fn encode(self, out: &mut #rt::Encoder) -> ::core::result::Result<(), #rt::JsError> {
+                #write
             }
-        ),
+
+            fn decode(input: &mut #rt::Decoder) -> ::core::result::Result<Self, #rt::JsError> {
+                #read
+            }
+        }
     })
 }
 
@@ -432,14 +450,9 @@ mod tests {
             r#"#[js(tag = "values")] enum E { A(u8) }"#,
             r#"enum E { A, #[js(rename = "A")] B }"#,
             r#"struct S(#[js(opaque)] u8);"#,
-            r#"struct S(#[js(handle, skip)] u8);"#,
+            r#"struct S(#[js(handle)] u8);"#,
         ] {
-            for dir in [Direction::Read, Direction::Write] {
-                assert!(
-                    expand(syn::parse_str(source).unwrap(), dir).is_err(),
-                    "{source}"
-                );
-            }
+            assert!(expand(syn::parse_str(source).unwrap()).is_err(), "{source}");
         }
     }
 }

@@ -1,10 +1,10 @@
 use super::TransportError;
-use crate::node::{HandleScope, call, checked};
+use crate::node::{call, checked};
 use crate::{JsBuffer, JsBufferKind, JsEnv, JsHandleError, JsValue};
 pub use napi_sys;
 use napi_sys::{
     ValueType, napi_call_function, napi_create_reference, napi_delete_reference, napi_env,
-    napi_get_reference_value, napi_get_undefined, napi_ref, napi_status, napi_typeof,
+    napi_get_reference_value, napi_get_undefined, napi_ref, napi_status, napi_typeof, napi_value,
 };
 use std::{ffi::c_void, ptr};
 
@@ -105,6 +105,9 @@ pub unsafe fn free_buffer(value: JsValue) -> Result<(), JsHandleError> {
     Ok(())
 }
 
+#[doc(hidden)]
+pub use crate::node::HandleScope;
+
 /// A JavaScript function retained across Node-API callbacks.
 ///
 /// The function can be called repeatedly in its original environment.
@@ -161,21 +164,29 @@ impl NodeFunction {
     /// Returns an error if an argument belongs to another environment,
     /// the function throws, or Node-API rejects the call.
     pub fn call<const N: usize>(&self, args: [&JsValue; N]) -> Result<JsValue, JsHandleError> {
-        let env = self.env.into_raw() as napi_env;
-        let _scope = HandleScope::open(self.env);
+        let scope = HandleScope::open(self.env);
         let mut raw = [ptr::null_mut(); N];
         for (slot, arg) in raw.iter_mut().zip(args) {
-            if arg.env() != self.env {
-                return Err(JsHandleError::Message(
-                    "JsValue belongs to another JavaScript environment",
-                ));
-            }
-            *slot = arg.value(env);
+            *slot = scope.value(arg)?;
         }
-        let function = call(|out| unsafe { napi_get_reference_value(env, self.raw, out) });
+        unsafe { self.call_local(&raw) }
+    }
+
+    #[doc(hidden)]
+    pub fn call_buffer(&self, bytes: &[u8]) -> Result<JsValue, JsHandleError> {
+        let scope = HandleScope::open(self.env);
+        unsafe { self.call_local(&[scope.buffer(bytes)?]) }
+    }
+
+    #[doc(hidden)]
+    /// # Safety
+    /// All arguments must be live local handles in this function's environment.
+    pub unsafe fn call_local(&self, args: &[napi_value]) -> Result<JsValue, JsHandleError> {
+        let env = self.env.into_raw() as napi_env;
         let this = call(|out| unsafe { napi_get_undefined(env, out) });
+        let function = call(|out| unsafe { napi_get_reference_value(env, self.raw, out) });
         let result = checked(self.env, |out| unsafe {
-            napi_call_function(env, this, function, N, raw.as_ptr(), out)
+            napi_call_function(env, this, function, args.len(), args.as_ptr(), out)
         })?;
         Ok(unsafe { JsValue::from_napi_value(result as usize, self.env) })
     }

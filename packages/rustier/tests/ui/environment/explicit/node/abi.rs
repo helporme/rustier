@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_8914aad32888b4031abfa3ee7e7e7b6f44feca0ed2bb34f4881268a1e26988b5(
+unsafe extern "C" fn __rustier_ec86a2ae8f44c684c7219ca7808ade0abc80149fe51b5fa8028ab334fffdf761(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -40,7 +40,7 @@ unsafe extern "C" fn __rustier_8914aad32888b4031abfa3ee7e7e7b6f44feca0ed2bb34f48
 				use ::rustier::__private::__js_in_rs as js;
 
 				let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
-let env: JsEnv = __rustier_env; 42u32.to_js(env)
+let env: JsEnv = __rustier_env; JsValue::from(env, 42u32)
 				})();
 				__rustier_output.map(
 					|__rustier_output|__rustier_output

@@ -1,8 +1,6 @@
 //! Deferred JavaScript calls and their owned Rust inputs.
 
-use crate::{JsEnv, JsError, handle::borrow::RustHandle};
-use rustier_sys::JsValue as SysValue;
-use std::borrow::Cow;
+use crate::{JsEnv, JsError};
 
 pub struct Call<F>(pub F);
 
@@ -18,11 +16,6 @@ impl<T, F: FnOnce(JsEnv) -> Result<T, JsError>> JsMacro for Call<F> {
     fn at(self, env: JsEnv) -> Result<T, JsError> {
         self.at(env)
     }
-}
-
-pub enum Input<'a> {
-    Value(Cow<'a, SysValue>),
-    Rust(RustHandle),
 }
 
 /// A call constructed by the [`crate::js!`] macro.

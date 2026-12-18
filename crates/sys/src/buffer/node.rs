@@ -222,6 +222,25 @@ impl JsBuffer {
         })
     }
 }
+impl JsValue {
+    /// Copies a generated adapter's Uint8Array result before closing its scope.
+    #[doc(hidden)]
+    pub fn result_bytes(&self) -> Option<Vec<u8>> {
+        self.with_value(|env, value| {
+            let (kind, len, data, _) = typed_array_info(env, value)?;
+            if kind != napi_sys::TypedarrayType::uint8_array || len > isize::MAX as usize {
+                return None;
+            }
+            if len == 0 {
+                return Some(Vec::new());
+            }
+            // `typed_array_info` checked the backing store. No JS runs while
+            // copying the initialized view into independent Rust storage.
+            Some(unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) }.to_vec())
+        })
+    }
+}
+
 fn typed_array_info(
     env: napi_env,
     value: napi_value,

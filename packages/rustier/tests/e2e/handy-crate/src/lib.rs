@@ -2,7 +2,7 @@
 
 pub mod conversions;
 
-use rustier::{JsError, JsEnv, JsMacro, JsValue, Rs, ToJs, js};
+use rustier::{Js, JsError, JsEnv, JsMacro, JsValue, Rs, js};
 
 pub struct Message(pub &'static str);
 
@@ -15,7 +15,7 @@ pub enum State {
     Ready(String),
 }
 
-pub fn deferred<T: ToJs>(value: T) -> impl JsMacro<Output = JsValue> {
+pub fn deferred<T: Js>(value: T) -> impl JsMacro<Output = JsValue> {
     js!(return @{value})
 }
 

@@ -10,7 +10,7 @@
 mod allocation;
 mod array;
 
-use crate::{FromJs, JsEnv, JsError, JsValue, ToJs};
+use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsValue, convert::bridge::Argument};
 pub use allocation::Allocation;
 pub use array::{read_array, write_array};
 use rustier_sys::buffer as buffer_imp;
@@ -23,7 +23,7 @@ use std::marker::PhantomData;
 /// `JsBuffer<i16>` is exposed as an `Int16Array`. The array and the buffer
 /// refer to the same elements, so writes through either are visible to both.
 ///
-/// Use [`as_js`](Self::as_js) to obtain the array, or [`ToJs::to_js`] to
+/// Use [`as_js`](Self::as_js) to obtain the array, or [`JsValue::from`] to
 /// consume the Rust handle. To recover a buffer, use [`JsValue::to`] or
 /// [`JsBuffer::try_from`]. An arbitrary typed array of the right kind is
 /// not a Rustier buffer.
@@ -288,7 +288,8 @@ impl<T: JsBufferElement> JsBuffer<T> {
     /// # Ok(()) }
     /// ```
     pub unsafe fn free(self) -> Result<(), JsError> {
-        Ok(unsafe { self.inner.free()? })
+        unsafe { self.inner.free()? };
+        Ok(())
     }
 }
 
@@ -356,21 +357,25 @@ impl<T: JsBufferElement> ToJsBuffer<T> for &[T] {
     }
 }
 
-impl<T: JsBufferElement> ToJs for JsBuffer<T> {
-    fn to_js(mut self, env: JsEnv) -> Result<JsValue, JsError> {
-        self.as_js(env)
+unsafe impl<T: JsBufferElement> Js for JsBuffer<T> {
+    type Repr = crate::repr::Handle;
+
+    fn encode(mut self, out: &mut Encoder) -> Result<(), JsError> {
+        out.value(self.as_js(out.env)?)
+    }
+
+    fn decode(input: &mut Decoder) -> Result<Self, JsError> {
+        JsValue::decode(input)?.try_into()
     }
 }
 
-impl<T: JsBufferElement> ToJs for &mut JsBuffer<T> {
-    fn to_js(self, env: JsEnv) -> Result<JsValue, JsError> {
-        self.as_js(env)
+impl<T: JsBufferElement> Argument for &mut JsBuffer<T> {
+    type Repr = crate::repr::Handle;
+    fn size(&self) -> Result<usize, JsError> {
+        Ok(4)
     }
-}
-
-impl<T: JsBufferElement> FromJs for JsBuffer<T> {
-    fn from_js(value: JsValue) -> Result<Self, JsError> {
-        value.try_into()
+    fn write(self, out: &mut Encoder) -> Result<(), JsError> {
+        out.value(self.as_js(out.env)?)
     }
 }
 

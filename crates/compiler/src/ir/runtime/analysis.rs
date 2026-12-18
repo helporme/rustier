@@ -7,10 +7,12 @@ use super::{BigIntType, HandleBorrow, RsType};
 use crate::{db::Db, ir::rs::RsProgram};
 
 mod compile_errors;
+mod instances;
 mod js_macros;
 mod rs_macros;
 
 pub use compile_errors::CompileError;
+pub use js_macros::{Repr, Signature};
 
 fn classify_type(db: &dyn Db, program: RsProgram, ty: Ty<'_>) -> RsType {
     if let Some((inner, _, mutability)) = ty.as_reference() {
