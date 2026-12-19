@@ -23,6 +23,7 @@
     "test": "pnpm run build/dev && pnpm --dir ../../crates/server run build:dev && vitest run && pnpm --filter library-example run build",
     "test/ui": "pnpm --dir ../../crates/server run build:dev && vitest run --project \"ui*\"",
     "bench": "pnpm --dir ../../crates/server run build:dev && vitest bench --run",
+    "bench:showcase": "pnpm --dir ../../crates/server run build:dev && node tests/showcase/bench.js",
     "check": "tsc --noEmit",
     "publish:bindings": "node ./npm/publish.mjs",
     "prepublishOnly": "npm run build/release && npm run publish:bindings"

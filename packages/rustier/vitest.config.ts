@@ -84,8 +84,9 @@ function testRuntime(profile: string, options: ProfileOptions, fixtures: Fixture
 }
 
 function uiProjects(isBenchmark: boolean) {
+  const allocations = !!process.env.RUSTIER_BENCH_ALLOCATIONS
   const fixtures = uiFixtures().filter(fixture => fixture.file.startsWith('benchmark/') === isBenchmark
-    && (!isBenchmark || (fixture.file === 'benchmark/allocations.js') === !!process.env.RUSTIER_BENCH_ALLOCATIONS)
+    && (!isBenchmark || (fixture.file === 'benchmark/allocations.js') === allocations)
     && (isBenchmark || fixture.run))
   return uiPlatforms.flatMap(platform => {
     const backend = uiBackends[platform]
@@ -96,10 +97,13 @@ function uiProjects(isBenchmark: boolean) {
     if (!include.length) return []
 
     const name = `ui-${platform}`
+    // The allocator probe replaces the global allocator. Keep its bridge and
+    // build cache separate even when latency benchmarks run concurrently.
+    const profile = allocations ? `bench-allocations-${platform}` : `bench-${platform}`
     return [{
       logLevel: 'error' as const,
       resolve: { alias: [{ find: /^rustier$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
-      plugins: [testRuntime(isBenchmark ? `bench-${platform}` : name, { backend, release: isBenchmark }, selected)],
+      plugins: [testRuntime(isBenchmark ? profile : name, { backend, release: isBenchmark }, selected)],
       test: {
         name,
         execArgv: wasm ? wasmExecArgv : [],

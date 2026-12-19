@@ -8,7 +8,7 @@ import { bench } from 'vitest'
 import { rs } from 'rustier'
 import { timing } from '../../bench'
 
-const probe = kind => rs`
+const probe = (kind, stringCount, handleCount, input) => rs`
   use std::alloc::{GlobalAlloc, Layout, System};
   use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -48,8 +48,11 @@ const probe = kind => rs`
   let values = vec![42u32; 4096];
   let points = vec![Point { x: 1., y: 2. }; 4096];
   let text = "🌱".repeat(4096);
-  let strings = vec![String::from("hello"); if kind == 6 { 5 } else { 4 }];
-  let handles = vec![js!({})?; if kind == 8 { 5 } else { 4 }];
+  let strings: u32 = ${stringCount};
+  let handles: u32 = ${handleCount};
+  let strings = vec![String::from("hello"); strings as usize];
+  let handles = vec![js!({})?; handles as usize];
+  let input: JsValue = ${input};
   let live = LIVE.load(Relaxed);
   PEAK.store(live, Relaxed);
   CALLS.store(0, Relaxed);
@@ -61,9 +64,23 @@ const probe = kind => rs`
     2 => js!(@{values}),
     3 => js!(@{points}),
     4 => js!(@{text}),
-    5 | 6 => js!(@{strings}),
-    7 | 8 => js!(@{handles}),
-    _ => js!(@{strings}; @{handles}),
+    5 => js!(@{strings}),
+    6 => js!(@{handles}),
+    7 => js!(@{strings}; @{handles}),
+    8 => js!(@{text.as_str()}),
+    9 => input.to::<u32>().map(drop),
+    10 => input.to::<String>().map(drop),
+    11 => input.to::<Vec<u32>>().map(drop),
+    12 => input.to::<Point>().map(drop),
+    13 => input.to::<Vec<Vec<u32>>>().map(drop),
+    14 => input.to::<Option<String>>().map(drop),
+    15 => js!(@{[1u32; 15]}),
+    16 => js!(@{[1u32; 16]}),
+    17 => js!(@{[1u32; 17]}),
+    63 => js!(@{[1u32; 63]}),
+    64 => js!(@{[1u32; 64]}),
+    65 => js!(@{[1u32; 65]}),
+    _ => unreachable!(),
   }?;
 
   let calls = CALLS.load(Relaxed) as u32;
@@ -72,12 +89,33 @@ const probe = kind => rs`
   js!(return { calls: @{calls}, bytes: @{bytes}, peak: @{peak} })
 `
 
-const cases = [
-  'Control', 'Three u32s', 'Vec<u32>', 'Vec<Point>', 'String',
-  '4 strings', '5 strings', '4 handles', '5 handles', '4 strings + 4 handles',
-]
-for (const [kind, name] of cases.entries()) {
-  const { calls, bytes, peak } = probe(kind)
+function measure(name, kind, input, strings = 0, handles = 0) {
+  const run = () => probe(kind, strings, handles, input)
+  const { calls, bytes, peak } = run()
   bench(`${name}: ${calls} Rust allocations, ${bytes} B total, ${peak} B peak above fixture`,
-    () => probe(kind), timing)
+    run, timing)
 }
+
+measure('Control', 0)
+measure('Three u32s', 1)
+measure('Vec<u32>', 2)
+measure('Vec<Point>', 3)
+measure('String', 4)
+measure('Borrowed str', 8)
+for (const n of [0, 1, 3, 4, 5, 8, 16]) {
+  measure(`${n} strings`, 5, undefined, n)
+  measure(`${n} handles`, 6, undefined, 0, n)
+}
+for (const [s, h] of [[2, 2], [4, 4], [4, 5], [5, 4], [5, 5]]) {
+  measure(`${s} strings + ${h} handles`, 7, undefined, s, h)
+}
+for (const n of [15, 16, 17, 63, 64, 65]) measure(`${n} expanded u32s`, n)
+measure('Decode u32', 9, 42)
+measure('Decode String', 10, '🌱'.repeat(4096))
+measure('Decode Vec<u32>', 11, Array(4096).fill(42))
+measure('Decode Point', 12, { x: 1, y: 2 })
+for (const n of [0, 4, 1024]) {
+  measure(`Decode ${n} nested vectors`, 13, Array.from({ length: n }, () => [1, 2, 3]))
+}
+measure('Decode None', 14, undefined)
+measure('Decode Some', 14, 'hello')

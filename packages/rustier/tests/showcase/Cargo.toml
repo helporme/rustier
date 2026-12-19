@@ -1,0 +1,26 @@
+[package]
+name = "showcase"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[features]
+node = ["dep:napi", "dep:napi-derive", "dep:napi-build"]
+
+[dependencies]
+neon = { version = "1.1.1", optional = true }
+napi = { version = "3", features = ["napi8"], optional = true }
+napi-derive = { version = "3", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
+js-sys = "0.3"
+
+[build-dependencies]
+napi-build = { version = "2", optional = true }
