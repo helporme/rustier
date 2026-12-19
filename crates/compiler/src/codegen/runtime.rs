@@ -57,6 +57,16 @@ impl<'db> Runtime<'db> {
                     }
                 }
             };
+            match backend {
+                TransportBackend::Wasm(wasm)
+                    if !matches!(wasm.import, crate::codegen::WasmImport::NodeJs) =>
+                {
+                    frag!(const __rustier_needs_descriptor = () => true;@).apply(p);
+                }
+                _ => {
+                    frag!(import {{ isProxy as __rustier_needs_descriptor }} from "node:util/types";@).apply(p);
+                }
+            }
             frag!(const __rustier_pointer_bytes = {pointer_bytes};@).apply(p);
             include_str!("runtime/records.mjs").apply(p);
             render_transport_preamble_js(backend, bin_file_path, &imports).apply(p);

@@ -57,7 +57,7 @@ pub use rustier_js::{buffer, handle, js, platform, repr};
 /// }
 /// ```
 pub mod convert {
-    pub use rustier_js::convert::{Decoder, Encoder, Js, Repr};
+    pub use rustier_js::convert::{Decoder, Encoder, Js, Layout, Opaque, Repr};
     pub use rustier_js_proc::Js;
 }
 

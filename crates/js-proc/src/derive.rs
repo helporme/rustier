@@ -196,6 +196,29 @@ impl<'a> Product<'a> {
         quote!(#wrapper<#ty>)
     }
 
+    fn layout(&self, rt: &TokenStream) -> Option<TokenStream> {
+        if self.fields.is_empty() || self.fields.iter().any(|f| !matches!(f.mode, Mode::Convert)) {
+            return None;
+        }
+
+        let checks = self.fields.iter().map(|Field { member, ty, .. }| {
+            quote! {
+                let valid = valid
+                    && <<#ty as #rt::Js>::Layout as #rt::convert::Layout<#ty>>::COMPATIBLE
+                    && ::core::mem::offset_of!(Self, #member) == offset;
+                let offset = offset + ::core::mem::size_of::<#ty>();
+            }
+        });
+        Some(quote! {
+            const COMPATIBLE: bool = {
+                let valid = !::core::mem::needs_drop::<Self>();
+                let offset = 0usize;
+                #(#checks)*
+                valid && offset == ::core::mem::size_of::<Self>()
+            };
+        })
+    }
+
     fn size(&self, rt: &TokenStream, initial: TokenStream) -> TokenStream {
         let sizes = self.included().map(|field| {
             let Field { binding, ty, .. } = field;
@@ -369,6 +392,7 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
     let ident = input.ident;
     let mut recursion = Recursion::default();
     let mut unit = TokenStream::new();
+    let mut layout = None;
     let (repr, shape, size, write, read) = match input.data {
         Data::Union(_) => {
             return Err(Error::new(
@@ -379,6 +403,8 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
         Data::Struct(data) => {
             let mut product = Product::parse(&data.fields, &case, None)?;
             product.add_bounds(&ident, &mut generics, &rt);
+
+            layout = product.layout(&rt);
             let pattern = product.pattern(&quote!(Self));
             let write = product.write();
             let size = product.size(&rt, quote!(0usize));
@@ -516,6 +542,14 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
         }
     };
     let (imp, args, where_) = generics.split_for_impl();
+    let layout_type = layout.as_ref().map(|_| quote! { type Layout = Self; });
+    let layout = layout.map(|checks| {
+        quote! {
+            unsafe impl #imp #rt::convert::Layout<Self> for #ident #args #where_ {
+                #checks
+            }
+        }
+    });
     let recursive = (recursion.found && !recursion.unsupported).then(|| {
         let mut bounds = generics.clone();
         let predicates = &mut bounds.make_where_clause().predicates;
@@ -535,8 +569,10 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
     Ok(quote! {
         #unit
         #recursive
+        #layout
         unsafe impl #imp #rt::Js for #ident #args #where_ {
             type Repr = #repr;
+            #layout_type
 
             fn byte_size(&self) -> ::core::result::Result<usize, #rt::JsError> {
                 #size

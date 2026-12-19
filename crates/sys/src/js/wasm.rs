@@ -149,9 +149,8 @@ impl JsValue {
             return None;
         }
 
-        let encoded = Self(unsafe { __rustier_js_string_encode(self.0) }, PhantomData);
         Some(
-            String::from_utf8(encoded.result_bytes()?)
+            String::from_utf8(self.string_bytes().ok()?)
                 .expect("JavaScript encoder returned invalid UTF-8"),
         )
     }

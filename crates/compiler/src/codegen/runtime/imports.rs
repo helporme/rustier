@@ -1,9 +1,8 @@
+use super::records::number_layout;
 use super::*;
 use crate::ir::runtime::{Repr, Signature};
 use crate::{codegen::fragment::Printer, ir::transport::TransportTypeRs};
 use rustier_js_syntax::JsOutput;
-
-const NUMBER_FIELDS: &[&str] = &["i8", "u8", "i16", "u16", "i32", "u32", "f32", "f64"];
 
 pub struct JsImport<'a> {
     pub name: &'a str,
@@ -18,7 +17,7 @@ impl Signature {
             && self.inputs.iter().any(|r| match r {
                 Repr::Scalar(_) => false,
                 Repr::Vec(item) => !matches!(**item, Repr::Scalar(ty)
-                    if NUMBER_FIELDS.contains(&ty) || matches!(ty, "i64" | "u64")),
+                    if number_layout(ty).is_some() || matches!(ty, "i64" | "u64")),
                 _ => true,
             })
     }
@@ -37,7 +36,7 @@ impl Signature {
             return None;
         }
         let fields = self.flattened()?;
-        (fields.len() <= 8 && fields.iter().all(|ty| NUMBER_FIELDS.contains(ty))).then_some(fields)
+        (fields.len() <= 8 && fields.iter().all(|ty| number_layout(ty).is_some())).then_some(fields)
     }
 }
 

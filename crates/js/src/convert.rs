@@ -49,6 +49,10 @@ pub unsafe trait Js: Sized {
     /// The type-level shape, not an intermediate allocation.
     type Repr: Repr;
 
+    /// Memory layout used for bulk conversion. Manual implementations
+    /// should keep the default so that each value goes through `encode` and `decode`.
+    type Layout: Layout<Self> = Opaque;
+
     /// Returns the input size in bytes. Variable-width types must override this.
     fn byte_size(&self) -> Result<usize> {
         Self::Repr::BYTE_SIZE.ok_or_else(|| JsError::new("missing variable input size"))
@@ -60,6 +64,25 @@ pub unsafe trait Js: Sized {
 
     /// Reads one value, rejecting invalid JavaScript inputs.
     fn decode(input: &mut Decoder) -> Result<Self>;
+}
+
+/// Describes whether `T` can be copied directly to and from the bridge.
+///
+/// # Safety
+///
+/// If `COMPATIBLE` is true, `T` must be nonempty and padding-free, and its
+/// bytes must match its complete binary representation in both directions.
+/// Every bit pattern must be valid without validation or drop glue.
+pub unsafe trait Layout<T: Js> {
+    /// Whether a byte copy can replace encoding and decoding each element.
+    const COMPATIBLE: bool;
+}
+
+/// The default layout makes no assumptions about a value's memory representation.
+pub struct Opaque;
+
+unsafe impl<T: Js> Layout<T> for Opaque {
+    const COMPATIBLE: bool = false;
 }
 
 /// Encodes a Rust value for use in JavaScript.

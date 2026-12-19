@@ -151,7 +151,13 @@
   function __rustier_js_string_into(handle, ptr, len, failed) {
     try {
       const value = values[handle >>> 0];
-      const bytes = new Uint8Array(memory.buffer, memoryIndex(ptr), memoryIndex(len));
+      const buffer = memory.buffer;
+      const offset = memoryIndex(ptr);
+      if (typeof value === "string" && value.length <= 32 && value.length <= memoryIndex(len)) {
+        if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
+        if (__rustier_write_ascii(memoryBytes, offset, value) === value.length) return value.length;
+      }
+      const bytes = new Uint8Array(buffer, offset, memoryIndex(len));
       encoder ??= new TextEncoder();
       const { read, written } = encoder.encodeInto(value, bytes);
       if (read !== value.length || written > bytes.length) throw new RangeError("record too large");

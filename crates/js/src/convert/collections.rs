@@ -1,4 +1,6 @@
-use super::{Decoder, Encoder, Js, Map, Repr, Result, Set, add, bridge::Borrowed, materialize};
+use super::{
+    Decoder, Encoder, Js, Layout, Map, Repr, Result, Set, add, bridge::Borrowed, materialize,
+};
 use crate::{JsEnv, JsError, JsValue, buffer, js, value::IntoValue};
 use std::{
     any::TypeId,
@@ -37,6 +39,14 @@ impl<T: Js> Sequence for Vec<T> {
             #[cfg(target_family = "wasm")]
             out.write(&[0])?;
             out.length(self.len())?;
+
+            if T::Layout::COMPATIBLE {
+                // SAFETY: A compatible layout excludes padding and guarantees wire field order.
+                let bytes = unsafe {
+                    std::slice::from_raw_parts(self.as_ptr().cast(), size_of_val(self.as_slice()))
+                };
+                return out.write(bytes);
+            }
         }
         encode_elements(self, out)
     }
@@ -58,8 +68,25 @@ unsafe impl<T: Js> Js for Vec<T> {
 
     fn decode(input: &mut Decoder) -> Result<Self> {
         match input {
-            Decoder::Bytes(_) => {
-                let len = u32::decode(input)?;
+            Decoder::Bytes(bytes) => {
+                let len = super::bridge::scalar::<u32>(bytes)? as usize;
+                if T::Layout::COMPATIBLE
+                    && let Some(size) = len.checked_mul(size_of::<T>())
+                    && let Some(data) = bytes.split_off(..size)
+                {
+                    let mut items = Vec::<T>::with_capacity(len);
+                    // SAFETY: The source may be unaligned, so copy bytes into aligned
+                    // storage. A compatible layout makes every bit pattern a valid T.
+                    unsafe {
+                        items
+                            .as_mut_ptr()
+                            .cast::<u8>()
+                            .copy_from_nonoverlapping(data.as_ptr(), data.len());
+                        items.set_len(len);
+                    }
+                    return Ok(items);
+                }
+
                 (0..len).map(|_| T::decode(input)).collect()
             }
             Decoder::Value(value) => Self::read(value, length(value)?),

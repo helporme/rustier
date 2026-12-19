@@ -234,6 +234,14 @@ impl Repr {
             }
             Self::Scalar(ty) => frag!(__rustier_scalar.{ty}).apply(p),
             Self::Array(item, _) | Self::Vec(item) => {
+                if let Self::Vec(_) = self
+                    && recursive.is_none()
+                    && let Self::Object(fields) = item.as_ref()
+                    && let Some(codec) = numeric_record_list(fields)
+                {
+                    codec.apply(p);
+                    return;
+                }
                 let context = recursive.filter(|_| **item != Self::Scalar("f32"));
                 let item = item.codec(None, context);
                 if let Self::Array(_, len) = self {
@@ -304,6 +312,62 @@ impl Repr {
             }
         })
     }
+}
+
+pub(super) fn number_layout(ty: &str) -> Option<(&'static str, usize)> {
+    Some(match ty {
+        "i8" => ("Int8", 1),
+        "u8" => ("Uint8", 1),
+        "i16" => ("Int16", 2),
+        "u16" => ("Uint16", 2),
+        "i32" => ("Int32", 4),
+        "u32" => ("Uint32", 4),
+        "f32" => ("Float32", 4),
+        "f64" => ("Float64", 8),
+        _ => return None,
+    })
+}
+
+fn numeric_record_list(fields: &[(String, Repr)]) -> Option<impl FragmentOnce> {
+    if fields.is_empty() || fields.len() > MAX_FLAT_ARGS {
+        return None;
+    }
+
+    let mut stride = 0;
+    let mut layout = Vec::with_capacity(fields.len());
+    for (_, field) in fields {
+        let Repr::Scalar(ty) = field else { return None };
+        let (kind, bytes) = number_layout(ty)?;
+        layout.push((*ty, kind, stride));
+        stride += bytes;
+    }
+
+    Some(fragment(move |p| {
+        let object = object_literal(fields, None, |i, _| {
+            let (_, kind, offset) = layout[i];
+            frag!(view.get{kind}(base + {offset}, true))
+        });
+        let writes = fragment(|p| {
+            for ((key, _), &(ty, kind, offset)) in fields.iter().zip(&layout) {
+                let key = js_key(key);
+                frag!(
+                    view.set{kind}(base + {offset}, __rustier_scalar.{ty}.convert(
+                        !descriptor && Object.prototype.hasOwnProperty.call(value, {&key})
+                            ? value[{&key}] : __rustier_own(value, {&key})
+                    ), true);@
+                )
+                .apply(p);
+            }
+        });
+
+        frag!(
+            __rustier_record_list({stride}, (view, base) => ({object}), (view, base, value) => {{
+                if (value === null || typeof value !== "object") throw new TypeError("expected an object");@
+                const descriptor = __rustier_needs_descriptor(value);@
+                {writes}
+            }})
+        ).apply(p);
+    }))
 }
 
 fn object_literal<'a, F: FragmentOnce>(

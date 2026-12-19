@@ -132,6 +132,47 @@ function __rustier_list(item, size = __rustier_length) {
   };
 }
 
+function __rustier_record_list(stride, read, write) {
+  const chunk = Math.floor(65536 / stride);
+  const item = {
+    read(reader) {
+      const offset = reader.offset;
+      reader.offset += stride;
+      return read(reader.view, offset);
+    },
+  };
+  return {
+    read(reader) {
+      const { view } = reader;
+      const header = reader.offset + (reader.memory ? 1 : 0);
+      const length = view.getUint32(header, true);
+      let offset = header + 4;
+      if (length <= 4) {
+        reader.offset = offset;
+        return __rustier_read_array(reader, length, item);
+      }
+      const out = Object.setPrototypeOf(new Array(length), null);
+      for (let i = 0; i < length; i++, offset += stride) out[i] = read(view, offset);
+      reader.offset = offset;
+      return Object.setPrototypeOf(out, Array.prototype);
+    },
+    write(writer, value) {
+      const length = __rustier_scalar.u32.convert(__rustier_length(value));
+      writer.reserve(4 + Math.min(length, chunk) * stride);
+      writer.view.setUint32(writer.offset, length, true);
+      writer.offset += 4;
+      for (let i = 0; i < length;) {
+        const end = Math.min(length, i + chunk);
+        if (i) writer.reserve((end - i) * stride);
+        const view = writer.view;
+        let offset = writer.offset;
+        for (; i < end; i++, offset += stride) write(view, offset, value[i]);
+        writer.offset = offset;
+      }
+    },
+  };
+}
+
 function __rustier_set(item) {
   return {
     read(reader) {
@@ -443,7 +484,7 @@ function __rustier_encode(type, value, inline) {
       if (end > 0xffffffff) throw new RangeError("record too large");
       if (end <= this.bytes.length) return;
       const next = new Uint8Array(Math.min(0xffffffff, Math.max(end, this.bytes.length * 2)));
-      next.set(this.bytes.subarray(0, this.offset));
+      if (this.offset) next.set(this.bytes.subarray(0, this.offset));
       this.bytes = next;
       this.view = new DataView(next.buffer);
     },
@@ -458,9 +499,8 @@ function __rustier_encode(type, value, inline) {
       const result = inline(writer.bytes, writer.offset);
       if (result !== false) return result;
     }
-    return writer.bytes === bytes
-      ? bytes.slice(0, writer.offset)
-      : writer.bytes.subarray(0, writer.offset);
+    if (writer.bytes === bytes) return bytes.slice(0, writer.offset);
+    return writer.offset === writer.bytes.length ? writer.bytes : writer.bytes.subarray(0, writer.offset);
   } finally {
     __rustier_spare = { bytes, view };
   }

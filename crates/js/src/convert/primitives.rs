@@ -1,6 +1,6 @@
 #[cfg(not(target_family = "wasm"))]
 use super::Destination;
-use super::{Decoder, Encoder, Js, Repr, Result};
+use super::{Decoder, Encoder, Js, Layout, Repr, Result};
 use crate::{JsError, JsValueType, value::exact_integer};
 use rustier_sys::JsValue as SysValue;
 #[cfg(not(target_family = "wasm"))]
@@ -40,8 +40,13 @@ macro_rules! numbers {
             }
         }
 
+        unsafe impl Layout<Self> for $ty {
+            const COMPATIBLE: bool = cfg!(target_endian = "little");
+        }
+
         unsafe impl Js for $ty {
             type Repr = Self;
+            type Layout = Self;
 
             #[inline(always)]
             fn encode(self, out: &mut Encoder) -> Result<()> {

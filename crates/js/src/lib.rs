@@ -25,6 +25,7 @@
 #![allow(incomplete_features)]
 #![feature(
     adt_const_params,
+    associated_type_defaults,
     unsized_const_params,
     min_specialization,
     array_try_from_fn
