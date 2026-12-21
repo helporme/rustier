@@ -7,6 +7,8 @@
 !packages/site-compiler-service/dist
 !packages/site-compiler-service/dist/**
 **/build
+!crates/workspace/src/build
+!crates/workspace/src/build/*.rs
 **/.svelte-kit
 **/.rustier
 **/*.node
