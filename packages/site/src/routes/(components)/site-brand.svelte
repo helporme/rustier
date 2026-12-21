@@ -14,13 +14,7 @@
 		prominent ? 'gap-2 sm:gap-3' : 'gap-2'
 	]}
 >
-	<Logo
-		class={[
-			'shrink-0 [view-transition-name:rustier-logo]',
-			prominent ? 'size-7 sm:size-9' : 'size-7'
-		]}
-		aria-hidden="true"
-	/>
+	<Logo class="size-6 shrink-0 [view-transition-name:rustier-logo]" aria-hidden="true" />
 	<span
 		class={[
 			'font-brand [view-transition-name:rustier-wordmark]',

@@ -1,23 +1,80 @@
 <script lang="ts" module>
-	import { ArrowRight } from '@lucide/svelte';
-	import { scrollY } from 'svelte/reactivity/window';
-	import manual from '#lib/assets/manual.svg';
-	import playground from '#lib/assets/playground.svg';
+	import { ArrowDownRight, ArrowUpRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import { GithubIcon, Logo } from '#lib/ui/components/icons';
+	import { ViteIcon, TsdownIcon } from '#lib/ui/components/icons';
 	import { Button } from '#lib/ui/components/button';
-	import { PlaygroundSnippet } from '#lib/ui/components/playground-snippet';
-	import { examples } from './playground/(components)/examples/examples';
-	import SiteHeader from './(components)/site-header.svelte';
-	import Harbor from './(components)/harbor.svelte';
-	import HowItWorks from './(components)/how-it-works.svelte';
-	import UseCases from './(components)/use-cases.svelte';
-	import Setup from './(components)/setup.svelte';
-	import Questions from './(components)/questions.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { createExamples, createIntro } from './(components)/lessons.svelte';
+	import CoverHeader from './(components)/cover-header.svelte';
+	import Install from './(components)/install.svelte';
+	import SimpleUsage from './(components)/simple-usage.svelte';
+	import Terminal from './(components)/terminal.svelte';
+
+	const pluginLinkClass =
+		'inline-flex items-center gap-1 align-bottom underline decoration-signal decoration-2 underline-offset-4 hover:decoration-current focus-visible:outline-print';
+	const linkClass =
+		'h-12 justify-between gap-2 rounded-full border-0 px-2 min-[350px]:px-3 sm:px-4 max-[376px]:text-sm max-[376px]:gap-1 sm:max-md:landscape:px-3 sm:max-md:landscape:text-sm font-grotesk text-action font-medium tracking-[-0.04em] hover:brightness-110 active:brightness-90 focus-visible:outline-print lg:h-14 lg:px-6';
 </script>
 
 <script lang="ts">
-	const scrolled = $derived((scrollY.current ?? 0) > 0);
+	const desktop = new MediaQuery('(min-width: 64rem)');
+	const intro = createIntro();
+	const examples = createExamples();
+	let active = $state(0);
+	let progress = $state(0);
+	const installing = $derived(desktop.current && active > examples.length);
+	function observe(node: HTMLElement) {
+		if (!desktop.current) return;
+		const sections = Array.from(node.querySelectorAll('[data-lesson]'));
+		const first = sections[0];
+		let frame = 0;
+		let tween = 0;
+		let target = 0;
+		let last = 0;
+		let position = 0;
+		// Smooth coarse wheel steps without taking control of page scrolling.
+		function advance(now: number) {
+			const elapsed = Math.max(0, now - last);
+			last = now;
+			const delta = target - position;
+			const distance = Math.min(elapsed / 360, Math.abs(delta) * (1 - Math.exp(-elapsed / 48)));
+			position = Math.abs(delta) < 0.001 ? target : position + Math.sign(delta) * distance;
+			progress = position;
+			tween = position === target ? 0 : requestAnimationFrame(advance);
+		}
+		let initial = true;
+		function update() {
+			frame = 0;
+			const center = window.innerHeight / 2;
+			active = sections.filter((section) => section.getBoundingClientRect().top <= center).length;
+			const bounds = first.getBoundingClientRect();
+			const t = Math.max(0, Math.min(1, 1 - bounds.top / window.innerHeight));
+			target = t * t * (3 - 2 * t);
+			if (initial || prefersReducedMotion.current) {
+				initial = false;
+				progress = position = target;
+			} else if (!tween && target !== position) {
+				last = performance.now();
+				tween = requestAnimationFrame(advance);
+			}
+		}
+		function schedule() {
+			if (!frame) frame = requestAnimationFrame(update);
+		}
+		const observer = new ResizeObserver(schedule);
+		observer.observe(node);
+		window.addEventListener('scroll', schedule, { passive: true });
+		window.addEventListener('resize', schedule);
+		update();
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('scroll', schedule);
+			window.removeEventListener('resize', schedule);
+			cancelAnimationFrame(frame);
+			cancelAnimationFrame(tween);
+		};
+	}
 </script>
 
 <svelte:head>
@@ -30,90 +87,82 @@
 
 <main
 	id="home"
-	class="bg-rust-surface text-on-ink-surface [--home-header:4.5rem] sm:[--home-header:5rem] [&>section]:scroll-mt-toolbar"
+	class="relative overflow-clip bg-paper font-grotesk text-print [color-scheme:light] selection:bg-signal selection:text-key"
 >
-	<!-- Keep the header's space in the page constant as it shrinks. -->
+	<CoverHeader />
 	<div
-		class={[
-			'sticky top-0 z-30 bg-rust-surface motion-safe:transition-[height,margin-bottom] motion-safe:duration-200',
-			scrolled
-				? 'mb-[calc(var(--home-header)-var(--spacing-toolbar))] h-toolbar shadow-[0_1px_0_var(--color-ink-outline)]'
-				: 'h-(--home-header)'
-		]}
-	>
-		<SiteHeader prominent />
-	</div>
-	<div
-		class="relative isolate flex min-h-[calc(100dvh-var(--home-header))] flex-col overflow-clip [--port:clamp(7.5rem,15.5svh,14rem)] md:[--port:clamp(9rem,24svh,16rem)] lg:[--port:clamp(9rem,26svh,18rem)]"
+		class="mx-auto flex max-w-[86rem] flex-col lg:grid lg:w-[84%] lg:grid-cols-[43%_54%] lg:gap-x-[3%]"
+		{@attach observe}
 	>
 		<div
 			id="introduction"
-			class="mx-auto grid w-[90%] max-w-6xl flex-1 items-center gap-6 pt-2 pb-[calc(var(--port)+0.5rem)] md:grid-cols-[0.93fr_1.07fr] md:gap-[4%] md:pt-5 md:pb-[calc(var(--port)+1.5rem)] lg:grid-cols-[1fr_1.06fr] lg:gap-[6%] lg:pt-10 lg:pb-[calc(var(--port)+3rem)]"
+			class="contents lg:col-start-1 lg:row-start-1 lg:flex lg:min-h-dvh lg:snap-start lg:items-center lg:py-12"
 		>
-			<div class="min-w-0 text-center md:text-left">
+			<div
+				class="mx-auto flex w-full max-w-[34rem] min-w-0 flex-col items-center px-10 text-center max-[360px]:px-7 max-lg:pb-16 lg:ml-0 lg:items-start lg:px-0 lg:text-left"
+			>
 				<h1
-					class="font-brand text-[clamp(4rem,17vw,5rem)] leading-[0.83] sm:max-md:text-[10.75vw] md:text-hero"
+					class="font-display text-cover font-semibold tracking-[-0.03em] max-md:text-[clamp(3rem,min(18.5vw,8.5svh),5.5rem)] max-md:leading-[0.88]"
 				>
-					<span class="block text-rust sm:max-md:inline">Rustier</span> JavaScript
+					<span class="block">Rustier</span> JavaScript
 				</h1>
-				<p
-					class="mx-auto mt-4 max-w-[46ch] text-base leading-normal font-medium text-on-rust-surface sm:text-lg md:mx-0 lg:mt-7 lg:text-xl lg:leading-relaxed"
+				<div
+					class="mt-7 max-w-[21em] space-y-3 text-intro tracking-[-0.012em] text-balance lg:mt-9 lg:max-w-[clamp(19em,31vw,20em)] lg:tracking-normal lg:text-wrap sm:max-lg:landscape:mt-4 sm:max-lg:landscape:space-y-2 sm:max-lg:landscape:text-base/snug"
 				>
-					Write Rust inside JavaScript or TypeScript. Rustier compiles it as part of your Vite or
-					tsdown build.
-				</p>
-				<div class="mt-4 inline-grid w-full max-w-[21rem] grid-cols-2 gap-3 lg:mt-8 lg:max-w-96">
-					<Button href="#start" size="lg" class="px-1 max-lg:gap-1.5 max-lg:text-sm sm:px-2"
-						>Getting started <ArrowRight class="size-4 shrink-0" aria-hidden="true" /></Button
+					<p>
+						Rustier is a build-time tool that lets you write Rust code alongside JavaScript, giving
+						you access to any Rust crate and <span class="lg:whitespace-nowrap"
+							>exceptional performance.</span
+						>
+					</p>
+					<p>
+						Use it as a <a href="https://vite.dev/" class={pluginLinkClass}><ViteIcon />Vite</a> or
+						<a href="https://tsdown.dev/" class={pluginLinkClass}><TsdownIcon />tsdown</a> plugin, targeting
+						WASM or native Node.js addons.
+					</p>
+				</div>
+				<div
+					class="mt-4 inline-grid w-full max-w-[23em] grid-cols-2 gap-3 text-action sm:mt-5 lg:mt-9 sm:max-md:landscape:mt-3"
+				>
+					<Button
+						href={resolve('/docs')}
+						variant="ghost"
+						class={[linkClass, 'bg-key text-paper hover:bg-key/85']}
 					>
+						Getting started <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
+					</Button>
 					<Button
 						href={resolve('/playground/[[slug]]', {})}
-						size="lg"
-						variant="outline"
-						class="px-1 max-lg:gap-1.5 max-lg:text-sm sm:px-2"
-						><img src={playground} alt="" class="size-5 shrink-0" /> Playground</Button
+						variant="ghost"
+						class={[linkClass, 'bg-signal text-key hover:bg-signal']}
 					>
+						Playground <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
+					</Button>
 				</div>
 			</div>
-			<div
-				class="mx-auto w-full max-w-xl min-w-0 rounded-lg shadow-sheet md:max-lg:[--text-code:0.875rem] md:max-lg:[--text-line-number--line-height:1.3125rem]"
-			>
-				<PlaygroundSnippet
-					source={examples[0].typescript}
-					filename="main.ts"
-					transitionName="playground-source"
-				/>
-			</div>
 		</div>
-		<Harbor />
-	</div>
-	<HowItWorks />
-	<UseCases />
-	<Setup />
-	<Questions />
-	<footer class="border-t border-ink-outline">
 		<div
-			class="mx-auto flex w-[90%] max-w-6xl flex-wrap items-center gap-4 py-8 text-ui font-bold sm:gap-7"
+			class="mx-auto w-[calc(100%-5rem)] max-w-[34rem] lg:col-start-1 lg:row-start-2 lg:ml-0 lg:w-full"
 		>
-			<a
-				href="#home"
-				aria-label="Rustier home"
-				class="mr-auto flex items-center gap-2 font-brand text-wordmark font-normal"
-			>
-				<Logo class="size-7" aria-hidden="true" />Rustier
-			</a>
-			<a class="flex items-center gap-2 hover:text-rust" href={resolve('/docs')}
-				><img src={manual} alt="" class="h-5 w-6 shrink-0" />Docs</a
-			>
-			<a
-				class="flex items-center gap-2 hover:text-rust"
-				href="https://github.com/helporme/rustier"
-				aria-label="GitHub"
-				title="GitHub"
-				><GithubIcon class="size-[1.125rem]" aria-hidden="true" /><span class="hidden sm:inline"
-					>GitHub</span
-				></a
-			>
+			{#each examples as example, i (example.title)}
+				<SimpleUsage {...example} index={i + 1} desktop={desktop.current} />
+			{/each}
 		</div>
-	</footer>
+		<div
+			class:invisible={installing}
+			class="order-first mt-5 mb-5 snap-start lg:sticky lg:top-0 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:m-0 lg:flex lg:h-dvh lg:snap-align-none lg:items-center"
+		>
+			<Terminal
+				group={desktop.current ? examples[active - 1]?.group : undefined}
+				lesson={(desktop.current && examples[active - 1]?.group.lesson) || intro}
+				progress={desktop.current
+					? prefersReducedMotion.current
+						? Number(active > 0)
+						: progress
+					: 0}
+				desktop={desktop.current && !prefersReducedMotion.current}
+			/>
+		</div>
+		<Install active={installing} />
+	</div>
 </main>

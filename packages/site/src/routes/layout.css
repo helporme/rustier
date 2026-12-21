@@ -2,3 +2,13 @@
 @import '../lib/ui/theme.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Keep long examples freely scrollable on phones and short windows. */
+html:has(#home) {
+	scroll-snap-type: y proximity;
+}
+@media (min-width: 64rem) and (min-height: 40rem) {
+	html:has(#home) {
+		scroll-snap-type: y mandatory;
+	}
+}

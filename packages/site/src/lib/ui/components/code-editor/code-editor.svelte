@@ -10,7 +10,7 @@
 		readonly?: boolean;
 		disabled?: boolean;
 		placeholder?: string;
-		enhanceOnFocus?: boolean;
+		enhancement?: 'immediate' | 'on-focus' | 'none';
 		class?: string;
 		onchange?: (value: string) => void;
 	};
@@ -24,7 +24,7 @@
 		readonly = false,
 		disabled = false,
 		placeholder = '',
-		enhanceOnFocus = false,
+		enhancement = 'immediate',
 		class: className,
 		onchange
 	}: CodeEditorProps = $props();
@@ -69,12 +69,17 @@
 		'[&_.cm-activeLine]:bg-transparent! [&_.cm-content]:selection:bg-transparent! [&_.cm-content::selection]:text-on-ink-surface! [&_.cm-focused_.cm-activeLine]:bg-editor-active-line! [&_.cm-line::selection]:text-on-ink-surface! [&_.cm-placeholder]:text-on-ink-surface-variant! [&_.cm-selectionBackground]:bg-editor-selection!',
 		'[&_.cm-button]:border-primary-outline! [&_.cm-button]:bg-primary! [&_.cm-button]:bg-none! [&_.cm-button]:text-on-primary! [&_.cm-panels]:border-ink-outline! [&_.cm-panels]:bg-ink-surface! [&_.cm-panels]:font-body! [&_.cm-panels]:text-ui! [&_.cm-panels]:text-on-ink-surface! [&_.cm-textfield]:rounded [&_.cm-textfield]:border-ink-outline! [&_.cm-textfield]:bg-ink-surface-bright! [&_.cm-textfield]:text-on-ink-surface!',
 		'[&_.cm-tooltip]:border-ink-outline! [&_.cm-tooltip]:bg-ink-surface-bright! [&_.cm-tooltip]:text-on-ink-surface! [&_.cm-tooltip-autocomplete_[aria-selected=true]]:bg-primary! [&_.cm-tooltip-autocomplete_[aria-selected=true]]:text-on-primary!',
-		enhanceOnFocus &&
+		enhancement === 'on-focus' &&
 			'max-sm:[&_.cm-gutters]:hidden! max-sm:[&_.cm-line]:px-3! max-sm:[&_[data-line-numbers]]:hidden max-sm:[&_pre]:pl-3 max-sm:[&_textarea]:pl-3',
 		className
 	)}
 >
-	<div class="h-full" {@attach !enhanceOnFocus || editing ? editor.mount : undefined}></div>
+	<div
+		class="h-full"
+		{@attach enhancement === 'immediate' || (enhancement === 'on-focus' && editing)
+			? editor.mount
+			: undefined}
+	></div>
 	{#if !editor.ready}
 		<div class="absolute inset-0">
 			<div
@@ -99,6 +104,7 @@
 				{disabled}
 				{placeholder}
 				spellcheck="false"
+				autocapitalize="off"
 				wrap="off"
 				onfocus={() => (editing = true)}
 				oninput={() => onchange?.(value)}

@@ -13,7 +13,10 @@ const twMerge = extendTailwindMerge({
 				'wordmark',
 				'wordmark-prominent',
 				'hero',
-				'heading'
+				'heading',
+				'action',
+				'cover',
+				'intro'
 			],
 			shadow: ['sheet']
 		}
