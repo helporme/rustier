@@ -5,9 +5,10 @@ use std::{collections::BTreeMap, fs, io, path::PathBuf};
 use ra_ap_base_db::{FileChange, SourceDatabase};
 use ra_ap_load_cargo::{LoadCargoConfig, ProcMacroServerChoice, ProjectFolders, load_workspace};
 use ra_ap_project_model::{
-    CargoConfig, CargoFeatures, ProjectManifest, ProjectWorkspace, RustLibSource,
+    CargoConfig, CargoFeatures, CargoWorkspace, ProjectManifest, ProjectWorkspace,
+    ProjectWorkspaceKind, RustLibSource,
 };
-use ra_ap_vfs::{AbsPathBuf, VfsPath};
+use ra_ap_vfs::{AbsPathBuf, Change, Vfs, VfsPath};
 use rustier_compiler::{
     codegen::manifest::{Dependency, render_manifest},
     db::RootDatabase,
@@ -17,6 +18,7 @@ use salsa::Setter;
 
 pub mod build;
 pub mod js_expansion;
+pub mod watcher;
 
 /// Options for the generated analysis crate.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -53,10 +55,13 @@ pub enum LoadError {
 pub struct Workspace {
     db: RootDatabase,
     program: RsProgram,
+    vfs: Vfs,
+    folders: ProjectFolders,
+    cargo: CargoWorkspace,
 }
 
 impl Workspace {
-    /// Generate and loads a workspace crate.
+    /// Generates and loads a workspace crate.
     pub fn load(opts: WorkspaceOpts) -> Result<Self, LoadError> {
         if !opts.tmp_path.is_absolute() || opts.tmp_path.to_str().is_none() {
             return Err(io::Error::new(
@@ -176,7 +181,43 @@ impl Workspace {
                 .collect());
         ra_ap_hir::db::set_expand_proc_attr_macros(&mut db, true);
         let program = RsProgram::new(&db, crates[&template]);
-        Ok(Self { db, program })
+        let ProjectWorkspaceKind::Cargo { cargo, .. } = project.kind else {
+            unreachable!("the analysis workspace is a Cargo project")
+        };
+
+        Ok(Self {
+            db,
+            program,
+            vfs,
+            folders,
+            cargo,
+        })
+    }
+
+    /// Applies source text or a deletion (`None`), returning whether the database changed.
+    pub fn apply_change(&mut self, path: AbsPathBuf, contents: Option<String>) -> bool {
+        let contents = contents.map(String::into_bytes);
+        if !self.vfs.set_file_contents(path.into(), contents) {
+            return false;
+        }
+
+        let mut changes = FileChange::default();
+        let files = self.vfs.take_changes();
+        if files.values().any(|file| file.is_created_or_deleted()) {
+            changes.set_roots(self.folders.source_root_config.partition(&self.vfs));
+        }
+        for (_, file) in files {
+            let text = match file.change {
+                Change::Create(bytes, _) | Change::Modify(bytes, _) => {
+                    Some(String::from_utf8(bytes).expect("source was supplied as UTF-8"))
+                }
+                Change::Delete => None,
+            };
+            changes.change_file(file.file_id, text);
+        }
+        changes.apply(&mut self.db);
+
+        true
     }
 
     /// Runs a closure with the attached database and this workspace's Rust program.

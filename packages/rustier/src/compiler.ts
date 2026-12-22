@@ -62,13 +62,15 @@ function createBackend(kind: ResolvedTarget['kind'], loading: ResolvedTarget['lo
 
 export class Compilation {
   private workspace: unknown
+  private watcher?: unknown
   private files: unknown
   private program: unknown
   private backend: unknown
   private optionsJson: string
 
   constructor(readonly targets: ResolvedTarget[], options: WorkspaceOptions,
-    workspaceDir = resolve(options.root, '.rustier/workspace', targets[0].kind)) {
+    workspaceDir = resolve(options.root, '.rustier/workspace', targets[0].kind),
+    watch?: (paths: string[]) => void) {
     const first = targets[0]
     this.backend = createBackend(first.kind, first.loading)
     this.optionsJson = JSON.stringify({
@@ -86,10 +88,36 @@ export class Compilation {
       let json: String = ${this.optionsJson};
       Ok(Workspace::load(WorkspaceOpts::from_json(&json)?)?)
     `
+    if (watch) {
+      this.watcher = rs`
+        rustier_workspace::watcher::WorkspaceWatcher::new(${this.workspace})
+      `
+      watch(JSON.parse(rs`
+        let watcher: &rustier_workspace::watcher::WorkspaceWatcher = ${this.watcher};
+        let paths: Vec<_> = watcher.paths().collect();
+        serde_json::to_string(&paths).unwrap()
+      `))
+    }
     this.files = rs`std::collections::BTreeMap::<String, rustier_compiler::ir::js::JsFile>::new()`
     this.program = rs`
       use rustier_workspace::Workspace;
       Workspace::with_db(${this.workspace}, |db, _| rustier_compiler::ir::js::JsProgram::new(db, Vec::new()))
+    `
+  }
+
+  updateWorkspace(path: string): 'ignored' | 'unchanged' | 'source' | 'reload' {
+    if (!this.watcher) return 'ignored'
+    return rs`
+      use rustier_workspace::{Workspace, watcher::{WorkspaceChange, WorkspaceWatcher}};
+      let workspace: &mut Workspace = ${this.workspace};
+      let watcher: &WorkspaceWatcher = ${this.watcher};
+      let path: String = ${path};
+      Ok(match watcher.update(workspace, &path)? {
+          WorkspaceChange::Ignored => "ignored",
+          WorkspaceChange::Unchanged => "unchanged",
+          WorkspaceChange::Source => "source",
+          WorkspaceChange::Reload => "reload",
+      }.to_owned())
     `
   }
 

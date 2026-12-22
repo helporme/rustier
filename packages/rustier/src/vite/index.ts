@@ -11,7 +11,7 @@ import { syntaxEdits } from './syntax'
 export type { EnvironmentOptions, ViteOptions, CrateOptions } from './option'
 
 const runtime = 'virtual:rustier/runtime'
-const cargoInput = /(?:\.rs|\/Cargo\.(?:toml|lock)|\/\.cargo\/config(?:\.toml)?|\/rust-toolchain(?:\.toml)?)$/
+const cargoConfig = /(?:\/Cargo\.(?:toml|lock)|\/\.cargo\/config(?:\.toml)?|\/rust-toolchain(?:\.toml)?)$/
 
 // Vite serves worker sources through the client environment in development.
 function workerScope(id: string) {
@@ -23,6 +23,7 @@ function workerScope(id: string) {
 
 class Graph {
   compilation?: Compilation
+  reloadWorkspace = false
   readonly effective
   readonly directory: string
   readonly sources = new Map<string, string>()
@@ -33,7 +34,8 @@ class Graph {
   output?: { prefix: string, binaryName: string, binary: Buffer, js: string }
   served = false
 
-  constructor(env: Environment, input: string, options: ViteOptions) {
+  constructor(env: Environment, input: string, options: ViteOptions,
+    readonly watchWorkspace?: (paths: string[]) => void) {
     const effective = normalizeOptions(options, env, hostTarget())
     checkDrivers(effective.targets)
     const scope = createHash('sha256').update(JSON.stringify([env.mode, env.name, input, effective])).digest('hex').slice(0, 16)
@@ -41,16 +43,42 @@ class Graph {
     this.devRuntime = resolve(this.directory, 'runtime.mjs').replaceAll('\\', '/')
     this.effective = effective
     this.crateDirs = Object.values(effective.crates).flatMap(crate => 'path' in crate ? [crate.path.replaceAll('\\', '/')] : [])
+    // Keep watching direct dependencies even if Cargo cannot load the workspace yet.
+    watchWorkspace?.(this.crateDirs)
   }
 
   isWorkspaceInput(file: string) {
-    return this.watchFiles.has(file) || (cargoInput.test(file) &&
+    return this.watchFiles.has(file) || ((file.endsWith('.rs') || cargoConfig.test(file)) &&
       [this.effective.root, ...this.crateDirs].some(dir => file.startsWith(`${dir}/`)))
   }
 
+  updateWorkspace(file: string) {
+    if (this.compilation && (cargoConfig.test(file) || file.endsWith('.rs'))) {
+      // Vite's path normalization collapses the leading double slash of Windows UNC paths.
+      const path = process.platform === 'win32' && file.startsWith('/') ? `/${file}` : file
+      const change = this.compilation.updateWorkspace(path)
+      if (change === 'unchanged') return false
+      if (change === 'source') return true
+      if (change === 'reload') {
+        this.reloadWorkspace = true
+        return true
+      }
+    }
+    if (this.watchFiles.has(file) || (!this.compilation && this.isWorkspaceInput(file))) {
+      this.reloadWorkspace = true
+      return true
+    }
+    return false
+  }
+
   build(ids: Iterable<string>, warn: (message: string) => void, watch?: (path: string) => void) {
-    const compilation = this.compilation ??= new Compilation(this.effective.targets, this.effective, resolve(this.directory, 'workspace'))
-    if (watch) {
+    if (!this.compilation || this.reloadWorkspace) {
+      this.compilation = new Compilation(this.effective.targets, this.effective,
+        resolve(this.directory, 'workspace'), this.watchWorkspace)
+      this.reloadWorkspace = false
+    }
+    const compilation = this.compilation
+    if (watch && !this.watchWorkspace) {
       for (const dir of this.crateDirs) {
         for (const name of ['Cargo.toml', 'Cargo.lock', '.cargo/config.toml', '.cargo/config']) {
           const file = posix.join(dir, name)
@@ -105,10 +133,10 @@ export default function rustier(options: ViteOptions = {}): Plugin {
     name: 'rustier:vite',
     enforce: 'post',
     perEnvironmentStartEndDuringDev: true,
-    config() {
+    config({ server }) {
       return {
         optimizeDeps: { exclude: ['rustier'] },
-        server: { watch: { ignored: ['**/.rustier/**', '**/target/**'] } },
+        server: server?.watch === null ? undefined : { watch: { ignored: ['**/.rustier/**', '**/target/**'] } },
       }
     },
     buildStart({ input }) {
@@ -131,7 +159,10 @@ export default function rustier(options: ViteOptions = {}): Plugin {
         return
       }
       if (!graph) {
-        graph = new Graph(env, scope || inputs.get(env) || '', options)
+        const watcher = env.mode === 'dev' && devServer && devServer.config.server.watch !== null
+          ? devServer.watcher : undefined
+        graph = new Graph(env, scope || inputs.get(env) || '', options,
+          watcher ? paths => { watcher.add(paths) } : undefined)
         if (!graphs) environments.set(env, graphs = new Map())
         graphs.set(scope, graph)
       }
@@ -192,17 +223,18 @@ export default function rustier(options: ViteOptions = {}): Plugin {
       if (!graphs) return
       const affected = new Set(modules)
       for (const module of affected) for (const dependency of module.importedModules) affected.add(dependency)
-      const dirty = [...graphs.values()].some(graph =>
-        graph.isWorkspaceInput(file)
-        || [...affected].some(module => module.id && graph.sources.has(module.id))
-        || [...graph.sources.keys()].some(id => id.split('?')[0] === file))
+      let dirty = false
+      for (const graph of graphs.values()) {
+        if (graph.updateWorkspace(file)
+          || [...affected].some(module => module.id && graph.sources.has(module.id))
+          || [...graph.sources.keys()].some(id => id.split('?')[0] === file)) dirty = true
+      }
       if (!dirty) return
       // Rediscover the JS program on reload, but reuse the Rust workspace across JS edits.
       for (const graph of graphs.values()) {
         graph.close(message => this.warn(message))
         graph.sources.clear()
         graph.served = false
-        if (graph.isWorkspaceInput(file)) graph.compilation = undefined
       }
       env.moduleGraph.invalidateAll()
       env.hot.send({ type: 'full-reload' })
