@@ -1,7 +1,19 @@
-//! Type-level descriptions of JavaScript values.
+//! Representations for implementing [`Js`](crate::Js) by hand.
 //!
-//! A representation is used as a type argument, never as an intermediate value.
-//! Field order is significant even when two objects have the same keys.
+//! A representation describes a conversion using types, not values.
+//! For example, an object with a numeric `x` and a boolean `visible`
+//! property has the following representation:
+//!
+//! ```
+//! # use rustier_js as rustier;
+//! use rustier::repr::{Field, Object, Repr};
+//!
+//! type Point = Object<(Field<"x", i32>, Field<"visible", bool>)>;
+//! assert_eq!(Point::BYTE_SIZE, Some(5));
+//! ```
+//!
+//! Field order matters. See [`Encoder`](crate::Encoder) for an example of
+//! writing and reading an object.
 
 use std::marker::PhantomData;
 
@@ -9,20 +21,18 @@ mod private {
     pub trait Sealed {}
 }
 
-/// A JavaScript shape understood by the bridge compiler.
+/// The JavaScript representation of a Rust type.
 ///
 /// This trait is sealed. Use an existing representation when implementing
 /// [`Js`](crate::Js) for a new Rust type.
 pub trait Repr: private::Sealed + 'static {
-    /// The fixed number of bytes written by an input, or `None` if it varies.
-    /// Memory borrowed through a pointer and length is not counted twice.
+    /// The fixed size of an encoded input in bytes, or `None` if the size
+    /// depends on the value. This is not the size of the Rust type in memory.
+    /// For a particular value, use [`Js::byte_size`](crate::Js::byte_size).
     const BYTE_SIZE: Option<usize> = None;
-
-    #[doc(hidden)]
-    const OPTIONAL: bool = false;
 }
 
-/// An object whose properties are the ordered tuple of fields `F`.
+/// An object whose properties are an ordered tuple `F` of [`Field`] types.
 pub struct Object<F>(PhantomData<F>);
 
 /// An own property named `KEY` with representation `T`.
@@ -31,25 +41,58 @@ pub struct Field<const KEY: &'static str, T>(PhantomData<T>);
 /// A JavaScript set of values represented by `T`.
 pub struct Set<T>(PhantomData<T>);
 
-/// A JavaScript map, or an object when `K` is a string.
+/// A JavaScript object if `K` is `String` or `char`, and a `Map` otherwise.
 pub struct Map<K, V>(PhantomData<(K, V)>);
 
-/// A value that must be transferred by handle, not by inspecting its bytes.
+/// A handle to shared storage or a Rust value, as used by
+/// [`JsBuffer`](crate::JsBuffer) and [`Rs`](crate::Rs).
 pub enum Handle {}
 
-#[doc(hidden)]
+/// Concatenates two ordered groups of fields.
+///
+/// Use this instead of a single tuple in [`Object`] or [`Positional`]
+/// when there are more than 16 fields. `F` holds the first 16 and `Rest`
+/// holds the remaining tuple or another `More`.
 pub struct More<F, Rest>(PhantomData<(F, Rest)>);
-#[doc(hidden)]
+
+/// A tuple struct or tuple variant represented by a JavaScript array.
+///
+/// `F` lists [`Field`] types with keys `"0"`, `"1"`, and so on.
 pub struct Positional<F>(PhantomData<F>);
-#[doc(hidden)]
+
+/// An enum represented by an object with a tag property named `TAG`.
+///
+/// `V` lists the [`Variant`]s in declaration order. For example, the
+/// following represents `{ type: "Idle" }` or `{ type: "Move", x: 5 }`:
+///
+/// ```
+/// # use rustier_js as rustier;
+/// use rustier::repr::{End, Field, Object, Tagged, Variant};
+///
+/// type Move = Object<(Field<"x", i32>,)>;
+/// type Event = Tagged<"type", Variant<"Idle", Object<()>, Variant<"Move", Move, End>>>;
+/// ```
 pub struct Tagged<const TAG: &'static str, V>(PhantomData<V>);
-#[doc(hidden)]
+
+/// One case of a [`Tagged`] enum. `KEY` is the tag's string value and
+/// `F` describes the fields as an [`Object`] or [`Positional`] array.
+/// `Rest` is the next variant or [`End`].
 pub struct Variant<const KEY: &'static str, F, Rest>(PhantomData<(F, Rest)>);
-#[doc(hidden)]
+
+/// The end of a [`Variant`] list.
 pub enum End {}
-#[doc(hidden)]
+
+/// A reference to the enclosing type in a [recursive shape](crate::abi::Recursive).
+///
+/// For example, the shape of the `children: Vec<Self>` field in a tree
+/// uses `Vec<BackRef>` instead of repeating the tree's shape indefinitely.
 pub enum BackRef {}
-#[doc(hidden)]
+
+/// An [indexed enum](crate::abi::UnitEnum) named `NAME` with unit variants `V`.
+///
+/// `V` is a list of [`Variant`]s with `()` fields. A call can pass a
+/// four-byte index instead of the variant's name when both sides agree
+/// on this list. The JavaScript value is still a string.
 pub struct UnitEnum<const NAME: &'static str, V>(PhantomData<V>);
 
 impl<const NAME: &'static str, V: 'static> private::Sealed for UnitEnum<NAME, V> {}
@@ -83,9 +126,7 @@ impl Repr for String {
 }
 
 impl<T: Repr> private::Sealed for Option<T> {}
-impl<T: Repr> Repr for Option<T> {
-    const OPTIONAL: bool = true;
-}
+impl<T: Repr> Repr for Option<T> {}
 
 impl<T: Repr> private::Sealed for Vec<T> {}
 impl<T: Repr> Repr for Vec<T> {}

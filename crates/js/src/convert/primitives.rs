@@ -1,6 +1,6 @@
 #[cfg(not(target_family = "wasm"))]
 use super::Destination;
-use super::{Decoder, Encoder, Js, Layout, Repr, Result};
+use super::{Decoder, Encoder, Js, Layout, Repr, Result, Source};
 use crate::{JsError, JsValueType, value::exact_integer};
 use rustier_sys::JsValue as SysValue;
 #[cfg(not(target_family = "wasm"))]
@@ -14,7 +14,7 @@ pub(super) trait FromLocal: Sized {
 #[cfg(not(target_family = "wasm"))]
 impl<T: Js> FromLocal for T {
     default fn from_local(value: LocalValue<'_>) -> Result<Self> {
-        T::decode(&mut Decoder::Value(value.own().into()))
+        T::decode(&mut Decoder::value(value.own().into()))
     }
 }
 
@@ -58,10 +58,10 @@ macro_rules! numbers {
 
             #[inline(always)]
             fn decode(input: &mut Decoder) -> Result<Self> {
-                match input {
-                    Decoder::Value(value) => value.$read().and_then($convert)
+                match &mut input.0 {
+                    Source::Value(value) => value.$read().and_then($convert)
                         .ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty)))),
-                    Decoder::Bytes(bytes) => {
+                    Source::Bytes(bytes) => {
                         let (raw, rest) = bytes.split_first_chunk::<{size_of::<Self>()}>()
                             .ok_or_else(|| JsError::new(concat!("truncated ", $kind)))?;
                         *bytes = rest;
@@ -122,7 +122,7 @@ unsafe impl Js for () {
     }
     #[inline]
     fn decode(input: &mut Decoder) -> Result<()> {
-        if let Decoder::Value(value) = input
+        if let Source::Value(value) = &input.0
             && !matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
         {
             return Err(JsError::new("expected null or undefined"));
@@ -143,9 +143,9 @@ unsafe impl Js for bool {
     }
     #[inline]
     fn decode(input: &mut Decoder) -> Result<Self> {
-        match input {
-            Decoder::Bytes(_) => Ok(u8::decode(input)? != 0),
-            Decoder::Value(value) => value.as_bool().ok_or_else(|| JsError::new("expected bool")),
+        match &input.0 {
+            Source::Bytes(_) => Ok(u8::decode(input)? != 0),
+            Source::Value(value) => value.as_bool().ok_or_else(|| JsError::new("expected bool")),
         }
     }
 }
@@ -165,11 +165,11 @@ unsafe impl Js for String {
         out.string(&self)
     }
     fn decode(input: &mut Decoder) -> Result<Self> {
-        match input {
-            Decoder::Value(value) => value
+        match &mut input.0 {
+            Source::Value(value) => value
                 .to_string()
                 .ok_or_else(|| JsError::new("expected String")),
-            Decoder::Bytes(bytes) => {
+            Source::Bytes(bytes) => {
                 let len = super::bridge::scalar::<u32>(bytes)? as usize;
                 let raw = bytes
                     .split_off(..len)
@@ -190,11 +190,11 @@ unsafe impl Js for char {
         }
     }
     fn decode(input: &mut Decoder) -> Result<Self> {
-        match input {
-            Decoder::Bytes(_) => {
+        match input.0 {
+            Source::Bytes(_) => {
                 char::from_u32(u32::decode(input)?).ok_or_else(|| JsError::new("expected char"))
             }
-            Decoder::Value(_) => String::decode(input)?
+            Source::Value(_) => String::decode(input)?
                 .parse()
                 .map_err(|_| JsError::new("expected char")),
         }

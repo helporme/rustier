@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { rs } from 'rustier'
 
 test('shared borrows preserve a non-Clone value across calls', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
   const read = () => rs`
     let message: &handy_crate::Message = ${message};
     message.0.to_owned()
@@ -13,7 +13,7 @@ test('shared borrows preserve a non-Clone value across calls', () => {
 })
 
 test('mutable borrows update the same allocation through JS aliases', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`Rs::from(handy_crate::Message("Hello"))`
   const alias = message
   const read = () => rs`
     let message: &handy_crate::Message = ${alias};

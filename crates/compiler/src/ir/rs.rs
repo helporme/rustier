@@ -1,7 +1,7 @@
 //! Rust modules in the active analysis workspace.
 
 use ra_ap_base_db::Crate;
-use ra_ap_hir::{Adt, InFile, Macro, Module, ModuleDef, ScopeDef};
+use ra_ap_hir::{Adt, AssocItem, InFile, Macro, Module, ModuleDef, ScopeDef};
 use ra_ap_hir_def::DefWithBodyId;
 use ra_ap_syntax::{AstPtr, ast};
 use std::collections::HashSet;
@@ -23,6 +23,10 @@ pub(crate) struct JsSymbols {
     pub mac: Option<Macro>,
     pub inline: Option<Macro>,
     pub repr: Option<Module>,
+    pub conversion: Option<ra_ap_hir_def::TraitId>,
+    pub representation: Option<ra_ap_hir_def::TypeAliasId>,
+    pub adapter: Option<ra_ap_hir::Function>,
+    pub derive: Option<Macro>,
     value: Option<ra_ap_hir_def::StructId>,
 }
 
@@ -83,8 +87,28 @@ impl RsProgram {
             };
             match (name.as_str(), def) {
                 ("js", ModuleDef::Macro(mac)) => symbols.mac = Some(mac),
+                ("Js", ModuleDef::Trait(trait_)) => {
+                    symbols.conversion = Some(trait_.into());
+                    symbols.representation =
+                        trait_.items(db).into_iter().find_map(|item| match item {
+                            AssocItem::TypeAlias(alias) if alias.name(db).as_str() == "Repr" => {
+                                Some(alias.into())
+                            }
+                            _ => None,
+                        });
+                }
+                ("Js", ModuleDef::Macro(mac)) => symbols.derive = Some(mac),
                 ("JsValue", ModuleDef::Adt(Adt::Struct(s))) => symbols.value = Some(s.into()),
                 ("repr", ModuleDef::Module(m)) => symbols.repr = Some(m),
+                ("abi", ModuleDef::Module(m)) => {
+                    for (name, def) in m.scope(db, None) {
+                        if name.as_str() == "convert"
+                            && let ScopeDef::ModuleDef(ModuleDef::Function(f)) = def
+                        {
+                            symbols.adapter = Some(f);
+                        }
+                    }
+                }
                 ("__private", ModuleDef::Module(m)) => {
                     for (name, def) in m.scope(db, None) {
                         if name.as_str() == "__js_in_rs"

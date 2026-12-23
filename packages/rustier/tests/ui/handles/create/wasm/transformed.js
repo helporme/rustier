@@ -7,7 +7,7 @@ import * as __rustier_ffi from "./runtime.rs";
 import { expect, test } from 'vitest';
 import { rs } from 'rustier';
 
-export const makeVec = input => __rustier_ffi.__rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6d91204d0d74bd56((input));
+export const makeVec = input => __rustier_ffi.__rustier_70b85e25bc87997382be33e971c76a0fcab03cdbc7458c46654d3e10c5f52159((input));
 
 test('exposes an owned vector as an opaque Rust handle', () => {
     const handle = makeVec(42);

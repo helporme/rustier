@@ -26,6 +26,12 @@ For a browser build, check that `wasm32-unknown-unknown` is installed for the ac
 
 Give the receiving variable a concrete type. For example, use `let n: u32 = ${value};` rather than expecting a JavaScript number to imply an integer width. If a call expects a `u64`, supply a JavaScript `bigint`, not a `number`.
 
+## A type does not implement `Js`
+
+For a struct or enum you want JavaScript to read, [derive `Js`](/docs/how-to/convert-data). If JavaScript only needs to pass the value back, return `value.into_handle()` instead.
+
+If you’re migrating code that relied on automatic handles, change both ends. Return `vec![1u32, 2].into_handle()` and use `let v: Vec<u32> = take(${handle})?;` to consume it. Without `take`, a `Vec<u32>` parameter expects a JavaScript array.
+
 ## A call throws after a previous call succeeded
 
-Check whether an earlier expression took a handle by value. Changing that expression to borrow `&T` or `&mut T` may be appropriate. If the failure happens inside a callback, check for reentrant access while a conflicting borrow is active. Don’t cache handles across a runtime reload. See [ownership across calls](/docs/explanation/ownership).
+Check whether an earlier expression called `take` on the handle or one of its aliases. Borrow `&T` or `&mut T` instead if later calls still need the value. If the failure happens inside a callback, check for reentrant access while a conflicting borrow is active. See [ownership across calls](/docs/explanation/ownership).

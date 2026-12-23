@@ -1,9 +1,13 @@
 //! Platform-specific extensions to [`JsEnv`](crate::JsEnv) and
 //! [`JsValue`](crate::JsValue).
 //!
-//! The `node` module is available on native targets and the `wasm` module
-//! on WebAssembly targets. Import the corresponding extension trait to use
-//! a method in this module.
+//! Use these traits when another API expects a raw handle. For ordinary
+//! JavaScript calls, use [`js!`](crate::js!) instead.
+//!
+//! * On native targets, import `platform::node::JsEnvExt` or
+//!   `platform::node::JsValueExt` to work with Node-API.
+//! * On WebAssembly, import `platform::wasm::JsValueExt` to get a value's
+//!   index in the current instance.
 //!
 //! Raw handles belong to the environment or WebAssembly instance that
 //! created them. They cannot be exchanged between instances.

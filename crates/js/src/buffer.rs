@@ -1,11 +1,11 @@
-//! Sharing numeric data with JavaScript typed arrays.
+//! Zero-copy sharing of numeric data with JavaScript typed arrays.
 //!
-//! Use a [`JsBuffer`] to give Rust and JavaScript access to the same
-//! storage. Use [`read_array`] and [`write_array`] instead to copy values
-//! between a Rust collection and an ordinary JavaScript array.
-//!
-//! A [`Vec`] or boxed slice can give up its allocation to a buffer without
-//! copying the elements. See [`ToJsBuffer`] for conversions from other types.
+//! * To **share** storage with a typed array, create a [`JsBuffer`] or
+//!   convert an existing collection with [`ToJsBuffer`].
+//! * To **copy** numbers from part of an array or typed array, use
+//!   [`read_array`]. To create an ordinary JavaScript array, use [`write_array`].
+//! * To prepare storage in Rust before choosing a JavaScript environment,
+//!   use [`Allocation`].
 
 mod allocation;
 mod array;
@@ -19,39 +19,40 @@ use rustier_sys::buffer as buffer_imp;
 pub use rustier_sys::{JsBufferElement, JsBufferKind, for_buffer_elements};
 use std::marker::PhantomData;
 
-/// A zero-copy fixed-size slice of memory shared between Rust and a JavaScript.
+/// A fixed-length buffer shared with a JavaScript typed array.
 ///
-/// The element type determines the kind of typed array. For example, a
-/// `JsBuffer<i16>` is exposed as an `Int16Array`. The array and the buffer
-/// refer to the same elements, so writes through either are visible to both.
+/// The [element type](JsBufferKind) determines the typed array. For example,
+/// a `JsBuffer<i16>` appears as an `Int16Array`. Writes through either
+/// handle are visible to both.
 ///
 /// Use [`as_js`](Self::as_js) to obtain the array, or [`JsValue::from`] to
-/// consume the Rust handle. To recover a buffer, use [`JsValue::to`] or
-/// [`JsBuffer::try_from`]. An arbitrary typed array of the right kind is
-/// not a Rustier buffer.
+/// consume the Rust handle. In [`js!`](crate::js!), pass `@{&mut buffer}`
+/// to keep the Rust handle. To recover a buffer, use [`JsBuffer::try_from`].
 ///
 /// # Lifetime of the storage
 ///
-/// Dropping the Rust handle does not invalidate a typed array already
-/// returned to JavaScript. Once the array has been exposed, call
-/// [`free`](Self::free) in Rust or `free(array)` in JavaScript when both
-/// sides have finished using the storage.
+/// Dropping the Rust handle does not invalidate an array held by JavaScript.
+/// On Node.js, the backing storage can be garbage collected. On WebAssembly,
+/// once the array is exposed, you must release its storage explicitly.
+/// Call [`free`](Self::free) in Rust or `free(array)` from the `rustier`
+/// JavaScript package only after both sides have finished using it.
+///
+/// JavaScript can free or detach the storage while Rust still has a handle.
+/// This is why [`as_slice`](Self::as_slice) and
+/// [`as_mut_slice`](Self::as_mut_slice) are unsafe.
 ///
 /// # Examples
 ///
-/// Initializing a buffer before returning it to JavaScript:
+/// Prepare the elements in Rust and transfer them without copying.
+/// The caller is responsible for releasing the returned array.
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsBuffer, JsError, JsEnv, JsValue};
+/// use rustier::{JsError, JsEnv, JsValue, ToJsBuffer};
 ///
 /// fn squares(env: JsEnv) -> Result<JsValue, JsError> {
-///     let mut buffer = JsBuffer::<u32>::new(env, 4)?;
-///     // SAFETY: The new buffer has not been shared with JavaScript.
-///     for (i, n) in unsafe { buffer.as_mut_slice() }.iter_mut().enumerate() {
-///         *n = (i * i) as u32;
-///     }
-///     JsValue::from(env, buffer)
+///     let values: Vec<u32> = (0..4).map(|i| i * i).collect();
+///     JsValue::from(env, values.try_to_js_buffer(env)?)
 /// }
 /// ```
 #[derive(Debug)]
@@ -118,6 +119,8 @@ impl<T: JsBufferElement> JsBuffer<T> {
 
     /// Creates a buffer by copying the elements of `values`.
     ///
+    /// To transfer a vector without copying, use [`ToJsBuffer`] instead.
+    ///
     /// # Errors
     ///
     /// Returns an error if [`new`](Self::new) cannot allocate the buffer.
@@ -143,9 +146,8 @@ impl<T: JsBufferElement> JsBuffer<T> {
 
     /// Returns a handle to the JavaScript typed array for this buffer.
     ///
-    /// Repeated calls return handles to the same array. No elements are
-    /// copied. JavaScript can now modify or free the storage independently
-    /// of the Rust handle.
+    /// Repeated calls return handles to the same array without copying.
+    /// See [`JsBuffer`] for when to release the storage.
     ///
     /// # Errors
     ///
@@ -163,7 +165,7 @@ impl<T: JsBufferElement> JsBuffer<T> {
     /// let other = array.to::<JsBuffer<u8>>()?;
     /// assert_eq!(other.as_ptr(), buffer.as_ptr());
     /// drop(other);
-    /// // SAFETY: Neither handle was shared and no borrows remain.
+    /// // SAFETY: Only `buffer` remains and there are no outstanding borrows.
     /// unsafe { buffer.free()? };
     /// # Ok(()) }
     /// ```
@@ -195,7 +197,9 @@ impl<T: JsBufferElement> JsBuffer<T> {
         self.inner.is_empty()
     }
 
-    /// Returns the length of the buffer in bytes, excluding spare capacity.
+    /// Returns the original length in bytes, not elements.
+    ///
+    /// This is [`len`](Self::len) times the size of `T`.
     pub fn byte_len(&self) -> usize {
         self.len() * std::mem::size_of::<T>()
     }
@@ -267,6 +271,9 @@ impl<T: JsBufferElement> JsBuffer<T> {
 
     /// Releases the storage shared by this buffer and its JavaScript array.
     ///
+    /// On Node.js this detaches the backing `ArrayBuffer`. On WebAssembly,
+    /// JavaScript views may still appear usable after the memory is freed.
+    ///
     /// # Errors
     ///
     /// Returns an error if the runtime fails to detach the backing buffer.
@@ -295,11 +302,12 @@ impl<T: JsBufferElement> JsBuffer<T> {
     }
 }
 
-/// A conversion into a [`JsBuffer`].
+/// Converts a collection into a [`JsBuffer`].
 ///
 /// Vectors and boxed slices transfer their allocations without copying
-/// elements. An array is moved into a boxed slice first. A borrowed slice
-/// is copied into a new boxed slice, leaving the original storage intact.
+/// elements. Arrays and borrowed slices use a new allocation.
+/// Prefer [`try_to_js_buffer`](Self::try_to_js_buffer) when the host may
+/// reject the allocation.
 ///
 /// # Examples
 ///
@@ -390,6 +398,13 @@ impl<T: JsBufferElement> Argument for &mut JsBuffer<T> {
 impl<T: JsBufferElement> TryFrom<JsValue> for JsBuffer<T> {
     type Error = JsError;
 
+    /// Recovers a buffer without copying the elements.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error unless `value` is a live Rustier typed array of
+    /// the kind corresponding to `T`. For an ordinary typed array created
+    /// in JavaScript, use [`read_array`] to copy the elements instead.
     fn try_from(value: JsValue) -> Result<Self, JsError> {
         let handle = buffer_imp::JsBuffer::from_js_handle(value.into())
             .filter(|handle| handle.kind() == T::KIND)

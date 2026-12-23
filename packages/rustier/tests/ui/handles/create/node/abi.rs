@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6d91204d0d74bd56(
+unsafe extern "C" fn __rustier_70b85e25bc87997382be33e971c76a0fcab03cdbc7458c46654d3e10c5f52159(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -37,6 +37,9 @@ unsafe extern "C" fn __rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6
 						"Expected a JavaScript number"
 					);
 				}let __rustier_output ={
+				let __rustier_env = ::rustier::JsEnv::from(
+					__rustier_env_handle
+				);
 				#[allow(
 					unused_imports
 				)]
@@ -53,26 +56,33 @@ unsafe extern "C" fn __rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6
 
     let mut value = std::vec::Vec::<u32>::new();
     value.push(__rustier_arg_0);
-    value
+    Rs::from(value)
 
 				})();
-				__rustier_bridge::RustHandle::new(
-					__rustier_output
-				).into_raw()
+				::rustier::JsValue::from(
+					__rustier_env,__rustier_output
+				).map_err(
+					|error| __rustier_bridge::TransportError::Dynamic(
+						error.to_string()
+					)
+				)
 				};
-				{
-					let mut value = ::std::ptr::null_mut();
-					let status = unsafe{
-						__rustier_napi::napi_create_bigint_uint64(
-							env, __rustier_output as u64, &mut value
-						)
-					};
-					if status != __rustier_napi::Status::napi_ok{
-						panic!(
-							"Could not create a JavaScript bigint"
+				let __rustier_output = match __rustier_output{
+					Ok(
+						value
+					)=> value, Err(
+						error
+					)=>{
+						__rustier_bridge::throw_error(
+							__rustier_env_handle, error
 						);
+						return ::std::ptr::null_mut();
 					}
-					value
+				};
+				unsafe{
+					__rustier_bridge::into_napi_value(
+						__rustier_output.into()
+					)
 				}
 			}
 		)

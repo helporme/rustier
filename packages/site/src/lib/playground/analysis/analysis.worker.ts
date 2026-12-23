@@ -2,7 +2,7 @@ import { rs } from 'rustier';
 import { transpileModule, ScriptTarget, ModuleKind } from 'typescript';
 import type { AnalysisRequest, AnalysisResponse } from './protocol';
 
-const workspace = rs`rustier_site::Workspace::new()`;
+const workspace = rs`rustier_site::Workspace::new().into_handle()`;
 
 self.onmessage = ({ data }: MessageEvent<AnalysisRequest>) => {
 	let response: AnalysisResponse;
@@ -11,7 +11,7 @@ self.onmessage = ({ data }: MessageEvent<AnalysisRequest>) => {
 			let workspace: &mut rustier_site::Workspace = ${workspace};
 			let typescript: String = ${data.typescript};
 			let rust: String = ${data.rust ?? ''};
-			workspace.analyze(typescript, rust)
+			workspace.analyze(typescript, rust).into_handle()
 		`;
 		const transformed = rs`
 			let result: &rustier_site::Analysis = ${result};

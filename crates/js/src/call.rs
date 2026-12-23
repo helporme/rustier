@@ -18,7 +18,7 @@ impl<T, F: FnOnce(JsEnv) -> Result<T, JsError>> JsMacro for Call<F> {
     }
 }
 
-/// A call constructed by the [`crate::js!`] macro.
+/// A deferred call created by [`js!`](crate::js!).
 ///
 /// Use this trait to return a call from a function without specifying the
 /// environment in which it will run.
@@ -34,18 +34,15 @@ impl<T, F: FnOnce(JsEnv) -> Result<T, JsError>> JsMacro for Call<F> {
 /// }
 /// ```
 pub trait JsMacro {
-    /// The type returned on success.
-    ///
-    /// By default this is [`crate::JsValue`] if the body contains a `return` with a value,
-    /// and `()` otherwise. Returns in nested functions do not count.
+    /// The Rust result type inferred or specified in [`js!`](crate::js!).
     type Output;
 
     /// Executes the call in `env`, consuming the captured arguments.
     ///
     /// # Errors
     ///
-    /// Returns an error if the call cannot be made in `env` or if the
-    /// JavaScript function throws an exception.
+    /// Returns an error if an argument belongs to another environment,
+    /// JavaScript throws, or an argument or result cannot be converted.
     ///
     /// # Examples
     ///

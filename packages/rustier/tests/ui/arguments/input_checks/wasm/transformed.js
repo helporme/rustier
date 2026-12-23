@@ -12,6 +12,7 @@ export const inputChecks = (unit, number, value) => __rustier_ffi.__rustier_2208
 test('rejects mismatched inputs and preserves the untyped value', () => {
     const value = {};
     expect(inputChecks(undefined, 2.5, value)).toBe(value);
-    expect(() => inputChecks(null, 2.5, value)).toThrow('expected undefined');
+    expect(inputChecks(null, 2.5, value)).toBe(value);
+    expect(() => inputChecks(false, 2.5, value)).toThrow('expected null or undefined');
     expect(() => inputChecks(undefined, '2.5', value)).toThrow('expected number');
 });

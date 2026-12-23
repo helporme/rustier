@@ -9,7 +9,6 @@ mod sealed {
 /// other types. See [`JsBufferKind`] for the corresponding typed arrays.
 pub trait JsBufferElement: sealed::BufferElement + Copy + Default + 'static {
     /// The element kind corresponding to this Rust type.
-    #[doc(hidden)]
     const KIND: JsBufferKind;
 }
 
@@ -26,6 +25,7 @@ macro_rules! buffer_elements {
 ///
 /// The argument must be a macro name. It receives a comma-separated list
 /// of `type => Variant` pairs, including a trailing comma.
+/// Import this macro with `use rustier::buffer::for_buffer_elements;`.
 ///
 /// # Examples
 ///

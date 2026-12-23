@@ -43,12 +43,32 @@ console.log(square(12))
 console.log(rs\`(3.0f64).hypot(4.0)\`)`
 	},
 	{
+		id: 'points',
+		name: 'Array of objects',
+		topic: 'Getting started',
+		typescript: `import { rs } from 'rustier'
+
+const points = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+const shifted = rs\`
+    #[derive(Js)]
+    struct Point { x: f64, y: f64 }
+
+    let mut points: Vec<Point> = \${points};
+    for point in &mut points {
+        point.x += 10.0;
+    }
+    points
+\`
+
+console.log(shifted[0].x, points[0].x) // 11 1`
+	},
+	{
 		id: 'borrowing-and-moving',
 		name: 'Borrowing and moving',
 		topic: 'Ownership',
 		typescript: `import { rs } from 'rustier'
 
-const values = rs\`vec![1u32, 2, 3]\`
+const values = rs\`vec![1u32, 2, 3].into_handle()\`
 
 rs\`
     let values: &mut Vec<u32> = \${values};
@@ -61,11 +81,11 @@ console.log(rs\`
 \`)
 
 console.log(rs\`
-    let values: Vec<u32> = \${values};
+    let values: Vec<u32> = take(\${values})?;
     values.into_iter().sum::<u32>()
 \`)
 
-// Passing by value moves the vector. The old handle is no longer usable.
+// take moved the vector out. The old handle is no longer usable.
 try {
     rs\`let values: &Vec<u32> = \${values}; values.len() as u32\`
 } catch (error) {
@@ -78,7 +98,7 @@ try {
 		topic: 'Ownership',
 		typescript: `import { rs } from 'rustier'
 
-const items = rs\`Vec::<String>::new()\`
+const items = rs\`Vec::<String>::new().into_handle()\`
 
 for (const item of ['healing potion', 'dried mushrooms']) {
     rs\`

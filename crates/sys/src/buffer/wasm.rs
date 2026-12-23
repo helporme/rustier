@@ -140,7 +140,12 @@ impl JsBuffer {
         Ok(value.clone())
     }
 
-    #[doc(hidden)]
+    /// Consumes the buffer and returns its typed array without copying.
+    /// JavaScript must release the allocation when it is no longer in use.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if JavaScript cannot create the view.
     pub fn into_js_handle(mut self, _env: JsEnv) -> Result<JsValue, JsHandleError> {
         self.expose()?;
         let BufferState::Exposed(value) = self.state else {
@@ -195,7 +200,6 @@ impl JsBuffer {
 
 /// Allocates `len` zeroed bytes with alignment `align`, returning a null
 /// pointer if the layout is invalid or the allocation fails.
-#[doc(hidden)]
 pub fn allocate_buffer_bytes(len: usize, align: u32) -> *mut u8 {
     let Some(storage) = Layout::from_size_align(len, align as usize)
         .ok()
@@ -217,7 +221,6 @@ pub fn allocate_buffer_bytes(len: usize, align: u32) -> *mut u8 {
 /// that size and alignment. The layout must be valid even for zero bytes.
 /// All borrows must have ended and the caller must relinquish all access
 /// to the allocation, including from JavaScript.
-#[doc(hidden)]
 pub unsafe fn free_buffer_bytes(data: *mut u8, capacity_bytes: usize, align: u32) {
     drop(Storage {
         ptr: unsafe { NonNull::new_unchecked(data) },

@@ -4,7 +4,10 @@
 	import { Button } from '#lib/ui/components/button';
 	import { CodeEditor } from '#lib/ui/components/code-editor';
 	import { ViteIcon, TsdownIcon } from '#lib/ui/components/icons';
-	import { Terminal } from '@lucide/svelte';
+	import { ArrowUpRight, Terminal } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
+	import { linkClass } from './cover-links';
 	const managers = [
 		{ name: 'pnpm', command: 'pnpm add -D rustier' },
 		{ name: 'npm', command: 'npm install -D rustier' },
@@ -32,7 +35,7 @@ export default defineConfig({
 </script>
 
 <script lang="ts">
-	let { active }: { active: boolean } = $props();
+	let { desktop, children }: { desktop: boolean; children: Snippet<[Snippet]> } = $props();
 	let manager = $state.raw(managers[0]);
 	let selected = $state(bundlers[0].file);
 	const configs = $state<Record<string, string>>({
@@ -49,24 +52,21 @@ export default defineConfig({
 	id="install"
 	data-lesson
 	aria-labelledby="install-title"
-	class="flex snap-start flex-col justify-center max-lg:border-t max-lg:border-print/15 lg:col-start-1 lg:row-start-3 lg:min-h-dvh"
+	class="flex flex-col justify-center lg:col-start-1 lg:row-start-4 lg:min-h-dvh lg:snap-start"
 >
 	<div
-		class="@container mx-auto flex w-[calc(100%-5rem)] max-w-[34rem] flex-col justify-center py-16 lg:ml-0 lg:w-full"
+		class="@container mx-auto flex w-[calc(100%-3rem)] max-w-[34rem] flex-col justify-center pt-12 pb-6 lg:ml-0 lg:w-full lg:py-16"
 	>
-		<h2
-			id="install-title"
-			class="font-display text-[min(16.8cqw,clamp(3.1rem,6.45vw,7rem))] leading-[.94] font-semibold tracking-[-.035em] whitespace-nowrap"
-		>
-			Getting started
-		</h2>
-		<p class="mt-6 max-w-[21em] text-intro text-pretty">
+		<h2 id="install-title" class="cover-heading">Getting started</h2>
+		<p class="mt-6 text-intro text-pretty lg:max-w-[21em]">
 			Install Rustier as a development dependency, then add the plugin to your bundler.
 		</p>
 		<div
-			class="mt-7 rounded-[1.125rem] border border-print/20 bg-editor-paper font-terminal text-sm text-print/75 [&_button]:font-terminal [&_code]:font-terminal"
+			class="mt-6 cover-panel font-terminal text-sm lg:mt-7 lg:rounded-[1.125rem] lg:bg-editor-paper [&_button]:font-terminal [&_code]:font-terminal"
 		>
-			<div class="flex items-center gap-1 border-b border-print/15 px-2 py-0.5 sm:pl-3">
+			<div
+				class="flex items-center gap-1 px-2 py-0.5 max-lg:cover-panel-header sm:pl-3 lg:border-b lg:border-print/15"
+			>
 				<Terminal
 					class="mr-1 size-4 shrink-0 rounded-[1px] bg-print/75 p-0.5 text-editor-paper max-[370px]:hidden"
 					aria-hidden="true"
@@ -77,7 +77,7 @@ export default defineConfig({
 							variant="ghost"
 							aria-pressed={manager === item}
 							onclick={() => (manager = item)}
-							class="h-8 cursor-pointer rounded-lg px-1.5 text-sm font-medium focus-visible:outline-print aria-pressed:border-print/20 aria-pressed:bg-paper aria-pressed:text-key max-[370px]:px-1 max-[370px]:text-xs sm:px-2"
+							class="h-10 cursor-pointer rounded-lg border-0 px-1.5 text-sm font-medium focus-visible:outline-print aria-pressed:bg-print/10 aria-pressed:text-key max-[350px]:px-1 sm:px-2 lg:h-8"
 							>{item.name}</Button
 						>
 					{/each}
@@ -97,43 +97,49 @@ export default defineConfig({
 					variant="ghost"
 					aria-pressed={selected === item.file}
 					onclick={() => (selected = item.file)}
-					class="h-9 cursor-pointer rounded-xl border-0 px-4 font-grotesk text-base font-medium focus-visible:outline-print aria-pressed:bg-paper aria-pressed:text-key"
+					class="h-10 cursor-pointer rounded-xl border-0 px-4 font-grotesk text-base font-medium focus-visible:outline-print aria-pressed:bg-paper aria-pressed:text-key lg:h-9"
 				>
 					<item.icon class="size-5" />{item.name}
 				</Button>
 			{/each}
 		</div>
+		<Button
+			variant="ghost"
+			href={resolve('/docs/how-to')}
+			class={[linkClass, 'mt-10 self-start bg-key text-paper hover:bg-key/85']}
+		>
+			Setup & Distribution <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
+		</Button>
 	</div>
 </section>
-<div
-	class={[
-		'min-w-0 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-dvh',
-		!active && 'lg:hidden'
-	]}
->
-	<div
-		class="flex min-w-0 flex-col bg-editor-paper px-3 pb-4 lg:ml-[calc(50%-min(19.32vw,19.78rem))] lg:h-full lg:w-[50vw] lg:pl-[.6vw]"
+{#snippet config()}
+	<EditorTabs
+		label="Bundler configuration"
+		names={bundlers.map((item) => item.file)}
+		bind:selected
+		placement="mb-4 shrink-0 overflow-hidden lg:mb-0 lg:ml-[2.4vw] lg:h-[calc(4.5rem*var(--gutter))] lg:w-[41vw] lg:opacity-(--reveal)"
 	>
-		<EditorTabs
-			label="Bundler configuration"
-			names={bundlers.map((item) => item.file)}
-			bind:selected
-			placement="h-[4.5rem] pt-2 lg:ml-[2.4vw] lg:w-[41vw]"
-		>
-			<div
-				style:--text-code="var(--config-size)"
-				style:--text-code--line-height="1.55"
-				class="terminal-screen h-64 min-h-0 text-code [--config-size:clamp(.85rem,3.55vw,1.05rem)] lg:flex-1 lg:[--config-size:clamp(1rem,min(1.58vw,3dvh),1.85rem)]"
-			>
-				<CodeEditor
-					label={selected + ' editor'}
-					bind:value={configs[selected]}
-					language="typescript"
-					enhancement="none"
-					class="lg:[&_[data-line-numbers]]:w-[1.5vw] lg:[&_[data-line-numbers]]:pr-0 lg:[&_pre]:pl-[2.4vw]! lg:[&_textarea]:pl-[2.4vw]!"
-				/>
-			</div>
-			<div class="self-end">{@render copy(configs[selected], selected)}</div>
-		</EditorTabs>
+		<div class="h-56 min-h-0 max-[390px]:h-64 lg:flex-1">
+			<CodeEditor
+				label={selected + ' editor'}
+				bind:value={configs[selected]}
+				language="typescript"
+				enhancement="none"
+				class="lg:[&_:is(pre,textarea)]:pl-[calc(2.4vw*var(--gutter))]! lg:[&_[data-line-numbers]]:w-[1.5vw] lg:[&_[data-line-numbers]]:pr-0 lg:[&_[data-line-numbers]]:opacity-(--reveal)"
+			/>
+		</div>
+		<div class="self-end max-lg:mr-2 max-lg:mb-2 lg:opacity-(--reveal)">
+			{@render copy(configs[selected], selected)}
+		</div>
+	</EditorTabs>
+{/snippet}
+{#if !desktop}
+	<div
+		class="terminal-screen mx-auto mb-12 flex w-[calc(100%-3rem)] max-w-[34rem] flex-col cover-panel text-code lg:hidden"
+		style:--text-code="var(--text-base)"
+		style:--text-code--line-height="1.55"
+	>
+		{@render config()}
 	</div>
-</div>
+{/if}
+{@render children(config)}

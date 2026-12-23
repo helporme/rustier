@@ -1,0 +1,11 @@
+[package]
+name = "playground"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "particles.rs"
+
+[dependencies]
+rustier = { path = "../../../../../../crates/rustier" }

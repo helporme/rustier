@@ -12,11 +12,16 @@ macro_rules! exact_integer {
 }
 pub(crate) use exact_integer;
 
-/// A reference to a value in a JavaScript environment.
+/// An owned handle to a JavaScript value.
 ///
-/// The value stays alive until all handles to it have been dropped and
-/// JavaScript no longer holds a reference to it. Cloning a `JsValue` creates
-/// another handle to the same value, not a deep copy.
+/// Cloning a `JsValue` creates another handle to the same value. It does
+/// not copy the object. A handle keeps the value alive but does not keep
+/// its [environment](Self::env) alive.
+///
+/// Use [`from`](Self::from) and [`to`](Self::to) to convert values.
+/// To inspect a primitive without consuming the handle, use an accessor
+/// such as [`as_i32`](Self::as_i32). These methods do not coerce types:
+/// a JavaScript number and a bigint are distinct even for small integers.
 ///
 /// # Examples
 ///
@@ -69,12 +74,49 @@ impl<T: Js> IntoValue for T {
 }
 
 impl JsValue {
+    /// Converts `value` to its [JavaScript representation](Js) in `env`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if conversion fails, for example if `value`
+    /// contains a handle from another environment.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{JsEnv, JsError, JsValue};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
+    /// let value = JsValue::from(env, 42_u32)?;
+    /// assert_eq!(value.as_f64(), Some(42.0));
+    /// # Ok(()) }
+    /// ```
     pub fn from<T: Js>(env: JsEnv, value: T) -> Result<Self, JsError> {
         value.into_value(env)
     }
 
+    /// Converts this value to `T`, consuming the handle.
+    ///
+    /// Use `value.clone().to()` to keep the original handle, including
+    /// when conversion fails. See [`Js`] for the supported conversions.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value does not match `T` or if reading
+    /// a property throws a JavaScript exception.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use rustier_js::{JsEnv, JsError, JsValue};
+    /// # fn example(env: JsEnv) -> Result<(), JsError> {
+    /// let point = JsValue::from(env, vec![3_i32, 4])?;
+    /// assert!(point.clone().to::<[i32; 3]>().is_err());
+    /// let [x, y]: [i32; 2] = point.to()?;
+    /// assert_eq!(x + y, 7);
+    /// # Ok(()) }
+    /// ```
     pub fn to<T: Js>(self) -> Result<T, JsError> {
-        T::decode(&mut Decoder::Value(self))
+        T::decode(&mut Decoder::value(self))
     }
 
     /// Returns the environment to which this value belongs.
@@ -82,10 +124,7 @@ impl JsValue {
         self.inner.env().into()
     }
 
-    /// Returns the type of the JavaScript value.
-    ///
-    /// Unlike the JavaScript `typeof` operator, this method distinguishes
-    /// `null` from objects.
+    /// Returns the [JavaScript type](JsValueType) of this value.
     ///
     /// # Examples
     ///
@@ -110,7 +149,8 @@ impl JsValue {
     /// Returns the number rounded to `f32`, or `None` if it is not a number.
     ///
     /// This uses the same conversion as `as f32`. A finite number can round
-    /// to positive or negative infinity.
+    /// to positive or negative infinity. Use `value.to::<f32>()` to
+    /// reject finite numbers that overflow instead.
     ///
     /// # Examples
     ///
@@ -192,8 +232,7 @@ impl JsValue {
 
     /// Returns the boolean, or `None` if the value is not a boolean.
     ///
-    /// This does not test the truthiness of the value. For example, the
-    /// number `0` yields `None`, not `Some(false)`.
+    /// This does not test JavaScript truthiness.
     ///
     /// # Examples
     ///

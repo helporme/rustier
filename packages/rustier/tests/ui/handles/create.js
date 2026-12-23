@@ -9,7 +9,7 @@ import { rs } from 'rustier';
 export const makeVec = input => rs`
     let mut value = std::vec::Vec::<u32>::new();
     value.push(${input});
-    value
+    Rs::from(value)
 `;
 
 test('exposes an owned vector as an opaque Rust handle', () => {

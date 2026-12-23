@@ -1,5 +1,6 @@
 [target.wasm32-unknown-unknown]
-rustflags = ["--cfg", "no_salsa_async_drops"]
+# Rustier exposes shared pixel buffers via WebAssembly.Memory.toResizableBuffer().
+rustflags = ["--cfg", "no_salsa_async_drops", "-C", "link-arg=--max-memory=4294967296"]
 
 [profile.dev.package."*"]
 opt-level = 3

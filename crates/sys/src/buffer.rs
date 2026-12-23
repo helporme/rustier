@@ -28,8 +28,9 @@ pub use node::JsBuffer;
 #[cfg(target_family = "wasm")]
 pub use wasm::{JsBuffer, allocate_buffer_bytes, free_buffer_bytes};
 
-/// Retains the original allocation layout, including any spare vector capacity.
-#[doc(hidden)]
+/// Owns the storage of a numeric vector until a call finishes.
+///
+/// Dropping this value releases the allocation, including any spare capacity.
 #[derive(Debug)]
 pub struct Storage {
     ptr: NonNull<u8>,
@@ -37,6 +38,7 @@ pub struct Storage {
 }
 
 impl Storage {
+    /// Takes ownership of the vector's allocation without copying its elements.
     pub fn from_vec<T: JsBufferElement>(values: Vec<T>) -> Self {
         let layout = Layout::array::<T>(values.capacity()).unwrap();
         let (ptr, _, _) = values.into_raw_parts();

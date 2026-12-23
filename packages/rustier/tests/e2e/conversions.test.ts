@@ -1,9 +1,85 @@
 import { expect, test } from 'vitest'
 import { env, rs } from 'rustier'
 
-const record = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Record<u8>>(${x})`
-const item = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Item>(${x})`
-const collections = (x: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Collections>(${x})`
+const record = (x: unknown) => rs`let record: handy_crate::conversions::Record<u8> = ${x}; record`
+const item = (x: unknown) => rs`let item: handy_crate::conversions::Item = ${x}; item`
+const collections = (x: unknown) => rs`let data: handy_crate::conversions::Collections = ${x}; data`
+
+test('rs converts owned inputs and results without explicit JsValue calls', () => {
+  const values = rs`vec![3u32, 1, 2]`
+  expect(values).toStrictEqual([3, 1, 2])
+  const sort = (input: unknown) => rs`
+    let mut values: Vec<u32> = ${input};
+    values.sort();
+    Ok(values)
+  `
+  expect(sort(values)).toStrictEqual([1, 2, 3])
+  expect(values).toStrictEqual([3, 1, 2])
+  expect(() => sort([1, -2])).toThrow('expected u32')
+  expect(rs`#[derive(Js)] struct Point { x: i32 } Point { x: 42 }`).toStrictEqual({ x: 42 })
+  expect(rs`let n: Option<i32> = ${null}; n`).toBeUndefined()
+  expect(rs`let c: char = ${'🌱'}; c`).toBe('🌱')
+})
+
+test('rs converts records in batches without skipping the Rust body or repeating getters', () => {
+  const shift = (points: unknown, dx: number) => rs`
+    #[derive(Js)]
+    struct Point { x: u32, y: f64 }
+    let mut points: Vec<Point> = ${points};
+    let dx: u32 = ${dx};
+    for point in &mut points { point.x += dx; }
+    Ok(points)
+  `
+  const points = Array.from({ length: 1024 }, (_, x) => ({ x, y: x + 0.5 }))
+  expect(shift(points, 3)).toStrictEqual(points.map(({ x, y }) => ({ x: x + 3, y })))
+  const visited: string[] = []
+  const first = {
+    get x() {
+      visited.push('x')
+      expect(shift([{ x: 5, y: 1 }], 1)).toStrictEqual([{ x: 6, y: 1 }])
+      return 2
+    },
+    get y() { visited.push('y'); return 3 },
+  }
+  const invalid = {
+    get x() { visited.push('invalid'); return -1 },
+    get y() { throw new Error('unexpected getter') },
+  }
+  expect(() => shift([first, invalid], 1)).toThrow('expected u32')
+  expect(visited).toEqual(['x', 'y', 'invalid'])
+  expect(shift([], 1)).toStrictEqual([])
+})
+
+test('rs preserves JavaScript identity in records that cannot use a binary representation', () => {
+  const token = {}
+  const rows = [{ token, id: 1 }, { token, id: 2 }]
+  const output = rs`
+    #[derive(Js)]
+    struct Entry { token: JsValue, id: u32 }
+    let entries: Vec<Entry> = ${rows};
+    entries
+  `
+  expect(output).toStrictEqual(rows)
+  expect(output[0].token).toBe(token)
+  expect(output[1].token).toBe(token)
+})
+
+test('the rs boundary propagates errors from custom encoders', () => {
+  const fail = () => rs`
+    struct Invalid;
+    unsafe impl Js for Invalid {
+      type Repr = i32;
+      fn encode(self, _: &mut rustier::Encoder) -> Result<(), JsError> {
+        Err(JsError::new("cannot encode"))
+      }
+      fn decode(_: &mut rustier::Decoder) -> Result<Self, JsError> {
+        Err(JsError::new("cannot decode"))
+      }
+    }
+    Ok(Invalid)
+  `
+  expect(fail).toThrow('cannot encode')
+})
 
 test('composes manual and derived representations in both directions', () => {
   const convert = (input: unknown) => rs`
@@ -139,13 +215,13 @@ test('explicit Rs fields only move the payload when taken after successful decod
 })
 
 test('tuple variants accept ordinary Rust handles without conversion traits', () => {
-  const handle = rs`handy_crate::CopyValue(42)`
+  const handle = rs`handy_crate::CopyValue(42).into_handle()`
   const value = { type: 'Store', values: [handle] }
   const convert = (input: unknown) => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Action<handy_crate::CopyValue>>(${input})`
-  expect(() => convert({ ...value, values: [rs`vec![42u32]`] })).toThrow('expected Rust handle')
+  expect(() => convert({ ...value, values: [rs`vec![42u32].into_handle()`] })).toThrow('expected Rust handle')
   const out = convert(value)
   expect(out.type).toBe('Store')
-  expect(rs`let value: handy_crate::CopyValue = ${out.values[0]}; value.0`).toBe(42)
+  expect(rs`let value: handy_crate::CopyValue = take(${out.values[0]})?; value.0`).toBe(42)
   expect(rs`let value: JsValue = ${handle}; value.as_rust_handle::<handy_crate::CopyValue>().unwrap().take().is_none()`).toBe(true)
 })
 

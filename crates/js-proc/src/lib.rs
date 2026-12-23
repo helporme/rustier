@@ -1,9 +1,75 @@
+//! Macros for calling JavaScript and converting Rust values through `rustier`.
+
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use rustier_js_syntax::{JsOutput, ParsedJsMacro};
 
 mod derive;
 
+/// Implements `rustier::Js` for a struct or enum.
+///
+/// Named structs become JavaScript objects, tuple structs become arrays,
+/// and unit structs become empty objects. Each field must implement `Js`
+/// unless it is skipped. When reading an object, Rustier ignores extra
+/// properties and reads only own properties. Missing `Option` fields
+/// become `None`.
+///
+/// # Examples
+///
+/// The following struct represents an object such as
+/// `{ displayName: "Ada", id: 42 }`:
+///
+/// ```
+/// use rustier::{Js, JsError, JsValue};
+///
+/// #[derive(Js)]
+/// #[js(case = "camelCase")]
+/// struct User {
+///     display_name: String,
+///     #[js(rename = "id")]
+///     user_id: u32,
+///     #[js(skip)]
+///     cached: bool,
+/// }
+///
+/// fn read_user(value: JsValue) -> Result<User, JsError> {
+///     let user = value.to::<User>()?;
+///     assert!(!user.cached); // Skipped fields get their default value.
+///     Ok(user)
+/// }
+/// ```
+///
+/// # Enums
+///
+/// If all variants are unit variants, the JavaScript value is the variant
+/// name as a string. Otherwise **every** variant is an object with a `type`
+/// property naming the variant. Named fields are properties of that object.
+/// Tuple fields form an array under `values`, even for a single field.
+///
+/// ```
+/// use rustier::Js;
+///
+/// #[derive(Js)]
+/// #[js(tag = "kind", case = "snake_case")]
+/// enum Event {
+///     Ready,                  // { kind: "ready" }
+///     MoveTo { x: i32 },      // { kind: "move_to", x: 5 }
+///     #[js(rename = "text")]
+///     Message(String),        // { kind: "text", values: ["hello"] }
+/// }
+/// ```
+///
+/// # Attributes
+///
+/// * `#[js(case = "camelCase")]` or `#[js(case = "snake_case")]` on a
+///   struct or enum changes field and variant names in both directions.
+///   By default, Rustier uses the Rust names.
+/// * `#[js(rename = "name")]` on a named field or variant overrides `case`.
+/// * `#[js(skip)]` omits a field when writing and uses `Default::default()`
+///   when reading. Skipped tuple fields do not occupy an array index.
+/// * `#[js(tag = "kind")]` on an enum changes the tag property from `type`
+///   to `kind`. The tag must not conflict with a field name or, for tuple
+///   variants, with `values`.
 #[proc_macro_derive(Js, attributes(js))]
 pub fn derive_js(input: TokenStream) -> TokenStream {
     derive::expand(syn::parse_macro_input!(input))

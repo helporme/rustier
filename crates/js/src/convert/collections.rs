@@ -1,5 +1,6 @@
 use super::{
-    Decoder, Encoder, Js, Layout, Map, Repr, Result, Set, add, bridge::Borrowed, materialize,
+    Decoder, Encoder, Js, Layout, Map, Repr, Result, Set, Source, add, bridge::Borrowed,
+    materialize,
 };
 use crate::{JsEnv, JsError, JsValue, buffer, js, value::IntoValue};
 use std::{
@@ -67,8 +68,8 @@ unsafe impl<T: Js> Js for Vec<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self> {
-        match input {
-            Decoder::Bytes(bytes) => {
+        match &mut input.0 {
+            Source::Bytes(bytes) => {
                 let len = super::bridge::scalar::<u32>(bytes)? as usize;
                 if T::Layout::COMPATIBLE
                     && let Some(size) = len.checked_mul(size_of::<T>())
@@ -89,7 +90,7 @@ unsafe impl<T: Js> Js for Vec<T> {
 
                 (0..len).map(|_| T::decode(input)).collect()
             }
-            Decoder::Value(value) => Self::read(value, length(value)?),
+            Source::Value(value) => Self::read(value, length(value)?),
         }
     }
 }
@@ -116,9 +117,9 @@ unsafe impl<T: Js, const N: usize> Js for [T; N] {
     }
     fn decode(input: &mut Decoder) -> Result<Self> {
         input.array(N)?;
-        match input {
-            Decoder::Bytes(_) => std::array::try_from_fn(|_| T::decode(input)),
-            Decoder::Value(value) => Self::read(value, N),
+        match &input.0 {
+            Source::Bytes(_) => std::array::try_from_fn(|_| T::decode(input)),
+            Source::Value(value) => Self::read(value, N),
         }
     }
 }
@@ -280,7 +281,7 @@ macro_rules! collections {
                 out.wrap_set()
             }
             fn decode(input: &mut Decoder) -> Result<Self> {
-                if let Decoder::Bytes(_) = input {
+                if let Source::Bytes(_) = input.0 {
                     return (0..u32::decode(input)?).map(|_| T::decode(input)).collect();
                 }
                 set_items(input.take()?)?.to::<Vec<T>>().map(|items| items.into_iter().collect())
@@ -313,7 +314,7 @@ macro_rules! collections {
                 out.map(self)
             }
             fn decode(input: &mut Decoder) -> Result<Self> {
-                if let Decoder::Bytes(_) = input {
+                if let Source::Bytes(_) = input.0 {
                     return (0..u32::decode(input)?)
                         .map(|_| Ok((K::decode(input)?, V::decode(input)?)))
                         .collect();
@@ -382,9 +383,17 @@ impl Encoder<'_> {
 }
 
 impl Decoder<'_> {
-    #[doc(hidden)]
+    /// Checks that the input is an array of exactly `expected` elements.
+    ///
+    /// Read the elements in order with [`field`](Self::field), using
+    /// `"0"`, `"1"`, and so on as keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value is not an array, reading its length
+    /// fails, or the length differs from `expected`.
     pub fn array(&self, expected: usize) -> Result<()> {
-        if let Self::Value(value) = self {
+        if let Source::Value(value) = &self.0 {
             let len = length(value)?;
             if len != expected {
                 return Err(JsError::new(format!(
@@ -396,9 +405,9 @@ impl Decoder<'_> {
     }
 
     fn element<T: Js>(&mut self, index: usize) -> Result<T> {
-        match self {
-            Self::Value(array) => element(array, index)?.to(),
-            Self::Bytes(_) => T::decode(self),
+        match &self.0 {
+            Source::Value(array) => element(array, index)?.to(),
+            Source::Bytes(_) => T::decode(self),
         }
     }
 }

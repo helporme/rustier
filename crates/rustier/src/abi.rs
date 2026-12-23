@@ -1,10 +1,11 @@
-//! Internal interface used by generated bridge code and macro expansions.
+//! Low-level interface between Rustier's generated code and the runtime.
+//!
+//! The compiler selects an [`Adapter`] for each call and uses the functions
+//! for the current target to pass arguments and results. These interfaces
+//! must match the compiler version. For ordinary calls use
+//! [`js!`](crate::js!) instead.
 
-pub use rustier_js::__private::{
-    Adapter, Call, DefaultShape, Probe, Recursive, Reply, RustHandle, Slot, UnitEnum, add, invoke,
-    scalar,
-};
-pub use rustier_js_proc::__js_in_rs;
+pub use rustier_js::abi::*;
 pub use rustier_sys::JsValue as SysValue;
 pub use rustier_sys::abi::TransportError;
 #[cfg(not(target_family = "wasm"))]

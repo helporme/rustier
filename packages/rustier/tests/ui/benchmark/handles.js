@@ -22,5 +22,10 @@ bench('Nested handles', () => rs`
 
 // Allow finalizers to run between short samples.
 bench('Rs<String>', () => rs`js!(@{Rs::new("hello".to_owned())})`, { time: 60, warmupTime: 15 })
-const handle = rs`js!(return @{Rs::new(1u8)})`
-bench('Read Rs<u8>', () => rs`let x: JsValue = ${handle}; x.to::<Rs<u8>>().map(drop)`, timing)
+const handle = rs`Rs::from(1u8)`
+bench('Read Rs<u8>', () => rs`let x: Rs<u8> = ${handle}; drop(x);`, timing)
+bench('Borrow u8', () => rs`let x: &u8 = ${handle}; *x`, timing)
+bench('Create and take u8', () => {
+  const value = rs`1u8.into_handle()`
+  return rs`take::<u8>(${value})`
+}, timing)

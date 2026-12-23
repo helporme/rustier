@@ -10,7 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import rustier from 'rustier/vite';
 
-const browser = { crates: { 'rustier-site': { path: '.' } } };
+const browser = {
+	crates: {
+		'rustier-site': { path: '.' },
+		playground: { path: 'src/routes/(components)/particles' }
+	}
+};
 
 export default defineConfig({
 	envDir: fileURLToPath(new URL('../../', import.meta.url)),

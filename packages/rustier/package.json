@@ -33,7 +33,10 @@
     "rustier-bindings-unknown-unknown-unknown": "0.1.2"
   },
   "devDependencies": {
+    "@emnapi/core": "2.0.0-rc.1",
+    "@emnapi/runtime": "2.0.0-rc.1",
     "@types/node": "^25.6.2",
+    "emnapi": "2.0.0-rc.1",
     "rolldown": "^1.0.0",
     "rustier-bootstrap": "npm:rustier@0.1.0-bootstrap.1",
     "rustier-legacy-tests": "npm:rustier@0.0.0-bootstrap",

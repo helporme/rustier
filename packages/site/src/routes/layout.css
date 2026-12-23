@@ -3,10 +3,31 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Keep long examples freely scrollable on phones and short windows. */
-html:has(#home) {
-	scroll-snap-type: y proximity;
+@utility cover-panel {
+	@apply overflow-hidden rounded-2xl border border-print/20 bg-paper text-print/75;
 }
+
+@utility cover-panel-header {
+	@apply border-b border-print/15 bg-print/5;
+}
+
+@utility cover-heading {
+	@apply font-display text-[min(13cqw,clamp(3.1rem,6.45vw,7rem))] leading-[.94] font-semibold tracking-[-.035em];
+}
+
+/* The root is exposed during rubber-band scrolling, even with a full-height page. */
+html:has(#home),
+body:has(#home) {
+	@apply bg-paper;
+}
+
+/* Let short windows scroll through sections taller than the viewport. */
+@media (min-width: 64rem) {
+	html:has(#home) {
+		scroll-snap-type: y proximity;
+	}
+}
+
 @media (min-width: 64rem) and (min-height: 40rem) {
 	html:has(#home) {
 		scroll-snap-type: y mandatory;

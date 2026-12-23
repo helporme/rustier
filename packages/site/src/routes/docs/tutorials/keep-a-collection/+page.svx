@@ -6,17 +6,19 @@ order: 2
 
 You’ll keep a Rust vector in a JavaScript variable, append a number to it, and add up the result. Run each step here, or open the full example in the [playground](/playground/borrowing-and-moving).
 
-## Make a vector
+## Keep a vector in Rust
+
+Returning `vec![1u32, 2, 3]` directly would give JavaScript an array. Add `.into_handle()` so later calls can work on the same vector.
 
 ```ts title="index.ts" playground
 import { rs } from 'rustier'
 
-const values = rs`vec![1u32, 2, 3]`
+const values = rs`vec![1u32, 2, 3].into_handle()`
 const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
 console.log(length())
 ```
 
-Run the program. It prints `3`. `values` isn’t a JavaScript array: it’s a handle to the vector. The `&` in the second expression lets Rust read the vector without consuming it.
+Run the program. It prints `3`. The `&` in the second expression lets Rust read the vector without consuming it.
 
 ## Append an item
 
@@ -25,7 +27,7 @@ This version adds a mutable borrow after the first `console.log`:
 ```ts title="index.ts" playground
 import { rs } from 'rustier'
 
-const values = rs`vec![1u32, 2, 3]`
+const values = rs`vec![1u32, 2, 3].into_handle()`
 const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
 console.log(length())
 
@@ -37,22 +39,25 @@ Run again. After `3`, you now see `4`. Nothing was assigned back to `values`; th
 
 ## Consume the vector
 
-The last call takes the vector by value:
+Use `take` to move the vector out of its handle. The `?` propagates a failed move to JavaScript.
 
 ```ts title="index.ts" playground
 import { rs } from 'rustier'
 
-const values = rs`vec![1u32, 2, 3]`
+const values = rs`vec![1u32, 2, 3].into_handle()`
 const length = () => rs`let v: &Vec<u32> = ${values}; v.len() as u32`
 console.log(length())
 
 rs`let v: &mut Vec<u32> = ${values}; v.push(4);`
 console.log(length())
 
-const sum = rs`let v: Vec<u32> = ${values}; v.into_iter().sum::<u32>()`
+const sum = rs`
+  let v: Vec<u32> = take(${values})?;
+  v.into_iter().sum::<u32>()
+`
 console.log(sum)
 ```
 
-The last line of output is `10`. Now try adding `console.log(length())` at the end. That call fails: the sum expression took the vector by value. Remove the extra call to finish with a working program.
+The last line of output is `10`. Now try adding `console.log(length())` at the end. That call fails because `take` left the handle empty. To keep the vector, borrow `&Vec<u32>` instead and sum with `v.iter().sum::<u32>()`.
 
 For the reason a JavaScript variable can still exist after the vector has moved, see [ownership across calls](/docs/explanation/ownership).

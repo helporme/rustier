@@ -69,7 +69,11 @@ pub unsafe fn into_napi_value(value: JsValue) -> napi_sys::napi_value {
     unsafe { value.into_napi_value() as napi_sys::napi_value }
 }
 
-#[doc(hidden)]
+/// Creates an empty JavaScript array in `js`.
+///
+/// # Panics
+///
+/// Panics if Node-API cannot create or retain the array.
 pub fn empty_array(js: JsEnv) -> JsValue {
     let _scope = HandleScope::open(js);
     let array = call(|out| unsafe { napi_sys::napi_create_array(js.into_raw() as napi_env, out) });
@@ -106,15 +110,20 @@ pub unsafe fn free_buffer(value: JsValue) -> Result<(), JsHandleError> {
     value.with_value(|_, view| unsafe { JsBuffer::release_registered(value.env(), view) })
 }
 
-#[doc(hidden)]
+/// Detaches a Rustier buffer given a local handle rather than an owned value.
+///
+/// # Errors
+///
+/// Returns an error if Node.js cannot detach the backing store.
+///
 /// # Safety
+///
 /// `view` must be a live local handle in `env`. The same storage and
 /// aliasing restrictions as [`free_buffer`] apply.
 pub unsafe fn free_local_buffer(env: JsEnv, view: napi_value) -> Result<(), JsHandleError> {
     unsafe { JsBuffer::release_registered(env, view) }
 }
 
-#[doc(hidden)]
 pub use crate::node::{HandleScope, LocalValue};
 
 /// A JavaScript function retained across Node-API callbacks.
@@ -172,15 +181,27 @@ impl NodeFunction {
         Ok(unsafe { self.call_scoped(&scope, &raw) }?.own())
     }
 
-    #[doc(hidden)]
+    /// Calls the function with local arguments and discards the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the function throws or Node-API rejects the call.
+    ///
     /// # Safety
+    ///
     /// All arguments must be live local handles in this function's environment.
     pub unsafe fn discard_local(&self, args: &[napi_value]) -> Result<(), JsHandleError> {
         unsafe { self.invoke(args, ptr::null_mut()) }
     }
 
-    #[doc(hidden)]
+    /// Calls the function and returns a value borrowed from `scope`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the function throws or Node-API rejects the call.
+    ///
     /// # Safety
+    ///
     /// `scope` must be the current scope in this function's environment.
     /// All arguments must be live local handles in that environment.
     pub unsafe fn call_scoped<'a>(

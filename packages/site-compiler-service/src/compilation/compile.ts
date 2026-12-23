@@ -27,6 +27,9 @@ export async function compile({
 
   try {
     if (!server) {
+      // Rustier typed arrays use WebAssembly.Memory.toResizableBuffer(), which requires a maximum.
+      process.env.CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS ??=
+        "-C link-arg=--max-memory=4294967296";
       await mkdir(crateDir, { recursive: true });
       await writeFile(path.join(crateDir, "Cargo.toml"), `[package]
 name = "playground"

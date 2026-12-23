@@ -30,10 +30,10 @@ for (const length of [16, 1024, 16384]) {
     for (const byte of bytes) bins[byte]++
     return bins
   }, () => rs`
-    let input: JsValue = ${bytes};
+    let input: Vec<u8> = ${bytes};
     let mut bins = vec![0u32; 256];
-    for byte in input.to::<Vec<u8>>()? { bins[byte as usize] += 1; }
-    js!(return @{bins})
+    for byte in input { bins[byte as usize] += 1; }
+    bins
   `)
   compare(`Filter / ${length} points`, () => {
     const out = []
@@ -42,10 +42,9 @@ for (const length of [16, 1024, 16384]) {
   }, () => rs`
     #[derive(Js)]
     struct Point { x: u32, y: u32 }
-    let input: JsValue = ${points};
-    let mut points = input.to::<Vec<Point>>()?;
+    let mut points: Vec<Point> = ${points};
     points.retain(|p| p.y < 32);
-    js!(return @{points})
+    points
   `)
   compare(`Bounds / ${length} points`, () => {
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
@@ -61,14 +60,14 @@ for (const length of [16, 1024, 16384]) {
     struct Point { x: u32, y: u32 }
     #[derive(Js)]
     struct Bounds { left: u32, top: u32, right: u32, bottom: u32 }
-    let input: JsValue = ${points};
+    let input: Vec<Point> = ${points};
     let mut b = Bounds { left: u32::MAX, top: u32::MAX, right: 0, bottom: 0 };
-    for p in input.to::<Vec<Point>>()? {
+    for p in input {
       b.left = b.left.min(p.x);
       b.top = b.top.min(p.y);
       b.right = b.right.max(p.x);
       b.bottom = b.bottom.max(p.y);
     }
-    js!(return @{b})
+    b
   `)
 }

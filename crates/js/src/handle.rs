@@ -1,9 +1,21 @@
-//! Keeping Rust values alive in JavaScript.
+//! Working with opaque Rust values in JavaScript.
 //!
-//! An [`Rs`] lets JavaScript store a Rust value and pass it back
-//! to Rust without inspecting or copying it. Rust code can borrow the
-//! value or take ownership of it. Borrowing is checked at run time, so
-//! reentering Rust from JavaScript cannot create conflicting borrows.
+//! Wrap a value in [`Rs`] to pass it through JavaScript without converting
+//! its contents. Use [`JsValueHandleExt`] to recover the handle from a
+//! [`JsValue`], or [`Rs::try_from`] if you need an error on failure.
+//!
+//! In an `rs` template, owned values are converted by default. Use
+//! [`into_handle`](IntoHandle::into_handle) to keep a value in Rust.
+//! Borrow it in later calls with `&T` or `&mut T`, or use [`take`] to
+//! move it out of the handle.
+//!
+//! ```js
+//! import { rs } from 'rustier'
+//!
+//! const handle = rs`vec![1u32, 2].into_handle()`
+//! rs`let v: &mut Vec<u32> = ${handle}; v.push(3);`
+//! const values = rs`take::<Vec<u32>>(${handle})` // [1, 2, 3]
+//! ```
 
 pub(crate) mod borrow;
 
@@ -12,11 +24,52 @@ use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
 
+/// Moves a Rust value into an opaque handle instead of converting its contents.
+pub trait IntoHandle: Sized + 'static {
+    /// Equivalent to [`Rs::from`].
+    fn into_handle(self) -> Rs<Self> {
+        Rs::from(self)
+    }
+}
+
+impl<T: 'static> IntoHandle for T {}
+
+/// Moves the value out of a handle, leaving all its aliases empty.
+///
+/// Unlike [`Rs::take`], this consumes the handle and reports why the move
+/// failed. In an `rs` template, use `take(${handle})?` to propagate the error.
+///
+/// # Errors
+///
+/// Returns an error if the value is borrowed or has already been taken.
+///
+/// # Examples
+///
+/// ```
+/// # use rustier_js as rustier;
+/// use rustier::handle::{IntoHandle, take};
+///
+/// let handle = vec![1, 2, 3].into_handle();
+/// let values = take(handle).unwrap();
+/// assert_eq!(values, [1, 2, 3]);
+/// ```
+pub fn take<T: 'static>(handle: Rs<T>) -> Result<T, JsError> {
+    handle
+        .handle
+        .take()
+        .map_err(|error| JsError::new(error.to_string()))
+}
+
 /// A shared handle to a Rust value of type `T`.
+///
+/// JavaScript can store the handle and pass it back, but cannot inspect
+/// the value. `T` need not implement [`Js`].
 ///
 /// All handles to the same value share its borrow state. There may be any
 /// number of shared borrows or one mutable borrow, but not both. Attempts
 /// to acquire an incompatible borrow return `None` without blocking.
+/// Drop the guard before calling JavaScript if it may call back into
+/// Rust and borrow the same value.
 ///
 /// [`take`](Self::take) moves the value out of all the handles at once.
 /// Otherwise the value is dropped when the last owner releases it.
@@ -45,6 +98,14 @@ pub struct Rs<T> {
 }
 
 impl<T: 'static> Rs<T> {
+    /// Keeps `value` in Rust, even if it implements [`Js`].
+    ///
+    /// Equivalent to [`new`](Self::new). To recover an existing handle
+    /// from a JavaScript value, use [`try_from`](Self::try_from) instead.
+    pub fn from(value: T) -> Self {
+        Self::new(value)
+    }
+
     /// Moves `value` into a new handle without calling JavaScript.
     pub fn new(value: T) -> Self {
         Self {
@@ -80,8 +141,8 @@ impl<T: 'static> Rs<T> {
 
     /// Immutably borrows the value until the returned guard is dropped.
     ///
-    /// Returns `None` if the value has been taken or cannot be borrowed
-    /// because it is mutably borrowed.
+    /// Returns `None` if the value has been [taken](Self::take) or is
+    /// mutably borrowed.
     ///
     /// # Examples
     ///
@@ -121,7 +182,7 @@ impl<T: 'static> Rs<T> {
         self.handle.borrow_mut().ok()
     }
 
-    /// Takes the value out of the handle, leaving it empty.
+    /// Moves the value out, leaving **all** handles to it empty.
     ///
     /// Returns `None` if the value has already been taken or is borrowed.
     /// A failed attempt does not change the value.
@@ -156,6 +217,12 @@ unsafe impl<T: 'static> Js for Rs<T> {
 impl<T: 'static> TryFrom<JsValue> for Rs<T> {
     type Error = JsError;
 
+    /// Recovers a handle without taking the value it holds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `value` is not a Rustier handle or the original
+    /// Rust type is not `T`. An empty handle still has its original type.
     fn try_from(value: JsValue) -> Result<Self, JsError> {
         let address = crate::js!(
             const value = @{value.clone()};
@@ -186,9 +253,8 @@ impl<T: 'static> TryFrom<JsValue> for Rs<T> {
 
 /// Methods for recovering an [`Rs`] from a [`JsValue`].
 ///
-/// Recovering a handle checks the original Rust type, not whether the
-/// value is still present. A handle can therefore be recovered even after
-/// [`Rs::take`] has emptied it.
+/// Both methods perform the same type check as [`Rs::try_from`], but
+/// return `None` instead of an error.
 ///
 /// # Examples
 ///

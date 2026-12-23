@@ -64,7 +64,7 @@ impl From<RsType> for TransportTypeRs {
             RsType::String => Self::String,
             RsType::Bool => Self::Bool,
             RsType::Void => Self::Void,
-            RsType::JsValue => Self::JsValue,
+            RsType::JsValue | RsType::Convert => Self::JsValue,
             RsType::RustHandle { .. } | RsType::BigInt(BigIntType::Usize) => Self::Usize,
             RsType::BigInt(BigIntType::I64) => Self::I64,
             RsType::BigInt(BigIntType::U64) => Self::U64,

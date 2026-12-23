@@ -12,7 +12,7 @@ export const push = (handle, input) => rs`
 `;
 
 test('mutates the vector stored in the handle', () => {
-    const handle = rs`vec![1u32]`;
+    const handle = rs`vec![1u32].into_handle()`;
     expect(push(handle, 42)).toBeUndefined();
     expect(rs`let value: &Vec<u32> = ${handle}; value[1]`).toBe(42);
 });

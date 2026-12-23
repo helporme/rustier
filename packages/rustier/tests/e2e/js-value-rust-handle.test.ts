@@ -2,13 +2,13 @@ import { expect, test } from 'vitest'
 import { rs } from 'rustier'
 
 test('recognizes only genuine handles of the requested Rust type', () => {
-  const message = rs`handy_crate::Message("hello")`
+  const message = rs`handy_crate::Message("hello").into_handle()`
   const isMessage = (input: unknown) => rs`
     let value: JsValue = ${input};
     value.as_rust_handle::<handy_crate::Message>().is_some()
   `
   expect(isMessage(message)).toBe(true)
-  expect(isMessage(rs`vec![42u32]`)).toBe(false)
+  expect(isMessage(rs`vec![42u32].into_handle()`)).toBe(false)
   for (const other of [null, 1n, {}, new Proxy(message, {}), Object.create(message),
     { constructor: { name: 'Rs' }, ' __UNSAFE_ptr': message[' __UNSAFE_ptr'] },
     { get [' __UNSAFE_ptr']() { throw new Error('unexpected pointer read') } },
@@ -18,7 +18,7 @@ test('recognizes only genuine handles of the requested Rust type', () => {
 })
 
 test('a shared borrow allows another reader but blocks mutation and take', () => {
-  const item = rs`handy_crate::CopyValue(41)`
+  const item = rs`handy_crate::CopyValue(41).into_handle()`
   expect(rs`
     let value: JsValue = ${item};
     let first: Rs<handy_crate::CopyValue> = value.as_rust_handle().unwrap();
@@ -31,7 +31,7 @@ test('a shared borrow allows another reader but blocks mutation and take', () =>
 })
 
 test('an exclusive borrow blocks aliases until the mutation is released', () => {
-  const item = rs`handy_crate::CopyValue(41)`
+  const item = rs`handy_crate::CopyValue(41).into_handle()`
   expect(rs`
     let value: JsValue = ${item};
     let first = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
@@ -46,7 +46,7 @@ test('an exclusive borrow blocks aliases until the mutation is released', () => 
 })
 
 test('taking a value moves it once across all aliases without changing its handle type', () => {
-  const item = rs`handy_crate::CopyValue(41)`
+  const item = rs`handy_crate::CopyValue(41).into_handle()`
   expect(rs`
     let value: JsValue = ${item};
     let first = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
@@ -60,5 +60,5 @@ test('taking a value moves it once across all aliases without changing its handl
     let value: JsValue = ${item};
     value.as_rust_handle::<handy_crate::CopyValue>().is_some()
   `).toBe(true)
-  expect(() => rs`let v: handy_crate::CopyValue = ${item}; v.0`).toThrow(/moved/i)
+  expect(() => rs`let v: handy_crate::CopyValue = take(${item})?; v.0`).toThrow(/moved/i)
 })

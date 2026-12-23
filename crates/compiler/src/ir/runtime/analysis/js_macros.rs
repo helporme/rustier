@@ -62,7 +62,12 @@ fn repr_name(args: GenericArgs<'_>) -> Option<String> {
 }
 
 impl Repr {
-    fn resolve(db: &dyn Db, program: RsProgram, ty: Ty<'_>, module: Module) -> Option<Self> {
+    pub(super) fn resolve(
+        db: &dyn Db,
+        program: RsProgram,
+        ty: Ty<'_>,
+        module: Module,
+    ) -> Option<Self> {
         let resolve = |ty| Self::resolve(db, program, ty, module);
         let scalar = match classify_type(db, program, ty) {
             RsType::U8 => "u8",
@@ -217,6 +222,28 @@ impl<'db> Runtime<'db> {
                 continue;
             };
             bindings.insert(mac.symbol(db), mac);
+            if matches!(owner, DefWithBodyId::FunctionId(id) if Some(Function::from(id)) == symbols.adapter)
+            {
+                for site in self
+                    .rs_macros(db)
+                    .iter()
+                    .filter(|site| site.is_compilable(db))
+                {
+                    let plan = site.conversions(db);
+                    for repr in plan.inputs.values() {
+                        signatures.entry(mac).or_default().insert(Signature {
+                            inputs: vec![Repr::Scalar("JsValue")],
+                            output: repr.clone(),
+                        });
+                    }
+                    if let Some(repr) = &plan.output {
+                        signatures.entry(mac).or_default().insert(Signature {
+                            inputs: vec![repr.clone()],
+                            output: Repr::Scalar("JsValue"),
+                        });
+                    }
+                }
+            }
             for &args in args {
                 let Some((inputs, output)) = site.js_reprs(db, program, args) else {
                     continue;

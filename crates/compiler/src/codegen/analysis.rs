@@ -18,7 +18,7 @@ pub(crate) struct AnalysisSource {
 }
 
 impl AnalysisSource {
-    fn new(text: String, parts: &[RsPart]) -> Self {
+    fn new(text: String, parts: &[RsPart], prefix: &str) -> Self {
         let parsed = SourceFile::parse(&text, Edition::CURRENT);
         let mut source_map = Vec::new();
 
@@ -50,7 +50,7 @@ impl AnalysisSource {
                 continue;
             };
             let mut parameters = parameters.params();
-            let mut offset = open.text_range().end();
+            let mut offset = open.text_range().end() + TextSize::of(prefix);
 
             for (part, value) in parts.iter().enumerate() {
                 let len = match value {
@@ -83,6 +83,9 @@ impl<'db> RsMacro<'db> {
         output: Option<RsType>,
     ) -> AnalysisSource {
         let fallible_check = output.is_some() && self.returns_result(db);
+        let wrapper = (fallible_check && self.needs_ok(db))
+            .then_some(("::std::result::Result::Ok({", "})"))
+            .unwrap_or_default();
         let text = fragment(|p| {
             for (index, output) in std::iter::once(None).chain(output.map(Some)).enumerate() {
                 if index == 0 && fallible_check {
@@ -127,10 +130,10 @@ impl<'db> RsMacro<'db> {
                         }
                     })
                 });
-                frag!(|{output} ~{"{"}).apply(p);
+                frag!(|{output} ~{"{"}{wrapper.0}).apply(p);
                 self.render_body(db).apply(p);
 
-                frag!(@{"};"}@).apply(p);
+                frag!(@{wrapper.1}{"};"}@).apply(p);
 
                 if fallible_check {
                     let generics = fragment(|p| {
@@ -158,6 +161,6 @@ impl<'db> RsMacro<'db> {
         })
         .print();
 
-        AnalysisSource::new(text, self.body(db))
+        AnalysisSource::new(text, self.body(db), wrapper.0)
     }
 }

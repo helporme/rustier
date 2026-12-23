@@ -199,6 +199,7 @@ pub enum RsType {
     F64,
     Void,
     JsValue,
+    Convert,
     RustHandle { borrow: HandleBorrow },
 }
 
@@ -213,7 +214,6 @@ pub enum BigIntType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::Update)]
 pub enum HandleBorrow {
-    Owned,
     Shared,
     Mutable,
 }
@@ -237,7 +237,7 @@ impl RsType {
             Self::String => JsType::String,
             Self::Bool => JsType::Boolean,
             Self::Void => JsType::Undefined,
-            Self::JsValue => JsType::Any,
+            Self::JsValue | Self::Convert => JsType::Any,
             Self::BigInt(_) => JsType::BigInt,
             Self::RustHandle { .. } => JsType::RustHandle,
             Self::I8

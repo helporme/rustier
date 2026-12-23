@@ -29,7 +29,7 @@ for (const placement of placements) {
     primitives.forEach((expected, index) => expect(placement.inputAt(object, index)).toBe(expected))
     expect(placement.inputAt(object, 11)).toBe(object)
     const handle = placement.inputAt(object, 12)
-    expect(rs`let item: handy_crate::CopyValue = ${handle}; item.0`).toBe(73)
+    expect(rs`let item: handy_crate::CopyValue = take(${handle})?; item.0`).toBe(73)
   })
 }
 
@@ -43,7 +43,7 @@ test('preserves JS identity and wraps an opaque Rust input as an Rs handle', () 
     )
   `
   expect(pair.object).toBe(object)
-  expect(rs`let item: handy_crate::CopyValue = ${pair.item}; item.0`).toBe(13)
+  expect(rs`let item: handy_crate::CopyValue = take(${pair.item})?; item.0`).toBe(13)
 })
 
 test('moves JS handles, preserves identity through clones and accepts borrowed strings', () => {

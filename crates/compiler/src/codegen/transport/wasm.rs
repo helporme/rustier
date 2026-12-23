@@ -29,7 +29,7 @@ pub enum WasmImport {
 
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     frag!(
-        use ::rustier::__private as __rustier_bridge;@
+        use ::rustier::abi as __rustier_bridge;@
     )
 }
 

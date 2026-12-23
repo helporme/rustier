@@ -12,11 +12,12 @@ use super::{Allocation, JsBufferElement};
 use crate::{JsEnv, JsError, JsValue};
 use std::ops::Range;
 
-/// Copies the indexed properties of `input` in `range` into a new vector.
+/// Copies a range of numbers or bigints from `input` into a new vector.
 ///
-/// Indices are read in increasing order, excluding `range.end`. This
-/// function does not read `input.length` or require `input` to be an array.
-/// Reading an index may invoke a JavaScript getter.
+/// This works with arrays, typed arrays and other objects with indexed
+/// properties. Indices are read in increasing order, excluding `range.end`.
+/// Reading an index may invoke a getter. The range is not clipped to
+/// `input.length`.
 ///
 /// `i64` and `u64` require bigints. All other element types require numbers.
 /// Integers must be in range and have no fractional part. Values of type
@@ -36,9 +37,9 @@ use std::ops::Range;
 /// use rustier::buffer::read_array;
 ///
 /// # fn example(env: JsEnv) -> Result<(), JsError> {
-/// let values = js!(return [10, 20, 30, "end"]).at(env)?;
+/// let values = js!(return new Uint16Array([10, 20, 30, 300])).at(env)?;
 /// assert_eq!(read_array::<u8>(&values, 1..3)?, [20, 30]);
-/// assert!(read_array::<u8>(&values, 1..4).is_err());
+/// assert!(read_array::<u8>(&values, 1..4).is_err()); // 300 exceeds u8::MAX.
 /// # Ok(()) }
 /// ```
 pub fn read_array<T: JsBufferElement>(

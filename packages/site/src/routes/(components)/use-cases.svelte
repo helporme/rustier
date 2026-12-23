@@ -27,13 +27,13 @@ export function majorVersion(input: string) {
 			id: 'state',
 			title: 'Keep state',
 			heading: 'Update a Rust collection',
-			text: 'Hold a vector in JavaScript and borrow it from Rust. Push a value through a mutable reference, then read the updated length without copying the collection back and forth.',
+			text: 'Keep a vector in Rust and pass its handle through JavaScript. Push a value, then read the updated length without copying the collection back and forth.',
 			link: 'Try the collection tutorial',
 			route: '/docs/tutorials/keep-a-collection',
 			file: 'collection.ts',
 			code: `import { rs } from 'rustier'
 
-const values = rs\`vec![1u32, 2, 3]\`
+const values = rs\`vec![1u32, 2, 3].into_handle()\`
 rs\`let v: &mut Vec<u32> = \${values}; v.push(4);\`
 const length = rs\`
   let v: &Vec<u32> = \${values};

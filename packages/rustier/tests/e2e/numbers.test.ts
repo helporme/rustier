@@ -36,11 +36,11 @@ test('f32 rounds inputs but rejects values outside its finite range', () => {
     2 ** 24 + 1, 2 ** 24 + 3,
     2 ** -126, 2 ** -149, 2 ** -150, -(2 ** -150),
     3 * 2 ** -150, -3 * 2 ** -150,
-    Number.MIN_VALUE, -Number.MIN_VALUE, max, -max, NaN,
+    Number.MIN_VALUE, -Number.MIN_VALUE, max, -max, max + 2 ** 102, Infinity, -Infinity, NaN,
   ]) {
     expect(echo(value)).toBe(Math.fround(value))
   }
-  for (const value of [max + 2 ** 103, 2 ** 128, Number.MAX_VALUE, Infinity]) {
+  for (const value of [max + 2 ** 103, 2 ** 128, Number.MAX_VALUE]) {
     expect(() => echo(value)).toThrow(TypeError)
     expect(() => echo(-value)).toThrow(TypeError)
   }
@@ -141,14 +141,16 @@ test('numeric inputs reject non-numbers without coercing them', () => {
   expect(coercions).toBe(0)
 })
 
-test('unit inputs require undefined and JsValue inputs remain unrestricted', () => {
+test('unit inputs accept null and undefined and JsValue inputs remain unrestricted', () => {
   const unit = (value: unknown) => rs`let _: () = ${value};`
   const echo = (value: unknown) => rs`${value}`
 
   expect(unit(undefined)).toBeUndefined()
-  for (const value of [null, 0, false, '', {}, [], 1n, Symbol('value')]) {
+  expect(unit(null)).toBeUndefined()
+  expect(echo(null)).toBeNull()
+  for (const value of [0, false, '', {}, [], 1n, Symbol('value')]) {
     expect(() => unit(value)).toThrow(TypeError)
-    expect(() => unit(value)).toThrow('Rustier input 0: expected undefined')
+    expect(() => unit(value)).toThrow('Rustier input 0: expected null or undefined')
     expect(echo(value)).toBe(value)
   }
 })

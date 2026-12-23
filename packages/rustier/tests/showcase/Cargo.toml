@@ -18,7 +18,7 @@ neon = { version = "1.1.1", optional = true }
 napi = { version = "3", features = ["napi8"], optional = true }
 napi-derive = { version = "3", optional = true }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+[target.'cfg(target_os = "unknown")'.dependencies]
 wasm-bindgen = "=0.2.129"
 js-sys = "0.3"
 

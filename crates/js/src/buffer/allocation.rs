@@ -4,9 +4,9 @@ use std::ops::{Deref, DerefMut};
 
 /// Owned storage for the elements of a [`JsBuffer`](super::JsBuffer).
 ///
-/// An `Allocation<T>` dereferences to a slice of its initialized elements.
+/// Initialize the elements through the slice, then transfer the storage
+/// with [`JsBuffer::from_allocation`](super::JsBuffer::from_allocation).
 /// Converting a vector to an allocation preserves its length and capacity.
-/// Only the initialized elements are accessible through the slice.
 ///
 /// # Examples
 ///
@@ -56,15 +56,9 @@ impl<T: JsBufferElement> Allocation<T> {
     /// # Safety
     ///
     /// The arguments must satisfy all the requirements of
-    /// [`Vec::from_raw_parts`]. In particular:
-    ///
-    /// * `ptr` must be non-null and aligned for `T`, even if `capacity` is zero.
-    /// * For nonzero `capacity`, `ptr` must denote a live allocation from
-    ///   the global allocator with the exact layout of `capacity` elements
-    ///   of `T`. Its size must not exceed [`isize::MAX`] bytes.
-    /// * `len` must not exceed `capacity`, and the first `len` elements
-    ///   must be initialized.
-    /// * The previous owner must not access or free the storage afterward.
+    /// [`Vec::from_raw_parts`], including the allocator, alignment,
+    /// capacity and initialization requirements. The previous owner
+    /// must not access or free the storage afterward.
     ///
     /// # Examples
     ///

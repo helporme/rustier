@@ -1,8 +1,7 @@
 //! JavaScript values, function calls and shared storage.
 //!
-//! [`JsValue`] keeps a JavaScript value alive. Cloning the handle does not
-//! copy the object it refers to. Use [`js!`] to access properties, call
-//! functions or create new values in the same [`JsEnv`].
+//! Use [`js!`] to operate on a [`JsValue`] in its own [`JsEnv`].
+//! See [`Js`] for the built-in conversions.
 //!
 //! ```
 //! use rustier_js::{JsError, JsValue, js};
@@ -18,9 +17,8 @@
 //! without exposing its contents. For access to the underlying runtime,
 //! see [`platform`].
 //!
-//! Examples for items reexported by `rustier` use that crate's paths.
-//! If you depend on `rustier_js` directly, use `rustier_js` in place of
-//! `rustier` in those imports.
+//! The `rustier` crate re-exports these items and provides `#[derive(Js)]`.
+//! Examples using `env` assume a [`JsEnv`] supplied by the caller.
 
 #![allow(incomplete_features)]
 #![feature(
@@ -49,36 +47,60 @@ pub use error::JsError;
 pub use handle::Rs;
 pub use value::{JsValue, JsValueType};
 
+/// Low-level types used by the Rustier compiler and `Js` derive macro.
+///
+/// For handwritten conversions, use [`convert`] and [`repr`] instead.
+pub mod abi {
+    pub use crate::convert::bridge::{Adapter, Recursive, Reply, Slot, UnitEnum, scalar};
+    pub use crate::handle::borrow::{HandleError, RustHandle};
+    use crate::{Js, JsEnv, JsError};
+
+    /// Converts one argument or result through the generated `js!` adapter.
+    /// One side of the conversion is a [`JsValue`](crate::JsValue).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if encoding the input or decoding the result fails.
+    #[inline]
+    pub fn convert<T: Js, U: Js>(env: JsEnv, value: T) -> Result<U, JsError> {
+        crate::js!(U; return (@{value})).at(env)
+    }
+}
+
 #[doc(hidden)]
 pub mod __private {
     pub use crate::call::Call;
-    pub use crate::convert::add;
-    pub use crate::convert::bridge::{
-        Adapter, DefaultShape, Probe, Recursive, Reply, Slot, UnitEnum, invoke, scalar,
-    };
-    pub use crate::handle::borrow::RustHandle;
+    pub use crate::convert::bridge::{Adapter, DefaultShape, Probe, invoke};
     pub use rustier_js_proc::__expand_js;
 }
 
-/// Creates a JavaScript call that can be executed once.
+/// Builds a JavaScript call from a function body and Rust expressions.
 ///
-/// Each `@{expression}` is evaluated when the call is created. The call
-/// takes ownership of the result. Pass a [`JsValue`] by value, or clone
-/// its handle if you still need it in Rust. `&JsValue` and `&mut JsValue`
-/// are not accepted.
+/// In a Rust function, call [`at`](JsMacro::at) to run the JavaScript once
+/// in a [`JsEnv`]. The call returns a `Result` with a [`JsError`] on failure.
 ///
-/// * `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `f32` and `f64` become numbers.
-/// * `i64`, `u64`, `i128`, `u128`, `isize` and `usize` become bigints.
-/// * `bool` becomes a boolean.
-/// * `String`, `&str` and `char` become strings.
-/// * `()` becomes `undefined`.
-/// * Other inputs use [`Js`]. Use [`Rs`] for opaque handles.
+/// # Arguments
+///
+/// Each `@{expression}` is evaluated in Rust when the call is built, not
+/// when it runs. The result is passed as a value, not inserted as source
+/// code. Arguments follow the [conversion rules](Js). You can also pass
+/// a `&str` as a string or a `&mut JsBuffer<T>` as a shared typed array.
+///
+/// Pass a [`JsValue`] by value. Use `@{value.clone()}` to keep your handle;
+/// `&JsValue` and `&mut JsValue` are not accepted.
+///
+/// # Return value
+///
+/// * A `return` with a value gives a [`JsValue`]. Returns inside nested
+///   functions do not count.
+/// * A single object literal, as in `js!({ x: 1 })`, returns that object.
+/// * Otherwise the result is `()`. A final expression without `return`
+///   does not return its value.
+///
+/// To convert the result to a specific Rust type, put the type and a
+/// semicolon before the JavaScript body. The type must implement [`Js`].
 ///
 /// # Examples
-///
-/// A `return` with a value produces a [`JsValue`] by default. To decode it
-/// as a Rust type implementing [`Js`], put the type and a semicolon before
-/// the JavaScript body. A conversion failure returns a [`JsError`].
 ///
 /// ```
 /// # use rustier_js as rustier;
@@ -94,8 +116,7 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// A single object literal is returned without an explicit `return`.
-/// A body without a return value produces `()`:
+/// Cloning a handle lets you modify an object and return the same object:
 ///
 /// ```
 /// # use rustier_js as rustier;
@@ -108,8 +129,18 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// Inside a Rustier `rs` template, the enclosing call supplies the
-/// environment and executes `js!` directly. Omit `.at(env)` there.
+/// # Inside an `rs` template
+///
+/// The `js!` supplied by the template runs immediately in the current
+/// environment. The fully qualified `rustier::js!` still builds a deferred
+/// call. These expressions produce the same result:
+///
+/// ```js
+/// import { env, rs } from 'rustier'
+///
+/// const a = rs`js!(return 2 + 2)`
+/// const b = rs`rustier::js!(return 2 + 2).at(${env})`
+/// ```
 #[macro_export]
 macro_rules! js {
     ($($body:tt)*) => { $crate::__private::__expand_js!($crate $($body)*) };

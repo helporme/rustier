@@ -2,6 +2,7 @@
 //@ no_diagnostics
 //@ run
 
+import assert from 'node:assert/strict'
 import { bench } from 'vitest'
 import { rs } from 'rustier'
 import { conversion, timing } from '../../bench'
@@ -22,7 +23,15 @@ conversion('Set', new Set([1, 2]),
 for (const length of [4, 1024]) {
   const points = Array.from({ length }, (_, x) => ({ x, y: 1 }))
   const strings = Array.from({ length }, () => ['hello', '🌱'])
-  bench(`Round trip / ${length} points`, () => rs`
+  const roundTrip = () => rs`
+    #[derive(Js)]
+    struct Point { x: u32, y: f64 }
+    let values: Vec<Point> = ${points};
+    values
+  `
+  assert.deepEqual(roundTrip(), points)
+  bench(`Round trip / ${length} points / rs`, roundTrip, timing)
+  bench(`Round trip / ${length} points / js!`, () => rs`
     #[derive(Js)]
     struct Point { x: u32, y: f64 }
     let input: JsValue = ${points};

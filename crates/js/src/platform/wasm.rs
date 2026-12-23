@@ -7,9 +7,9 @@ use crate::JsValue;
 pub trait JsValueExt: Sealed {
     /// Returns the index of this handle in the instance's value table.
     ///
-    /// The index is borrowed, not transferred. Keep this handle alive
-    /// while using the index. Dropping it allows the slot to be reused,
-    /// even if a clone still refers to the same JavaScript object.
+    /// Keep this handle alive while using the index. Dropping it allows
+    /// the slot to be reused, even if a clone still refers to the same
+    /// JavaScript object. Do not use the index to compare object identity.
     ///
     /// # Examples
     ///

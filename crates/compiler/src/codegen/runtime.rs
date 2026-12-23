@@ -64,7 +64,11 @@ impl<'db> Runtime<'db> {
                     frag!(const __rustier_needs_descriptor = () => true;@).apply(p);
                 }
                 _ => {
-                    frag!(import {{ isProxy as __rustier_needs_descriptor }} from "node:util/types";@).apply(p);
+                    frag!(
+                        import {{ isProxy as __rustier_is_proxy }} from "node:util/types";@
+                        const __rustier_needs_descriptor = __rustier_is_proxy;@
+                    )
+                    .apply(p);
                 }
             }
             frag!(const __rustier_pointer_bytes = {pointer_bytes};@).apply(p);
@@ -213,9 +217,7 @@ impl RsType {
             Self::BigInt(_) => frag!({ TransportTypeRs::from(self).rust_name() }),
             Self::F32 => frag!(f32),
             Self::F64 => frag!(f64),
-            Self::RustHandle {
-                borrow: HandleBorrow::Owned,
-            } => frag!(_),
+            Self::Convert => frag!(_),
             Self::RustHandle {
                 borrow: HandleBorrow::Shared,
             } => frag!(&_),
@@ -233,6 +235,14 @@ impl RsType {
             | Self::JsValue
             | Self::F64
             | Self::BigInt(_) => value.apply(p),
+            Self::Convert => frag!(
+                { value }
+                    .to()
+                    .map_err(|error| __rustier_bridge::TransportError::Dynamic(
+                        error.to_string()
+                    ))?
+            )
+            .apply(p),
             Self::RustHandle { .. } => unreachable!(),
             Self::I8 | Self::I16 | Self::I32 | Self::U8 | Self::U16 | Self::U32 | Self::F32 => {
                 let target = self.render();
@@ -249,9 +259,12 @@ impl RsType {
             | Self::JsValue
             | Self::F64
             | Self::BigInt(_) => value.apply(p),
-            Self::RustHandle { .. } => {
-                frag!(__rustier_bridge::RustHandle::new({ value }).into_raw()).apply(p);
-            }
+            Self::Convert => frag!(
+                ::rustier::JsValue::from(__rustier_env, { value })
+                    .map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))
+            )
+            .apply(p),
+            Self::RustHandle { .. } => unreachable!(),
             Self::I8 | Self::I16 | Self::I32 | Self::U8 | Self::U16 | Self::U32 | Self::F32 => {
                 frag!(({ value }) as f64).apply(p)
             }
@@ -292,6 +305,7 @@ impl<'db> RsMacro<'db> {
     fn render_rs_ffi(self, db: &'db dyn Db, backend: &TransportBackend) -> String {
         TransportFunction::lower(db, self.symbol(db), self.signature(db))
             .render_rs_adapter_with_body(db, backend, |env, arguments, p| {
+                let plan = self.conversions(db);
                 let ret_type = fragment(|p| {
                     if self.returns_result(db) {
                         self.render_result_type(db).apply(p);
@@ -305,12 +319,10 @@ impl<'db> RsMacro<'db> {
                     {
                         if let RsType::RustHandle { borrow } = type_ {
                             let method = match borrow {
-                                HandleBorrow::Owned => "take",
                                 HandleBorrow::Shared => "borrow",
                                 HandleBorrow::Mutable => "borrow_mut",
                             };
                             let value = match borrow {
-                                HandleBorrow::Owned => frag!(__rustier_guard_{index}),
                                 HandleBorrow::Shared => frag!(&*__rustier_guard_{index}),
                                 HandleBorrow::Mutable => frag!(&mut *__rustier_guard_{index}),
                             };
@@ -326,15 +338,40 @@ impl<'db> RsMacro<'db> {
                             continue;
                         }
 
+                        if plan.inputs.contains_key(&index) {
+                            frag!(
+                                let __rustier_arg_{index} = __rustier_bridge::convert(
+                                    {argument}.env(), {argument}
+                                ).map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))?;@
+                            ).apply(p);
+                            continue;
+                        }
+
                         let value = type_.render_from_transport(argument);
                         frag!(let __rustier_arg_{index} = {value};@).apply(p);
                     }
                 });
-                let body = self.render_body(db);
+                let body = fragment(|p| {
+                    if self.needs_ok(db) {
+                        frag!(::std::result::Result::Ok({{ {self.render_body(db)} }})).apply(p);
+                    } else {
+                        self.render_body(db).apply(p);
+                    }
+                });
                 let ret = self.ret_type(db);
-                let output = ret.render_to_transport(frag!(__rustier_output));
+                let output = fragment(|p| {
+                    if plan.output.is_some() {
+                        frag!(
+                            __rustier_bridge::convert::<_, ::rustier::JsValue>(__rustier_env, __rustier_output)
+                                .map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))
+                        ).apply(p);
+                    } else {
+                        ret.render_to_transport(frag!(__rustier_output)).apply(p);
+                    }
+                });
                 let output = fragment(|p| {
                     if self.returns_result(db) {
+                        let flatten = (ret == RsType::Convert).then(|| frag!(.flatten()));
                         frag!(
                             __rustier_output
                                 .map(|__rustier_output| {output})
@@ -342,8 +379,9 @@ impl<'db> RsMacro<'db> {
                                     let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static> = error.into();@
                                     __rustier_bridge::TransportError::Dynamic(error.to_string())
                                 }})
+                                {flatten}
                         ).apply(p);
-                    } else if self.can_return_error(db) {
+                    } else if self.can_return_error(db) && ret != RsType::Convert {
                         frag!(Ok({output})).apply(p);
                     } else {
                         output.apply(p);
@@ -351,6 +389,7 @@ impl<'db> RsMacro<'db> {
                 });
 
                 let env = (self.body(db).iter().any(|part| matches!(part, RsPart::Env))
+                    || ret == RsType::Convert
                     || !self.js_macros(db).is_empty())
                 .then(|| frag!(let __rustier_env = ::rustier::JsEnv::from({env});@));
 
@@ -365,7 +404,7 @@ impl<'db> RsMacro<'db> {
                     {output}
                 );
 
-                if self.inputs(db).iter().any(|ty| matches!(ty, RsType::RustHandle { .. })) {
+                if self.inputs(db).iter().any(|ty| matches!(ty, RsType::RustHandle { .. } | RsType::Convert)) {
                     frag!((|| -> ::std::result::Result<_, __rustier_bridge::TransportError> {{
                         {body}
                     }})()).apply(p)
@@ -404,7 +443,18 @@ impl<'db> RsMacro<'db> {
                     JsType::Boolean => "boolean",
                     JsType::Number => "number",
                     JsType::BigInt => "bigint",
-                    JsType::Undefined => "undefined",
+                    JsType::Undefined => {
+                        let message = doubles(
+                            frag!({"Rustier input "}{index}{": expected null or undefined"}),
+                        );
+                        frag!(
+                            if ({argument} !== undefined && {argument} !== null) {{
+                                throw new TypeError({message});@
+                            }}@
+                        )
+                        .apply(p);
+                        continue;
+                    }
                     JsType::Any => continue,
                 };
                 let expected_literal = doubles(expected);
@@ -448,11 +498,10 @@ impl<'db> RsMacro<'db> {
                     RsType::U16 => (0, u16::MAX.into()),
                     RsType::U32 => (0, u32::MAX.into()),
                     RsType::F32 => {
-                        let max = f64::from(f32::MAX).to_string();
                         let message =
                             doubles(frag!({"Rustier input "}{index}{": number outside f32 range"}));
                         frag!(
-                            if (Math.abs({argument}) > {max}) {{
+                            if (Number.isFinite({argument}) && !Number.isFinite(Math.fround({argument}))) {{
                                 throw new TypeError({message});@
                             }}@
                         )
@@ -508,7 +557,7 @@ impl<'db> RsMacro<'db> {
 
         let result = match self.ret_type(db).js() {
             JsType::Undefined => "undefined".to_owned(),
-            JsType::RustHandle => frag!(__rustier_new_handle({ result_var })).print(),
+            JsType::RustHandle => unreachable!(),
             JsType::Any | JsType::Number | JsType::BigInt | JsType::Boolean | JsType::String => {
                 result_var.to_owned()
             }

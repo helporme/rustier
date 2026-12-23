@@ -31,7 +31,7 @@ pub(super) fn render_transport_preamble_js(
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     frag!(
         #[allow(unused_imports)]@
-        use ::rustier::__private as __rustier_bridge;@
+        use ::rustier::abi as __rustier_bridge;@
         use __rustier_bridge::napi_sys as __rustier_napi;@
     )
 }

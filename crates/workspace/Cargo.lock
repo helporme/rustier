@@ -96,6 +96,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "blakity"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b69b799332b42ac6cb1ec165286b4f56a05babfe81c4d2ea12f77417f3a4d034"
+
+[[package]]
 name = "borsh"
 version = "1.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2130,7 +2136,7 @@ dependencies = [
 name = "rustier_js_syntax"
 version = "0.1.2"
 dependencies = [
- "blake3",
+ "blakity",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",

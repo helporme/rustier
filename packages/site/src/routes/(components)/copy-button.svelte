@@ -16,7 +16,7 @@
 <Button
 	variant="ghost"
 	size="icon"
-	class="size-9 cursor-pointer rounded-full focus-visible:outline-signal"
+	class="size-11 cursor-pointer rounded-full focus-visible:outline-signal lg:size-9"
 	aria-label={'Copy ' + label}
 	title={status || 'Copy ' + label}
 	onclick={copy}

@@ -1,55 +1,62 @@
 <script lang="ts" module>
-	import { ArrowUpRight, Check, Copy, Play, X } from '@lucide/svelte';
 	import grain from '#lib/assets/crt-grain.png';
 	import poster from '#lib/assets/terminal-poster.webp';
-	import { pose, phase, glassPath } from './projection';
-	import ExampleTabs from './example-tabs.svelte';
-	import type { Lesson, ExampleGroup } from './lessons.svelte';
-	import { Button } from '#lib/ui/components/button';
-	import { CodeEditor } from '#lib/ui/components/code-editor';
-
-	import ExecutionOutput from '#lib/playground/execution-output.svelte';
-	import DiskDrive from './disk-drive.svelte';
+	import { pose, phase, glassPath, panelPose } from './projection';
+	import ParticleSource from './particles/source.svelte';
+	import AddressSource from './address-source.svelte';
+	import type { ParticleExample } from './particles/example.svelte';
 	import TerminalBase from './terminal-base.svelte';
-
-	const control = {
-		size: 'icon',
-		variant: 'ghost',
-		// Preserve the editor selection and focus while pressing a screen tool.
-		onmousedown: (event: MouseEvent) => event.preventDefault(),
-		class:
-			'size-[5cqw] min-w-6 cursor-pointer rounded-sm border-0 p-0 text-key focus-visible:-outline-offset-2 focus-visible:outline-print [&>svg]:size-[2.6cqw] [&>svg]:min-w-3 [&>svg]:min-h-3'
-	} as const;
+	import { innerWidth, innerHeight } from 'svelte/reactivity/window';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import type { Snippet } from 'svelte';
 </script>
 
 <script lang="ts">
 	let {
-		lesson,
 		progress,
+		center,
+		burst,
+		config,
 		desktop,
-		group
-	}: { group?: ExampleGroup; lesson: Lesson; progress: number; desktop: boolean } = $props();
+		address = $bindable(),
+		particles,
+		example
+	}: {
+		progress: number;
+		center: number;
+		burst: number;
+		config?: Snippet;
+		desktop: boolean;
+		address: string;
+		particles: boolean;
+		example: ParticleExample;
+	} = $props();
 	const id = $props.id();
-	const actions = $derived(lesson.actions);
-	const compilation = $derived(actions.compilation);
 	let model = $state.raw<Awaited<ReturnType<typeof import('./model').createModel>>>();
 	let width = $state(0);
 	let ready = $state(false);
-	const rotation = $derived(phase(progress, 0, 0.39));
-	const view = $derived(pose(ready && desktop ? rotation : 0));
+	const rotation = $derived(phase(progress, 0, 0.46));
+	const live = $derived(ready && desktop);
+	const view = $derived(pose(live && !config ? rotation : 0));
+	const tracking = $derived(live && burst > 0 && !prefersReducedMotion.current);
+	let pointer = $state.raw({ x: 0, y: 0 });
+	const panel = $derived(panelPose(burst, pointer));
+	const wide = $derived(!!config || burst > 0);
 	const screen = $derived(view.screen);
-	const zoom = $derived(1 + 0.54 * phase(progress, 0.08, 0.8));
-	const fade = $derived(phase(progress, 0.66, 0.97));
-	const expand = $derived(phase(progress, 0.66, 1));
-	const gutter = $derived(phase(expand, 0.15, 0.95));
+	const zoom = $derived(config ? 1 : 1 + 0.54 * phase(progress, 0.06, 0.83));
+	const fade = $derived(phase(progress, 0.43, 0.93));
+	const expand = $derived(phase(progress, 0.38, 1));
+	const reveal = $derived(phase(expand, 0.55, 1));
 
 	// Keep text on the glass through the turn. Then unfold both together.
 	const offset = 'min(19.32vw,19.78rem)';
 	const scale = $derived(1 - expand);
 	const originX = $derived((0.5 + (screen.left - 0.5) * zoom) * 100 * scale);
 	const originY = $derived((0.35 + (screen.top - 0.35) * zoom) * 100 * scale);
+	const stretchX = $derived(screen.a * scale * zoom + expand);
+	const stretchY = $derived(screen.d * scale * zoom + expand);
 	const editorTransform = $derived(
-		`matrix(${screen.a * scale * zoom + expand},${screen.b * scale * zoom},${screen.c * scale * zoom},${screen.d * scale * zoom + expand},0,0)`
+		`matrix(${stretchX},${screen.b * scale * zoom},${screen.c * scale * zoom},${stretchY},0,0)`
 	);
 	function mount(canvas: HTMLCanvasElement) {
 		if (!desktop || !canvas.getContext('webgl2', { alpha: true, antialias: true })) return;
@@ -84,162 +91,165 @@
 			ready = false;
 		};
 	}
-	function renderFrame() {
-		if (model && ready && width)
-			model.draw(view, Math.min(1254, Math.ceil(width * window.devicePixelRatio)));
-	}
-
-	function runShortcut(element: HTMLElement) {
-		function onKey(event: KeyboardEvent) {
-			if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
-				event.preventDefault();
-				event.stopPropagation();
-				actions.run();
-			}
+	function trackPointer() {
+		if (!tracking) return;
+		let frame = 0;
+		let last = 0;
+		let target = { x: 0, y: 0 };
+		function aim(x: number, y: number) {
+			target = { x, y };
+			if (frame) return;
+			last = performance.now();
+			frame = requestAnimationFrame(update);
 		}
-		element.addEventListener('keydown', onKey, true);
-		return () => element.removeEventListener('keydown', onKey, true);
+		function move(event: PointerEvent) {
+			if (event.pointerType === 'touch') return;
+			aim(
+				(event.clientX * 2) / window.innerWidth - 1,
+				(event.clientY * 2) / window.innerHeight - 1
+			);
+		}
+		function update(now: number) {
+			const dx = target.x - pointer.x;
+			const dy = target.y - pointer.y;
+			if (Math.hypot(dx, dy) < 0.002) {
+				pointer = target;
+				frame = 0;
+				return;
+			}
+			// Cap the step so a suspended tab resumes without jumping.
+			const elapsed = Math.max(0, Math.min(now - last, 32));
+			last = now;
+			const blend = 1 - Math.exp(-elapsed / 95);
+			pointer = { x: pointer.x + dx * blend, y: pointer.y + dy * blend };
+			frame = requestAnimationFrame(update);
+		}
+		function reset() {
+			aim(0, 0);
+		}
+		document.documentElement.addEventListener('pointerenter', move);
+		window.addEventListener('pointermove', move, { passive: true });
+		document.documentElement.addEventListener('pointerleave', reset);
+		window.addEventListener('blur', reset);
+		return () => {
+			document.documentElement.removeEventListener('pointerenter', move);
+			window.removeEventListener('pointermove', move);
+			document.documentElement.removeEventListener('pointerleave', reset);
+			window.removeEventListener('blur', reset);
+			cancelAnimationFrame(frame);
+			pointer = { x: 0, y: 0 };
+		};
+	}
+	function renderFrame() {
+		if (!model || !ready || !width) return;
+		model.draw(
+			view,
+			width,
+			burst,
+			innerWidth.current ?? width,
+			innerHeight.current ?? width,
+			wide,
+			pointer
+		);
 	}
 </script>
 
 <svelte:head>
-	<link rel="preload" as="image" href={poster} fetchpriority="high" />
+	<link rel="preload" as="image" href={poster} media="(min-width: 64rem)" fetchpriority="high" />
 </svelte:head>
 
 <figure
-	aria-label={`Playground snippet: ${lesson.filename}`}
-	class="@container relative mx-auto aspect-square w-full max-w-[84svh] min-w-0 max-lg:max-w-[min(80vw,40svh)]"
+	aria-label={config
+		? 'Bundler configuration'
+		: particles
+			? 'Particle simulation source'
+			: 'IPv6 example'}
+	class="@container relative mx-auto aspect-square w-full max-w-[84svh] min-w-0"
+	style:transform={`translateX(calc(-1 * ${center} * min(19.32vw,19.78rem)))`}
 	bind:clientWidth={width}
-	style:--offset={offset}
 >
 	<div
 		class="pointer-events-none absolute inset-0 origin-[50%_35%]"
-		style:opacity={1 - fade}
-		style:transform={`scale(${zoom})`}
 		hidden={fade === 1}
+		style:opacity={(1 - fade) * (1 - phase(burst, 0, 0.1))}
+		style:transform={`scale(${zoom})`}
 	>
 		<TerminalBase shadow={view.shadow} />
-		<img
-			src={poster}
-			alt="Vintage desktop computer"
-			class="absolute inset-0 w-full"
-			hidden={ready}
-			fetchpriority="high"
-		/>
-		<canvas
-			class="absolute inset-0 w-full"
-			hidden={!ready}
+	</div>
+	<canvas
+		class="pointer-events-none absolute top-1/2 left-1/2 origin-[50%_35%] -translate-1/2"
+		style:width={wide ? '100vw' : '100%'}
+		style:height={wide ? '100dvh' : '100%'}
+		style:opacity={1 - fade}
+		style:transform={`scale(${zoom})`}
+		hidden={!live}
+		aria-hidden="true"
+		{@attach mount}
+		{@attach trackPointer}
+		{@attach renderFrame}
+	></canvas>
+	<div
+		class="absolute inset-0"
+		style:transform={burst
+			? `translate(${panel.x * 100}vw,${panel.y * 100}dvh) rotate(${panel.angle}rad) scale(${panel.scale})`
+			: undefined}
+	>
+		<div
+			class="pointer-events-none absolute inset-0 origin-[50%_35%]"
+			style:opacity={1 - fade}
+			style:transform={`scale(${zoom})`}
+			hidden={fade === 1}
+		>
+			<img
+				src={poster}
+				alt="Vintage desktop computer"
+				class="absolute inset-0 w-full"
+				hidden={live}
+				loading="lazy"
+				fetchpriority="high"
+			/>
+		</div>
+		<svg
 			aria-hidden="true"
-			{@attach mount}
-			{@attach renderFrame}
-		></canvas>
-		<div class="absolute inset-0 origin-top-left" style:transform={view.transform}>
-			<DiskDrive status={compilation.status} />
+			viewBox="0 0 1254 1254"
+			preserveAspectRatio="none"
+			class="pointer-events-none absolute overflow-visible"
+			style:left={`calc(${expand} * (50% - ${offset}))`}
+			style:top={`calc(${expand} * (50% - 50dvh))`}
+			style:width={`calc(${100 * scale}% + ${expand * 50}vw)`}
+			style:height={`calc(${100 * scale}% + ${expand * 100}dvh)`}
+		>
+			<defs>
+				<path id="{id}-glass" d={glassPath(view, zoom, expand)} />
+				<pattern id="{id}-grain" patternUnits="userSpaceOnUse" width="96" height="96">
+					<image href={grain} width="96" height="96" />
+				</pattern>
+			</defs>
+			<use href="#{id}-glass" class="fill-editor-paper stroke-key" stroke-width={4 * (1 - fade)} />
+			{#if fade < 1}
+				<use href="#{id}-glass" fill="url(#{id}-grain)" opacity={0.045 * (1 - fade)} />
+			{/if}
+		</svg>
+		<div
+			inert={expand < 0.98}
+			style:--reveal={reveal}
+			style:--gutter={expand}
+			style:--text-code--line-height={1.25 + expand * 0.3}
+			style:--text-code={`calc(${1.6 * scale}cqw + ${expand} * ${config ? 'clamp(1rem,min(1.58vw,3dvh),1.85rem)' : 'clamp(1rem,min(1.36vw,2.6dvh),1.75rem)'})`}
+			style:transform={editorTransform}
+			style:left={`calc(${originX}% + ${expand} * (50% - ${offset} + .6vw))`}
+			style:top={`calc(${originY}% + ${expand} * (50% - 50dvh + 0.5rem))`}
+			style:width={`calc((${43.7 * screen.a * zoom * scale}% + ${expand * 48.4}vw) / ${stretchX})`}
+			style:height={`calc((${36 * screen.d * zoom * scale}% + ${expand} * (100dvh - 1rem)) / ${stretchY})`}
+			class="terminal-screen absolute flex origin-top-left flex-col overflow-hidden text-code text-key"
+		>
+			{#if config}
+				{@render config()}
+			{:else if particles}
+				<ParticleSource {example} />
+			{:else}
+				<AddressSource bind:address />
+			{/if}
 		</div>
 	</div>
-	<svg
-		aria-hidden="true"
-		viewBox="0 0 1254 1254"
-		preserveAspectRatio="none"
-		class="pointer-events-none absolute overflow-visible"
-		style:left={`calc(${expand} * (50% - ${offset}))`}
-		style:top={`calc(${expand} * (50% - 50dvh))`}
-		style:width={`calc(${100 * scale}% + ${expand * 50}vw)`}
-		style:height={`calc(${100 * scale}% + ${expand * 100}dvh)`}
-	>
-		<defs>
-			<path id="{id}-glass" d={glassPath(view, zoom, expand)} />
-			<pattern id="{id}-grain" patternUnits="userSpaceOnUse" width="96" height="96">
-				<image href={grain} width="96" height="96" />
-			</pattern>
-		</defs>
-		<use href="#{id}-glass" class="fill-editor-paper stroke-key" stroke-width={4 * (1 - fade)} />
-		{#if fade < 1}
-			<use href="#{id}-glass" fill="url(#{id}-grain)" opacity={0.045 * (1 - fade)} />
-		{/if}
-	</svg>
-	<ExampleTabs group={expand > 0.98 ? group : undefined}>
-		{#key lesson}
-			<div
-				style:--text-code--line-height={1.31 + expand * 0.24}
-				style:view-transition-name="playground-source"
-				style:--open={expand}
-				style:--text-code={`calc(${(lesson.driver ? 2.24 : 2.52) * scale}cqw + ${expand} * clamp(1rem,min(1.58vw,3dvh),1.85rem))`}
-				style:transform={editorTransform}
-				style:left={`calc(${originX}% + ${expand} * (50% - ${offset} + 3vw) - ${gutter * 2.4}vw)`}
-				style:top={`calc(${originY}% + ${expand} * (50% - 50dvh + 4.5rem))`}
-				style:width={`calc(${43.7 * (1 - expand)}% + ${expand * 46 + gutter * 2.4}vw)`}
-				style:height={`calc(${36 * (1 - expand)}% + ${expand} * (100dvh - 5.5rem))`}
-				class="terminal-screen group absolute flex origin-top-left flex-col overflow-hidden pb-[calc(2.75rem*var(--open))] text-code text-key focus-within:pb-[max(5cqw,2.75rem*var(--open))]"
-			>
-				<div class="min-h-0 flex-1" style:--gutter={gutter} {@attach runShortcut}>
-					<!-- The highlighted textarea keeps native hit testing on tilted lines. -->
-
-					<CodeEditor
-						bind:value={lesson.code}
-						language={lesson.driver ? 'rust' : 'typescript'}
-						label={`${lesson.filename} editor`}
-						enhancement="none"
-						onchange={actions.resetMessage}
-						class="[&_[data-line-numbers]]:w-[1.5vw] [&_[data-line-numbers]]:translate-x-[calc((var(--gutter)-1)*100%)] [&_[data-line-numbers]]:pr-0 [&_[data-line-numbers]]:opacity-[calc(var(--gutter)*0.63)] [&_pre]:pr-0! [&_pre]:pl-[calc(var(--gutter)*2.4vw)]! [&_textarea]:pr-0! [&_textarea]:pl-[calc(var(--gutter)*2.4vw)]!"
-					/>
-				</div>
-				{#if compilation.status !== 'idle'}
-					<div
-						id={id + lesson.filename}
-						class="relative mt-[0.35cqw] flex max-h-[45%] shrink-0 border-t border-ink-outline pt-[0.6cqw] pr-6 [&_pre]:p-0 [&_pre]:wrap-anywhere [&>section]:w-full"
-					>
-						<ExecutionOutput {compilation} />
-						<Button
-							onmousedown={control.onmousedown}
-							aria-label="Close output"
-							title="Close output"
-							variant="ghost"
-							size="icon"
-							class="absolute top-1/2 right-0 size-6 -translate-y-1/2"
-							onclick={compilation.clear}
-						>
-							<X class="size-4" aria-hidden="true" />
-						</Button>
-					</div>
-				{/if}
-				<span role="status" class={actions.copied ? 'sr-only' : 'font-code'}>{actions.message}</span
-				>
-				<div
-					style:--tools={phase(expand, 0.5, 0.94)}
-					class="pointer-events-none absolute right-0 bottom-0 flex gap-2 opacity-(--tools) group-focus-within:pointer-events-auto group-focus-within:opacity-100 [&_button]:text-key [&_button]:hover:bg-key/10"
-					style:pointer-events={expand <= 0.5 ? undefined : 'auto'}
-				>
-					<Button
-						{...control}
-						aria-label="Copy snippet code"
-						title={actions.copied ? 'Copied' : 'Copy snippet code'}
-						onclick={actions.copy}
-					>
-						{#if actions.copied}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
-					</Button>
-					<Button
-						{...control}
-						aria-label="Open in playground"
-						title="Open in playground"
-						disabled={actions.opening}
-						onclick={actions.openPlayground}
-					>
-						<ArrowUpRight aria-hidden="true" />
-					</Button>
-					<Button
-						{...control}
-						aria-label="Run snippet"
-						aria-keyshortcuts="Control+Enter Meta+Enter"
-						title="Run snippet (⌘/Ctrl + Enter)"
-						aria-controls={compilation.status === 'idle' ? undefined : id + lesson.filename}
-						loading={compilation.pending}
-						onclick={actions.run}
-					>
-						{#if !compilation.pending}<Play aria-hidden="true" class="fill-current" />{/if}
-					</Button>
-				</div>
-			</div>
-		{/key}</ExampleTabs
-	>
 </figure>

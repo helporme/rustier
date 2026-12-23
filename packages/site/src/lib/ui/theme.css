@@ -106,6 +106,7 @@
 	--color-ivory: #fff7e1;
 	--color-print: #353432;
 	--color-key: #1b1c1a;
+	--color-black: #000;
 	--color-signal: #ff5705;
 	--animate-eject: eject 420ms ease-out;
 	@keyframes eject {

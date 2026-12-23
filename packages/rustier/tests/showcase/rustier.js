@@ -16,8 +16,30 @@ export const words = text => rs`let s: String = ${text}; s.split_whitespace().co
 export const uppercase = text => rs`let s: String = ${text}; s.to_uppercase()`
 export const output = size => rs`let n: f64 = ${size}; "x".repeat(n as usize)`
 export const sum = input => rs`
+  let values: Vec<f64> = ${input};
+  values.iter().sum::<f64>()
+`
+// The fixture is a JS-owned Float64Array, not a Rustier buffer. Include
+// the indexed copy into owned Rust storage, as well as the sum.
+export const typed = input => rs`
   let x: JsValue = ${input};
-  Ok(x.to::<Vec<f64>>()?.iter().sum::<f64>())
+  let length: u32 = ${input.length};
+  let values = rustier::buffer::read_array::<f64>(&x, 0..length)?;
+  Ok(std::hint::black_box(values).iter().sum::<f64>())
+`
+export const point = input => rs`
+  #[derive(Js)]
+  struct Point { x: f64, y: f64 }
+
+  let p: Point = ${input};
+  p.x + 2. * p.y
+`
+export const points = input => rs`
+  #[derive(Js)]
+  struct Point { x: f64, y: f64 }
+
+  let points: Vec<Point> = ${input};
+  std::hint::black_box(points).iter().map(|p| p.x + 2. * p.y).sum::<f64>()
 `
 export const invoke = callback => rs`let cb: JsValue = ${callback}; js!(f64; return @{cb}(41))`
 export const read = object => rs`let obj: JsValue = ${object}; js!(f64; return @{obj}.x)`

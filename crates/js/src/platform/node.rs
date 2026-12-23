@@ -24,14 +24,23 @@ pub trait JsValueExt: Sealed {
     /// Calls `f` with the environment and a local handle to this value.
     ///
     /// The handle scope closes when `f` returns. Do not use the raw
-    /// `napi_value` outside the closure. To retain it, create a
-    /// [`JsValue`] with [`from_napi_value`](Self::from_napi_value).
+    /// `napi_value` outside the closure. To keep this value, clone the
+    /// [`JsValue`]. To retain a different value returned by Node-API, use
+    /// [`from_napi_value`](Self::from_napi_value) inside the closure.
+    ///
+    /// # Panics
+    ///
+    /// Panics if Node-API cannot open the scope or retrieve the value.
     fn with_napi_value<R>(&self, f: impl FnOnce(napi_env, napi_value) -> R) -> R;
 
     /// Creates an owned handle to a Node-API value.
     ///
     /// The new handle keeps the value alive after the current handle
     /// scope closes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if Node-API cannot create the reference.
     ///
     /// # Safety
     ///

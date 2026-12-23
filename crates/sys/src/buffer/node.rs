@@ -152,7 +152,11 @@ impl JsBuffer {
         .map_err(Into::into)
     }
 
-    #[doc(hidden)]
+    /// Consumes the buffer and returns its typed array without copying.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `env` does not own the array.
     pub fn into_js_handle(self, env: JsEnv) -> Result<JsValue, JsHandleError> {
         self.check_env(env)?;
         Ok(self.value)
@@ -232,6 +236,8 @@ impl JsBuffer {
     }
 }
 impl LocalValue<'_> {
+    /// Calls `read` with a snapshot of a `Uint8Array` result, or returns
+    /// `None` if the value is not a readable byte array.
     pub fn with_result<T>(self, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
         let (kind, len, data, _) = typed_array_info(self.env(), self.raw)?;
         if kind != Native::uint8_array || len > isize::MAX as usize {

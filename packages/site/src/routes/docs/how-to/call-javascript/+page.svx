@@ -38,4 +38,4 @@ console.log(answer) // 42
 
 ## Call from a dependency crate
 
-On versions with the explicit environment API (added after 0.1.2), import `env` alongside `rs` and interpolate `${env}` where a Rust function expects `rustier::JsEnv`. In a dependency crate, `rustier::js!` constructs a deferred call; execute it with `.at(env)`. For instance, `rustier::js!(return 10).at(env)` returns a `Result` you can propagate to the caller.
+Import `env` alongside `rs` and interpolate `${env}` where a Rust function expects `rustier::JsEnv`. In a dependency crate, `rustier::js!` constructs a deferred call; execute it with `.at(env)`. For instance, `rustier::js!(return 10).at(env)` returns a `Result` you can propagate to the caller.

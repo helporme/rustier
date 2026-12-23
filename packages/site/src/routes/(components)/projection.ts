@@ -1,6 +1,19 @@
 // Coordinates are measured on the square cabinet illustration. Undo its
 // two slopes to obtain a flat front in model space (positive Y up).
 export const size = 1254;
+// The front mesh and its live DOM screen share a pivot at the cabinet origin.
+export type PointerOffset = { x: number; y: number };
+
+export function panelPose(burst: number, pointer: PointerOffset) {
+	const t = phase(burst, 0, 0.92);
+	const arc = Math.sin(Math.PI * t);
+	return {
+		x: (-0.393 + pointer.x * 0.012) * t,
+		y: (-0.25 + pointer.y * 0.018) * t - arc * 0.085,
+		angle: (-0.16 + pointer.x * 0.025) * t - arc * 0.22,
+		scale: 1 - 0.47 * t + arc * 0.1
+	};
+}
 export function front(u: number, v: number) {
 	return [(u + 0.041 * v - 510) * 1.075, (585 + 0.088 * u - v) * 1.012, 0];
 }

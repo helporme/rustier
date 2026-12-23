@@ -145,18 +145,21 @@ impl JsValue {
     /// Copies the string into a new [`String`], or returns `None` for
     /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
-        if self.type_of() != JsValueType::String {
-            return None;
-        }
-
         Some(
             String::from_utf8(self.string_bytes().ok()?)
                 .expect("JavaScript encoder returned invalid UTF-8"),
         )
     }
 
-    #[doc(hidden)]
+    /// Copies a JavaScript string into a vector of UTF-8 bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value is not a string or encoding fails.
     pub fn string_bytes(&self) -> Result<Vec<u8>, crate::JsHandleError> {
+        if self.type_of() != JsValueType::String {
+            return Err(crate::JsHandleError::Message("expected a string"));
+        }
         let units = unsafe { __rustier_js_buffer_length(self.0) } as usize;
         let mut bytes = Vec::new();
         // A UTF-16 code unit needs at most three UTF-8 bytes, including
@@ -183,10 +186,15 @@ impl JsValue {
         Ok(bytes)
     }
 
-    #[doc(hidden)]
+    /// Copies the bytes of a `Uint8Array` produced by a generated adapter.
+    ///
+    /// This expects a result buffer, not an arbitrary JavaScript object.
+    /// Returns `None` if storage for the copy cannot be allocated.
     pub fn result_bytes(&self) -> Option<Vec<u8>> {
         let length = unsafe { __rustier_js_buffer_length(self.0) } as usize;
-        let mut bytes = vec![0; length];
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(length).ok()?;
+        bytes.resize(length, 0);
 
         unsafe {
             __rustier_js_buffer_copy(self.0, bytes.as_mut_ptr(), bytes.len());

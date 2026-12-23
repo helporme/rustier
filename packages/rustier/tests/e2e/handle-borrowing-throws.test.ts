@@ -32,7 +32,7 @@ test('string slices report diagnostics and throw', () => {
 })
 
 test('shared handle references report diagnostics and throw', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
   const invalid = () => rs`let shared: &handy_crate::Message = ${message}; shared`
   const error = diagnostics.find(message => message.includes('let shared: &handy_crate::Message'))
 
@@ -42,7 +42,7 @@ test('shared handle references report diagnostics and throw', () => {
 })
 
 test('mutable handle references report diagnostics and throw', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
   const invalid = () => rs`let mutable: &mut handy_crate::Message = ${message}; mutable`
   const error = diagnostics.find(message => message.includes('let mutable: &mut handy_crate::Message'))
 
@@ -55,13 +55,13 @@ test('nested references report diagnostics and throw', () => {
   const invalid = () => rs`vec!["Hello"]`
   const error = diagnostics.find(message => message.includes('rs`vec!["Hello"]`'))
 
-  expect(error).toMatch(/^E0308/)
-  expect(error).toContain('JsValue')
+  expect(error).toMatch(/^E0277/)
+  expect(error).toContain('does not implement `Js`')
   expect(invalid).toThrow(error)
 })
 
 test('multiple shared borrows work and conflicting borrows throw without deadlocking', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
 
   expect(rs`
     let first: &handy_crate::Message = ${message};
@@ -77,8 +77,8 @@ test('multiple shared borrows work and conflicting borrows throw without deadloc
 })
 
 test('reentrant calls cannot move a borrowed value and release locks after returning', () => {
-  const message = rs`handy_crate::Message("Hello")`
-  const take = () => rs`let value: handy_crate::Message = ${message}; value.0.to_owned()`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
+  const take = () => rs`let value: handy_crate::Message = take(${message})?; value.0.to_owned()`
   let calls = 0
   const callback = () => {
     calls++

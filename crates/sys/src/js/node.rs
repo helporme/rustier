@@ -440,10 +440,12 @@ impl JsValue {
 }
 
 impl LocalValue<'_> {
+    /// Returns the array length if Node-API recognizes this value as an array.
     pub fn array_length(self) -> Option<u32> {
         try_call(|out| unsafe { napi_sys::napi_get_array_length(self.env(), self.raw, out) }).ok()
     }
 
+    /// Borrows `value` in a new scope for the duration of `read`.
     pub fn with<T>(value: &JsValue, read: impl FnOnce(LocalValue<'_>) -> T) -> T {
         HandleScope::with(value.env, |scope| {
             read(LocalValue {
@@ -453,6 +455,8 @@ impl LocalValue<'_> {
         })
     }
 
+    /// Calls `read` with the indexed property at `index`. Returns an
+    /// error if property access fails, including when a getter throws.
     pub fn with_element<T>(
         self,
         index: u32,
@@ -464,18 +468,22 @@ impl LocalValue<'_> {
         Ok(read(LocalValue { raw, ..self }))
     }
 
+    /// Retains the value beyond the current scope.
     pub fn own(self) -> JsValue {
         unsafe { JsValue::from_napi_value(self.raw as usize, self.scope.env) }
     }
 
+    /// Returns the number, or `None` for other types.
     pub fn as_f64(self) -> Option<f64> {
         try_call(|out| unsafe { napi_get_value_double(self.env(), self.raw, out) }).ok()
     }
 
+    /// Returns the boolean, or `None` for other types.
     pub fn as_bool(self) -> Option<bool> {
         try_call(|out| unsafe { napi_get_value_bool(self.env(), self.raw, out) }).ok()
     }
 
+    /// Returns the bigint if it fits in an `i64`.
     pub fn as_i64(self) -> Option<i64> {
         let mut result = 0;
         let mut lossless = false;
@@ -485,6 +493,7 @@ impl LocalValue<'_> {
         (status == Status::napi_ok && lossless).then_some(result)
     }
 
+    /// Returns the bigint if it fits in a `u64`.
     pub fn as_u64(self) -> Option<u64> {
         let mut result = 0;
         let mut lossless = false;
@@ -515,15 +524,18 @@ impl LocalValue<'_> {
         })
     }
 
+    /// Returns the bigint if it fits in an `i128`.
     pub fn as_i128(self) -> Option<i128> {
         super::signed_bigint(self.bigint_parts()?)
     }
 
+    /// Returns the bigint if it fits in a `u128`.
     pub fn as_u128(self) -> Option<u128> {
         let (negative, magnitude) = self.bigint_parts()?;
         (!negative).then_some(magnitude)
     }
 
+    /// Copies a string into Rust, or returns `None` for other types.
     pub fn string(self) -> Option<String> {
         let length = try_call(|out| unsafe {
             napi_get_value_string_utf8(self.env(), self.raw, ptr::null_mut(), 0, out)

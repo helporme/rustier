@@ -1,5 +1,5 @@
 import { EXECUTION_CONSOLE, type ExecutionMessage } from './execution-protocol';
-import type { BuildResult } from './build.remote';
+import { importBuild, type CompiledModule } from './import-build';
 
 const send = (message: ExecutionMessage) => self.postMessage(message);
 
@@ -18,13 +18,7 @@ function format(value: unknown): string {
 }
 
 // User code runs off the UI thread and is terminated after each run or on timeout.
-self.onmessage = async ({ data }: MessageEvent<Extract<BuildResult, { type: 'ok' }>>) => {
-	const urls: string[] = [];
-	const url = (part: BlobPart, type = 'text/javascript') => {
-		const created = URL.createObjectURL(new Blob([part], { type }));
-		urls.push(created);
-		return created;
-	};
+self.onmessage = async ({ data }: MessageEvent<CompiledModule>) => {
 	const output = Object.create(console) as Console;
 	for (const level of ['log', 'info', 'debug', 'warn', 'error', 'dir', 'trace'] as const) {
 		output[level] = (...values: unknown[]) =>
@@ -36,16 +30,9 @@ self.onmessage = async ({ data }: MessageEvent<Extract<BuildResult, { type: 'ok'
 	Object.assign(globalThis, { [EXECUTION_CONSOLE]: output });
 
 	try {
-		const binary = url(data.wasm, 'application/wasm');
-		const wasmModule = url(`export default ${JSON.stringify(binary)};`);
-		const bundle = url(
-			data.bundle.replaceAll(JSON.stringify(data.wasmModuleId), JSON.stringify(wasmModule))
-		);
-		await import(/* @vite-ignore */ bundle);
+		await importBuild(data);
 		send({ type: 'done' });
 	} catch (cause) {
 		send({ type: 'error', message: format(cause) });
-	} finally {
-		urls.forEach((created) => URL.revokeObjectURL(created));
 	}
 };

@@ -2,6 +2,7 @@
 //@ no_diagnostics
 //@ run
 
+import assert from 'node:assert/strict'
 import { bench, describe } from 'vitest'
 import { buffer, free, rs } from 'rustier'
 import { timing } from '../../bench'
@@ -27,16 +28,35 @@ for (const size of [1, 4, 16, 64, 256, 1024, 16384]) {
       for i in 0..n { sum += js!(u32; return @{array.clone()}[@{i}])?; }
       Ok(sum)
     `, timing)
-    bench('Array → Vec', () => rs`
+    const sum = () => rs`
+      let values: Vec<u32> = ${input};
+      values.iter().sum::<u32>()
+    `
+    const expected = size * (size - 1) / 2
+    assert.equal(sum(), expected)
+    bench('Array → Vec', sum, timing)
+    bench('Array → Vec (explicit JsValue)', () => rs`
       let value: JsValue = ${input};
       Ok(value.to::<Vec<u32>>()?.iter().sum::<u32>())
     `, timing)
+    let handle
+    const borrow = () => rs`
+      let values: &Vec<u32> = ${handle};
+      values.iter().sum::<u32>()
+    `
+    bench('Preloaded Rust handle', borrow, {
+      ...timing,
+      setup() {
+        handle = rs`let values: Vec<u32> = ${input}; values.into_handle()`
+        assert.equal(borrow(), expected)
+      },
+      teardown() { rs`take::<Vec<u32>>(${handle}).map(drop)` },
+    })
     if (rs`cfg!(not(target_family = "wasm"))` || 'toResizableBuffer' in WebAssembly.Memory.prototype) {
       let words
       bench('Preloaded buffer', () => rs`
-        let value: JsValue = ${words};
-        let b = value.to::<JsBuffer<u32>>()?;
-        Ok(unsafe { b.as_slice() }.iter().sum::<u32>())
+        let b: JsBuffer<u32> = ${words};
+        unsafe { b.as_slice() }.iter().sum::<u32>()
       `, {
         ...timing,
         setup() {

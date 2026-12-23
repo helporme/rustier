@@ -352,7 +352,7 @@ fn numeric_record_list(fields: &[(String, Repr)]) -> Option<impl FragmentOnce> {
                 let key = js_key(key);
                 frag!(
                     view.set{kind}(base + {offset}, __rustier_scalar.{ty}.convert(
-                        !descriptor && Object.prototype.hasOwnProperty.call(value, {&key})
+                        !descriptor && Object.hasOwn(value, {&key})
                             ? value[{&key}] : __rustier_own(value, {&key})
                     ), true);@
                 )

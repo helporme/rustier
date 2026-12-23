@@ -2,12 +2,15 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_6b10b8d16ff65958eac3f78846d7cfadcebfd24401f3334d6d91204d0d74bd56(
+pub unsafe extern "C" fn __rustier_70b85e25bc87997382be33e971c76a0fcab03cdbc7458c46654d3e10c5f52159(
 	__rustier_raw_0: f64
-)->usize {
+)->u32 {
 let __rustier_handle_0= __rustier_raw_0;
 
 let __rustier_output ={
+let __rustier_env = ::rustier::JsEnv::from(
+	__rustier_bridge::env()
+);
 #[allow(
 	unused_imports
 )]
@@ -24,13 +27,31 @@ let __rustier_output =(|| -> _ {
 
     let mut value = std::vec::Vec::<u32>::new();
     value.push(__rustier_arg_0);
-    value
+    Rs::from(value)
 
 })();
-__rustier_bridge::RustHandle::new(
-	__rustier_output
-).into_raw()
+::rustier::JsValue::from(
+	__rustier_env,__rustier_output
+).map_err(
+	|error| __rustier_bridge::TransportError::Dynamic(
+		error.to_string()
+	)
+)
 };
 
-__rustier_output
+let __rustier_output = match __rustier_output{
+	Ok(
+		value
+	)=> value, Err(
+		error
+	)=>{
+		__rustier_bridge::set_error(
+			error
+		);
+		return ::std::default::Default::default();
+	}
+};
+__rustier_bridge::into_raw(
+	__rustier_output.into()
+)
 }

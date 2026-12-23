@@ -1,7 +1,7 @@
 //! Analysis running on macros to derive it's input/output types.
 
 use ra_ap_hir_def::builtin_type::{BuiltinFloat, BuiltinInt, BuiltinType, BuiltinUint};
-use ra_ap_hir_ty::next_solver::{GenericArgKind, Ty, TyKind};
+use ra_ap_hir_ty::next_solver::{Ty, TyKind};
 
 use super::{BigIntType, HandleBorrow, RsType};
 use crate::{db::Db, ir::rs::RsProgram};
@@ -16,17 +16,15 @@ pub use js_macros::{Repr, Signature};
 
 fn classify_type(db: &dyn Db, program: RsProgram, ty: Ty<'_>) -> RsType {
     if let Some((inner, _, mutability)) = ty.as_reference() {
-        return match classify_type(db, program, inner) {
-            RsType::RustHandle {
-                borrow: HandleBorrow::Owned,
-            } => RsType::RustHandle {
-                borrow: if mutability.is_mut() {
-                    HandleBorrow::Mutable
-                } else {
-                    HandleBorrow::Shared
-                },
+        if matches!(inner.inner().internee, TyKind::Str | TyKind::Slice(_)) {
+            return RsType::JsValue;
+        }
+        return RsType::RustHandle {
+            borrow: if mutability.is_mut() {
+                HandleBorrow::Mutable
+            } else {
+                HandleBorrow::Shared
             },
-            _ => RsType::JsValue,
         };
     }
 
@@ -64,29 +62,16 @@ fn classify_type(db: &dyn Db, program: RsProgram, ty: Ty<'_>) -> RsType {
             Some(BuiltinType::Uint(BuiltinUint::U128)) => RsType::BigInt(BigIntType::U128),
             Some(BuiltinType::Float(BuiltinFloat::F32)) => RsType::F32,
             Some(BuiltinType::Float(BuiltinFloat::F64)) => RsType::F64,
-            _ => classify_owned_handle(db, program, ty),
+            _ if ty.references_non_lt_error()
+                || matches!(
+                    ty.inner().internee,
+                    TyKind::Never | TyKind::Str | TyKind::Slice(_)
+                )
+                || program.is_js_value(db, ty) =>
+            {
+                RsType::JsValue
+            }
+            _ => RsType::Convert,
         }
-    }
-}
-
-fn classify_owned_handle(db: &dyn Db, program: RsProgram, ty: Ty<'_>) -> RsType {
-    if ty.references_non_lt_error()
-        || ty
-            .walk()
-            .any(|arg| matches!(arg.kind(), GenericArgKind::Lifetime(_)))
-        || matches!(
-            ty.inner().internee,
-            TyKind::Never | TyKind::Str | TyKind::Slice(_)
-        )
-    {
-        return RsType::JsValue;
-    }
-
-    if program.is_js_value(db, ty) {
-        return RsType::JsValue;
-    }
-
-    RsType::RustHandle {
-        borrow: HandleBorrow::Owned,
     }
 }

@@ -2,11 +2,22 @@ use rustier_sys::js as js_imp;
 
 /// A handle to the environment in which JavaScript runs.
 ///
-/// Copying this handle neither creates a new environment nor keeps the
-/// current one alive. Use it on the thread that owns the environment.
-/// Values from different environments cannot be used in the same call.
+/// Obtain it from [`JsValue::env`](crate::JsValue::env) or accept it from
+/// the caller. All values in a call must belong to the same environment.
+///
+/// Copying a `JsEnv` does not keep the environment alive. Use it only on
+/// the thread that owns the environment.
 ///
 /// # Examples
+///
+/// In an `rs` template, interpolate `env` from the `rustier` package to
+/// pass the current environment to a Rust function:
+///
+/// ```js
+/// import { env, rs } from 'rustier'
+///
+/// const point = rs`my_crate::point(${env}, 3, 7)`
+/// ```
 ///
 /// Creating a value in the same environment as another value:
 ///

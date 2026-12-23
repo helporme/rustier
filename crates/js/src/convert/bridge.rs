@@ -1,6 +1,6 @@
 //! Argument lists, adapter selection, and storage for a synchronous call.
 
-use super::{Decoder, Destination, Encoder, Js, Repr, Result, add};
+use super::{Decoder, Destination, Encoder, Js, Repr, Result, Source, add};
 #[cfg(target_family = "wasm")]
 use super::{Owners, encode_value};
 use crate::{JsEnv, JsError, JsValue};
@@ -11,8 +11,10 @@ use std::{any::TypeId, marker::PhantomData};
 pub(super) const INLINE_INPUT: usize = 64;
 
 #[cfg(target_family = "wasm")]
+/// An index in the current WebAssembly instance's JavaScript value table.
 pub type Slot = u32;
 #[cfg(not(target_family = "wasm"))]
+/// A local Node-API value valid for the duration of a call.
 pub type Slot = rustier_sys::abi::napi_sys::napi_value;
 
 #[cfg(target_family = "wasm")]
@@ -20,11 +22,17 @@ type Roots<'a> = &'a mut [Option<JsValue>];
 #[cfg(not(target_family = "wasm"))]
 type Roots<'a> = &'a HandleScope;
 
+/// Decodes one scalar and advances `bytes` past it on success.
+///
+/// # Errors
+///
+/// Returns the decoding error without advancing `bytes` if the input is
+/// truncated or invalid for `T`.
 #[inline(always)]
 pub fn scalar<T: Js>(bytes: &mut &[u8]) -> Result<T> {
-    let mut input = Decoder::Bytes(bytes);
+    let mut input = Decoder::bytes(bytes);
     let value = T::decode(&mut input)?;
-    let Decoder::Bytes(rest) = input else {
+    let Source::Bytes(rest) = input.0 else {
         unreachable!()
     };
     *bytes = rest;
@@ -35,16 +43,24 @@ pub fn scalar<T: Js>(bytes: &mut &[u8]) -> Result<T> {
 type LocalCall<I> = for<'a> unsafe fn(JsEnv, &'a HandleScope, &[I]) -> Result<Reply<'a>>;
 
 #[cfg(not(target_family = "wasm"))]
+/// A generated Node.js call selected for a particular argument and result signature.
 pub enum Adapter {
+    /// Pass each argument as a local Node-API handle.
     Values(LocalCall<Slot>),
+    /// Pass the encoded argument bytes.
     Bytes(LocalCall<u8>),
 }
 
 #[cfg(not(target_family = "wasm"))]
+/// The result of a Node.js call, valid in the caller's handle scope.
 pub enum Reply<'a> {
+    /// The call completed without a return value.
     Written,
+    /// A JavaScript value to convert directly.
     Value(LocalValue<'a>),
+    /// A typed array containing the encoded result.
     Buffer(LocalValue<'a>),
+    /// The numeric index of a unit enum variant.
     Index(LocalValue<'a>),
 }
 
@@ -54,31 +70,41 @@ impl Reply<'_> {
     fn decode<T: Js>(self) -> Result<T> {
         use super::primitives::FromLocal;
         match self {
-            Self::Written => T::decode(&mut Decoder::Bytes(&[])),
+            Self::Written => T::decode(&mut Decoder::bytes(&[])),
             Self::Value(value) => T::from_local(value),
             Self::Index(value) => {
-                T::decode(&mut Decoder::Bytes(&u32::from_local(value)?.to_le_bytes()))
+                T::decode(&mut Decoder::bytes(&u32::from_local(value)?.to_le_bytes()))
             }
             Self::Buffer(value) => value
-                .with_result(|bytes| T::decode(&mut Decoder::Bytes(bytes)))
+                .with_result(|bytes| T::decode(&mut Decoder::bytes(bytes)))
                 .ok_or_else(|| JsError::new("expected a result buffer"))?,
         }
     }
 }
 
 #[cfg(target_family = "wasm")]
+/// A generated WebAssembly call selected for a particular argument and result signature.
 pub enum Adapter {
+    /// Return the result directly as scalar bits.
     Scalars(unsafe fn(&[u8]) -> Result<u64>),
+    /// Pass arguments as indices in the value table.
     Values(unsafe fn(JsEnv, &[Slot]) -> Result<Reply>),
+    /// Pass encoded arguments and a destination for the result.
     Bytes(unsafe fn(JsEnv, &[u8], &mut [u8]) -> Result<Reply>),
 }
 
 #[cfg(target_family = "wasm")]
+/// The result of a call from WebAssembly to JavaScript.
 pub enum Reply {
+    /// A JavaScript value to convert directly.
     Value(JsValue),
+    /// The result fills the supplied destination.
     Written,
+    /// The result occupies the first `n` bytes of the destination.
     Prefix(usize),
+    /// A JavaScript string to decode as UTF-8.
     Text(JsValue),
+    /// A typed array containing the encoded result.
     Buffer(JsValue),
 }
 
@@ -87,8 +113,8 @@ impl Reply {
     #[inline]
     fn decode<T: Js>(self, output: &[u8]) -> Result<T> {
         match self {
-            Self::Written => T::decode(&mut Decoder::Bytes(output)),
-            Self::Prefix(len) => T::decode(&mut Decoder::Bytes(&output[..len])),
+            Self::Written => T::decode(&mut Decoder::bytes(output)),
+            Self::Prefix(len) => T::decode(&mut Decoder::bytes(&output[..len])),
             Self::Text(value) => {
                 if TypeId::of::<T::Repr>() != TypeId::of::<String>() {
                     unreachable!()
@@ -101,7 +127,7 @@ impl Reply {
                     .as_ref()
                     .result_bytes()
                     .ok_or_else(|| JsError::new("expected a result buffer"))?;
-                T::decode(&mut Decoder::Bytes(&bytes))
+                T::decode(&mut Decoder::bytes(&bytes))
             }
         }
     }
@@ -120,7 +146,7 @@ impl<T: Js> FromText for T {
         let mut wire = Vec::with_capacity(add(4, bytes.len())?);
         wire.extend_from_slice(&len.to_le_bytes());
         wire.extend_from_slice(&bytes);
-        T::decode(&mut Decoder::Bytes(&wire))
+        T::decode(&mut Decoder::bytes(&wire))
     }
 }
 
@@ -131,11 +157,15 @@ impl FromText for String {
     }
 }
 
+/// Describes a recursive type for calls that encode its fields directly.
+///
 /// # Safety
 /// When supported, `Shape` must describe the full binary encoding, including
 /// recursive edges, and decoding must not defer user validation past getters.
 pub unsafe trait Recursive: Js {
+    /// A finite description of the type, including references back to itself.
     type Shape: 'static;
+    /// Whether this instantiation can use `Shape` instead of passing handles.
     fn supported() -> bool;
 }
 
@@ -162,12 +192,17 @@ unsafe impl<T: Recursive> Recursive for Box<T> {
 
 pub struct Probe<T>(PhantomData<fn() -> T>);
 
+/// Converts a fieldless enum between its JavaScript name and a numeric index.
+///
 /// # Safety
 /// `Names` must be the four-byte unit enum representation with the exact
 /// variant order used by `index` and `from_index`.
 pub unsafe trait UnitEnum: Js<Repr = String> {
+    /// The representation listing the JavaScript names in declaration order.
     type Names: Repr;
+    /// Returns the zero-based position of this variant.
     fn index(&self) -> u32;
+    /// Returns the variant at `index`, or an error if it does not exist.
     fn from_index(index: u32) -> Result<Self>;
 }
 
@@ -189,9 +224,9 @@ unsafe impl<T: UnitEnum> Js for Discriminant<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self> {
-        match input {
-            Decoder::Bytes(_) => T::from_index(u32::decode(input)?).map(Self),
-            Decoder::Value(_) => T::decode(input).map(Self),
+        match input.0 {
+            Source::Bytes(_) => T::from_index(u32::decode(input)?).map(Self),
+            Source::Value(_) => T::decode(input).map(Self),
         }
     }
 }
@@ -399,7 +434,7 @@ pub unsafe fn invoke<const N: usize, A: Arguments, T: Js, S: 'static, R: 'static
         Adapter::Scalars(call) => storage(A::Signature::BYTE_SIZE.unwrap(), |input| {
             with_input(env, args, input, None, |input| {
                 let raw = unsafe { call(input) }?.to_le_bytes();
-                T::decode(&mut Decoder::Bytes(&raw[..T::Repr::BYTE_SIZE.unwrap()]))
+                T::decode(&mut Decoder::bytes(&raw[..T::Repr::BYTE_SIZE.unwrap()]))
             })
         }),
         Adapter::Bytes(call) => {

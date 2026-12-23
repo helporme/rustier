@@ -106,7 +106,7 @@ impl ParsedJsMacro {
 /// assert_eq!(symbol(&a.body), symbol(&b.body));
 /// ```
 pub fn symbol(body: &str) -> String {
-    format!("__rustier_js_{}", blake3::hash(body.as_bytes()).to_hex())
+    format!("__rustier_js_{}", blakity::hash(body.as_bytes()))
 }
 
 /// Returns `true` if `body` contains a `return` with a value outside

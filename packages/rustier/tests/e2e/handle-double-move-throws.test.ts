@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { rs } from 'rustier'
 
 test('moving invalidates every alias for reads, mutations, and subsequent moves', () => {
-  const message = rs`handy_crate::Message("Hello")`
+  const message = rs`handy_crate::Message("Hello").into_handle()`
   const alias = message
   const read = () => rs`
     let message: &handy_crate::Message = ${alias};
@@ -13,7 +13,7 @@ test('moving invalidates every alias for reads, mutations, and subsequent moves'
     message.0 = "New text";
   `
   const move = () => rs`
-    let message: handy_crate::Message = ${message};
+    let message: handy_crate::Message = take(${message})?;
     message.0.to_owned()
   `
 
@@ -28,10 +28,10 @@ test('moving invalidates every alias for reads, mutations, and subsequent moves'
 })
 
 test('returning a moved value creates a live handle without reviving the old one', () => {
-  const original = rs`handy_crate::Message("Hello")`
+  const original = rs`handy_crate::Message("Hello").into_handle()`
   const transferred = rs`
-    let message: handy_crate::Message = ${original};
-    message
+    let message: handy_crate::Message = take(${original})?;
+    message.into_handle()
   `
   const read = (value: unknown) => rs`
     let message: &handy_crate::Message = ${value};
@@ -41,17 +41,17 @@ test('returning a moved value creates a live handle without reviving the old one
   expect(read(transferred)).toBe('Hello')
   expect(() => read(original)).toThrow(/moved/i)
   expect(rs`
-    let message: handy_crate::Message = ${transferred};
+    let message: handy_crate::Message = take(${transferred})?;
     message.0.to_owned()
   `).toBe('Hello')
   expect(() => read(transferred)).toThrow(/moved/i)
   expect(() => read(original)).toThrow(/moved/i)
 })
 
-test('by-value inputs invalidate handles even when the Rust type implements Copy', () => {
-  const value = rs`handy_crate::CopyValue(42)`
+test('take invalidates handles even when the Rust type implements Copy', () => {
+  const value = rs`handy_crate::CopyValue(42).into_handle()`
   const take = () => rs`
-    let value: handy_crate::CopyValue = ${value};
+    let value: handy_crate::CopyValue = take(${value})?;
     value.0
   `
 
@@ -60,11 +60,11 @@ test('by-value inputs invalidate handles even when the Rust type implements Copy
 })
 
 test('moving one allocation does not invalidate another of the same type', () => {
-  const create = () => rs`handy_crate::Message("Hello")`
+  const create = () => rs`handy_crate::Message("Hello").into_handle()`
   const first = create()
   const second = create()
 
-  rs`let value: handy_crate::Message = ${first}; drop(value);`
+  rs`let value: handy_crate::Message = take(${first})?; drop(value);`
   expect(rs`
     let value: &handy_crate::Message = ${second};
     value.0.to_owned()

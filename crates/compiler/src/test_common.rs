@@ -13,6 +13,7 @@ const RUNTIME: &str = r#"
     pub struct JsError;
     pub trait JsMacro {}
     pub trait Js { type Repr; }
+    impl Js for (i32, i32) { type Repr = Self; }
     pub enum JsValueType {}
     pub struct Rs<T>(T);
     #[macro_export]

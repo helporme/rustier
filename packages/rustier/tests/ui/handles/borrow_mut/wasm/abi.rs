@@ -60,6 +60,54 @@ __rustier_output
 #[unsafe(
 	no_mangle
 )]
+pub unsafe extern "C" fn __rustier_722125c337a8e89bc6ba6a7bc3577b1f8fa7453a9cb5b28a934e188a36895510(
+
+)->u32 {
+let __rustier_output ={
+let __rustier_env = ::rustier::JsEnv::from(
+	__rustier_bridge::env()
+);
+#[allow(
+	unused_imports
+)]
+use ::rustier::prelude::*;
+#[allow(
+	unused_imports
+)]
+use ::rustier::__private::__js_in_rs as js;
+
+let __rustier_output =(|| -> _ {
+vec![1u32].into_handle()
+})();
+::rustier::JsValue::from(
+	__rustier_env,__rustier_output
+).map_err(
+	|error| __rustier_bridge::TransportError::Dynamic(
+		error.to_string()
+	)
+)
+};
+
+let __rustier_output = match __rustier_output{
+	Ok(
+		value
+	)=> value, Err(
+		error
+	)=>{
+		__rustier_bridge::set_error(
+			error
+		);
+		return ::std::default::Default::default();
+	}
+};
+__rustier_bridge::into_raw(
+	__rustier_output.into()
+)
+}
+
+#[unsafe(
+	no_mangle
+)]
 pub unsafe extern "C" fn __rustier_89f68995cb7d68a3e203f0d8a8fc16fe90d7a3e32c19cd74ffaf9f97b3460a1f(
 	__rustier_raw_0: usize,
 	__rustier_raw_1: f64
@@ -119,31 +167,4 @@ let __rustier_output = match __rustier_output{
 	}
 };
 ()
-}
-
-#[unsafe(
-	no_mangle
-)]
-pub unsafe extern "C" fn __rustier_c9f8574ec6d3dbb2dcfc400d616a8e6de48da40f25074940e404df8ae915a4a9(
-
-)->usize {
-let __rustier_output ={
-#[allow(
-	unused_imports
-)]
-use ::rustier::prelude::*;
-#[allow(
-	unused_imports
-)]
-use ::rustier::__private::__js_in_rs as js;
-
-let __rustier_output =(|| -> _ {
-vec![1u32]
-})();
-__rustier_bridge::RustHandle::new(
-	__rustier_output
-).into_raw()
-};
-
-__rustier_output
 }

@@ -230,7 +230,8 @@ impl<'a> Product<'a> {
         });
         quote! {
             let size = #initial;
-            #(let size = #rt::__private::add(size, #sizes)?;)*
+            #(let size = size.checked_add(#sizes)
+                .ok_or_else(|| #rt::JsError::new("value too large"))?;)*
             Ok(size)
         }
     }
@@ -511,7 +512,7 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
                     let indices = (0..data.variants.len() as u32).collect::<Vec<_>>();
                     let (imp, args, where_) = generics.split_for_impl();
                     unit = quote! {
-                        unsafe impl #imp #rt::__private::UnitEnum for #ident #args #where_ {
+                        unsafe impl #imp #rt::abi::UnitEnum for #ident #args #where_ {
                             type Names = #rt::repr::UnitEnum<{stringify!(#ident)}, #repr>;
                             fn index(&self) -> u32 {
                                 match self { #(Self::#variants => #indices,)* }
@@ -560,7 +561,7 @@ pub fn expand(input: DeriveInput) -> Result<TokenStream> {
         let (imp, args, where_) = bounds.split_for_impl();
         let checks = recursion.checks;
         quote! {
-            unsafe impl #imp #rt::__private::Recursive for #ident #args #where_ {
+            unsafe impl #imp #rt::abi::Recursive for #ident #args #where_ {
                 type Shape = #shape;
                 fn supported() -> bool { #(#checks)&&* }
             }

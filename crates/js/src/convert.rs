@@ -1,4 +1,7 @@
 //! Conversions between Rust values and their JavaScript representations.
+//!
+//! See [`Js`] for the built-in conversions and [`Encoder`] for an example
+//! of implementing a custom conversion.
 
 pub use crate::repr::{Map, Repr, Set};
 use crate::{JsEnv, JsError, JsValue, JsValueType, js};
@@ -11,24 +14,65 @@ mod primitives;
 
 type Result<T> = std::result::Result<T, JsError>;
 
-/// A value that can cross a JavaScript call boundary.
+/// A Rust type that can be converted to and from JavaScript.
 ///
-/// Prefer `#[derive(Js)]` for structs and enums. A manual implementation may
-/// reuse another type's representation, for example to validate a newtype.
-/// Use an explicit [`Rs<T>`](crate::Rs) field to pass a Rust value as an
-/// opaque handle instead of converting its contents.
+/// Prefer [`#[derive(Js)]`](derive@rustier_js_proc::Js) over a manual
+/// implementation whenever possible.
+///
+/// Use [`JsValue::from`] to convert a Rust value and [`JsValue::to`] to
+/// read it back. The `rs` template uses these conversions for owned inputs
+/// and results, as does [`js!`] for arguments and explicitly typed results.
+/// Use [`into_handle`](crate::handle::IntoHandle::into_handle) to keep a
+/// value in Rust instead.
+///
+/// # Built-in conversions
+///
+/// | Rust | JavaScript |
+/// | --- | --- |
+/// | `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `f32`, `f64` | Number |
+/// | `i64`, `u64`, `i128`, `u128`, `isize`, `usize` | BigInt |
+/// | `bool` | Boolean |
+/// | `String`, `char` | String |
+/// | `()` | `undefined` |
+/// | `Option<T>` | The value of `Some`, or `undefined` for `None` |
+/// | `Box<T>` | The representation of `T` |
+/// | `Vec<T>`, `[T; N]`, tuples of 1 to 12 elements | Array |
+/// | `HashSet`, `BTreeSet` | Set |
+/// | `HashMap`, `BTreeMap` | Object for `String` or `char` keys, Map otherwise |
+/// | [`JsValue`] | The original JavaScript value |
+/// | [`JsBuffer<T>`](crate::JsBuffer) | A shared typed array |
+/// | [`Rs<T>`](crate::Rs) | An opaque handle to the Rust value |
+///
+/// When converting **from JavaScript**:
+///
+/// * Integers must be in range and have no fractional part. Numbers and
+///   bigints are not interchangeable. `f32` rounds to the nearest value
+///   but rejects finite numbers that would round to infinity.
+/// * A `char` requires a string containing one Unicode scalar value.
+/// * Both `null` and `undefined` convert to `()` or `None`.
+/// * Rust arrays and tuples require a JavaScript array of the exact
+///   length. A `Vec` accepts any array length. To copy numbers from a
+///   typed array, use [`read_array`](crate::buffer::read_array).
+///
+/// # Implementing `Js` manually
+///
+/// Delegate to an existing implementation as shown below, or use
+/// [`Encoder`] and [`Decoder`] to process individual fields.
 ///
 /// # Safety
 ///
-/// `encode` must write exactly the declared representation in field order.
-/// `byte_size` must agree with the encoded size. `decode` must read the
-/// same representation in the same field order.
-/// Only encoder operations may produce handles or memory descriptors.
+/// [`encode`](Self::encode) and [`decode`](Self::decode) must follow
+/// [`Repr`](Self::Repr) exactly, including field order. The size returned
+/// by [`byte_size`](Self::byte_size) must match the encoded input.
+/// Use only the encoder's operations to produce handles or references
+/// to memory. If overriding [`Layout`](Self::Layout), uphold the
+/// [layout requirements](Layout).
 ///
 /// # Examples
 ///
 /// ```
-/// use rustier_js::{Decoder, Encoder, Js, JsError};
+/// # use rustier_js as rustier;
+/// use rustier::{Decoder, Encoder, Js, JsError};
 ///
 /// struct Count(u32);
 ///
@@ -44,29 +88,51 @@ type Result<T> = std::result::Result<T, JsError>;
 ///         u32::decode(input).map(Count)
 ///     }
 /// }
+///
+/// assert_eq!(Count(7).byte_size().unwrap(), 4);
 /// ```
 pub unsafe trait Js: Sized {
-    /// The type-level shape, not an intermediate allocation.
+    /// The [representation](Repr) used to encode and decode this type.
     type Repr: Repr;
 
-    /// Memory layout used for bulk conversion. Manual implementations
-    /// should keep the default so that each value goes through `encode` and `decode`.
+    /// Whether collections can copy elements directly. Keep the default
+    /// [`Opaque`] to run the conversion methods for every element.
     type Layout: Layout<Self> = Opaque;
 
-    /// Returns the input size in bytes. Variable-width types must override this.
+    /// Returns the number of bytes needed to encode this input.
+    ///
+    /// Override this method when [`Repr::BYTE_SIZE`] is `None`. If another
+    /// type handles the encoding, its `byte_size` can provide the size.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the size overflows or the default implementation
+    /// is used with a variable-size representation.
     fn byte_size(&self) -> Result<usize> {
         Self::Repr::BYTE_SIZE.ok_or_else(|| JsError::new("missing variable input size"))
     }
 
-    /// Consumes the value. The bridge keeps any storage and handles needed
-    /// by JavaScript alive for the synchronous call.
+    /// Writes one value to `out`, consuming `self`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the encoder cannot write the value or any of
+    /// its fields.
     fn encode(self, out: &mut Encoder) -> Result<()>;
 
-    /// Reads one value, rejecting invalid JavaScript inputs.
+    /// Reads one value from `input`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the input cannot be read or does not represent
+    /// a valid value of this type.
     fn decode(input: &mut Decoder) -> Result<Self>;
 }
 
-/// Describes whether `T` can be copied directly to and from the bridge.
+/// Specifies whether a collection of `T` can be converted by copying bytes.
+///
+/// The default [`Js::Layout`] is [`Opaque`]. Use it for types that need
+/// validation or other work during conversion.
 ///
 /// # Safety
 ///
@@ -78,7 +144,7 @@ pub unsafe trait Layout<T: Js> {
     const COMPATIBLE: bool;
 }
 
-/// The default layout makes no assumptions about a value's memory representation.
+/// The default [`Layout`], which converts each element individually.
 pub struct Opaque;
 
 unsafe impl<T: Js> Layout<T> for Opaque {
@@ -151,7 +217,7 @@ enum Destination<'a> {
 impl Encoder<'_> {
     /// Writes a static string, such as a string literal, as a JavaScript string.
     ///
-    /// For an owned `String`, use [`Js::encode`] to transfer its storage.
+    /// For an owned `String`, use [`Js::encode`] instead.
     ///
     /// # Errors
     ///
@@ -245,22 +311,12 @@ impl Encoder<'_> {
     /// Begins an object.
     ///
     /// Call [`field`](Self::field) once for each property, in the order
-    /// given by the object's representation.
+    /// given by the object's representation. See [`Encoder`] for a
+    /// complete example.
     ///
     /// # Errors
     ///
     /// Returns an error if the object cannot be created.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{Encoder, JsError};
-    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
-    /// out.object()?;
-    /// out.field("width", 640u32)?;
-    /// out.field("height", 480u32)?;
-    /// # Ok(()) }
-    /// ```
     pub fn object(&mut self) -> Result<()> {
         if !self.is_binary() {
             self.value(rustier_sys::JsValue::object(self.env.into()).into())?;
@@ -304,16 +360,6 @@ impl Encoder<'_> {
     ///
     /// Returns an error if `value` cannot be encoded or the property
     /// cannot be defined.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use rustier_js::{Encoder, JsError};
-    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
-    /// out.object()?;
-    /// out.field("visible", true)?;
-    /// # Ok(()) }
-    /// ```
     pub fn field<T: Js>(&mut self, name: &str, value: T) -> Result<()> {
         if self.is_binary() {
             return value.encode(self);
@@ -321,7 +367,38 @@ impl Encoder<'_> {
         self.put(name, materialize(self.env, value)?)
     }
 
-    #[doc(hidden)]
+    /// Writes a [tagged enum](crate::repr::Tagged) variant.
+    ///
+    /// `key` names the tag property and `name` is its string value.
+    /// `index` is the zero-based position in the variant list. Use `u8`
+    /// for up to 255 variants, `u16` for up to 65535, and `u32` otherwise.
+    /// Use the same integer type with [`Decoder::variant`].
+    ///
+    /// Start `write` with [`object`](Self::object), then write the named
+    /// fields or use [`payload`](Self::payload) for a tuple variant.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if writing the tag or fields fails.
+    ///
+    /// # Examples
+    ///
+    /// Writing the second variant of a two-variant enum as
+    /// `{ kind: "Point", values: [3, 4] }`:
+    ///
+    /// ```
+    /// # use rustier_js::{Encoder, JsError};
+    /// # fn encode(out: &mut Encoder) -> Result<(), JsError> {
+    /// out.variant(1_u8, "kind", "Point", |out| {
+    ///     out.object()?;
+    ///     out.payload(|out| {
+    ///         out.array()?;
+    ///         out.field("0", 3_i32)?;
+    ///         out.field("1", 4_i32)
+    ///     })
+    /// })?;
+    /// # Ok(()) }
+    /// ```
     pub fn variant(
         &mut self,
         index: impl Js,
@@ -340,7 +417,14 @@ impl Encoder<'_> {
         )
     }
 
-    #[doc(hidden)]
+    /// Writes the `values` array of a tuple variant.
+    ///
+    /// Call this inside [`variant`](Self::variant) after starting the
+    /// object. Start `write` with [`array`](Self::array).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `write` fails or the property cannot be defined.
     pub fn payload(&mut self, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<()> {
         if self.is_binary() {
             return write(self);
@@ -440,21 +524,48 @@ fn materialize<T: Js>(env: JsEnv, value: T) -> Result<JsValue> {
 /// in the same order in which [`Js::encode`] writes them.
 ///
 /// See [`Encoder`] for an example that implements both methods.
-pub enum Decoder<'a> {
-    #[doc(hidden)]
+pub struct Decoder<'a>(Source<'a>);
+
+enum Source<'a> {
     Bytes(&'a [u8]),
-    #[doc(hidden)]
     Value(JsValue),
 }
 
-impl Decoder<'_> {
-    /// Checks that the value is an object.
+trait FieldRepr {
+    fn optional() -> bool;
+}
+
+impl<T> FieldRepr for T {
+    default fn optional() -> bool {
+        false
+    }
+}
+
+impl<T> FieldRepr for Option<T> {
+    fn optional() -> bool {
+        true
+    }
+}
+
+impl<'a> Decoder<'a> {
+    fn bytes(bytes: &'a [u8]) -> Self {
+        Self(Source::Bytes(bytes))
+    }
+
+    pub(crate) fn value(value: JsValue) -> Self {
+        Self(Source::Value(value))
+    }
+
+    /// Checks that the value is an object before reading its fields.
+    ///
+    /// This accepts arrays but not `null` or functions. It does not check
+    /// for specific properties; use [`field`](Self::field) for that.
     ///
     /// # Errors
     ///
     /// Returns an error if the value is not an object.
     pub fn object(&self) -> Result<()> {
-        if let Self::Value(value) = self
+        if let Source::Value(value) = &self.0
             && value.type_of() != JsValueType::Object
         {
             return Err(JsError::new("expected an object"));
@@ -483,24 +594,51 @@ impl Decoder<'_> {
     /// # Ok(()) }
     /// ```
     pub fn field<T: Js>(&mut self, key: &str) -> Result<T> {
-        let Self::Value(object) = self else {
+        let Source::Value(object) = &self.0 else {
             return T::decode(self);
         };
-        js!(return __rustier_own(@{bridge::Borrowed(object)}, @{key}, @{T::Repr::OPTIONAL}))
+        js!(return __rustier_own(@{bridge::Borrowed(object)}, @{key}, @{T::Repr::optional()}))
             .at(object.env())?
             .to()
     }
 
-    #[doc(hidden)]
+    /// Reads the tag property `key` and returns its index in `variants`.
+    ///
+    /// Supply the enum's `name` for error messages and list the variant
+    /// names in declaration order. `D` must match the index type passed
+    /// to [`Encoder::variant`]. Read the selected variant's fields from
+    /// this decoder, or use [`payload`](Self::payload) for a tuple variant.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the tag is missing, unreadable or unknown.
+    ///
+    /// # Examples
+    ///
+    /// Reading the object written by [`Encoder::variant`]:
+    ///
+    /// ```
+    /// # use rustier_js::{Decoder, JsError};
+    /// # fn decode(input: &mut Decoder) -> Result<(), JsError> {
+    /// let index = input.variant::<u8>("kind", "Location", &["Unknown", "Point"])?;
+    /// if index == 1 {
+    ///     let point = input.payload(|input| {
+    ///         input.array(2)?;
+    ///         Ok((input.field::<i32>("0")?, input.field::<i32>("1")?))
+    ///     })?;
+    ///     assert_eq!(point, (3, 4));
+    /// }
+    /// # Ok(()) }
+    /// ```
     pub fn variant<D: Js + TryInto<usize>>(
         &mut self,
         key: &str,
         name: &str,
         variants: &[&str],
     ) -> Result<usize> {
-        let tag = match self {
-            Self::Value(_) => self.field::<String>(key)?,
-            Self::Bytes(_) => {
+        let tag = match self.0 {
+            Source::Value(_) => self.field::<String>(key)?,
+            Source::Bytes(_) => {
                 let index = D::decode(self)?
                     .try_into()
                     .map_err(|_| JsError::new("invalid variant index"))?;
@@ -516,18 +654,24 @@ impl Decoder<'_> {
             .ok_or_else(|| JsError::new(format!("unknown {name} variant `{tag}`")))
     }
 
-    #[doc(hidden)]
+    /// Reads a tuple variant's `values` array with `read`.
+    ///
+    /// Use [`array`](Self::array) inside `read` to check the tuple length.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `values` cannot be read or `read` fails.
     pub fn payload<T>(&mut self, read: impl FnOnce(&mut Decoder) -> Result<T>) -> Result<T> {
-        match self {
-            Self::Bytes(_) => read(self),
-            Self::Value(_) => read(&mut Decoder::Value(self.field("values")?)),
+        match self.0 {
+            Source::Bytes(_) => read(self),
+            Source::Value(_) => read(&mut Decoder::value(self.field("values")?)),
         }
     }
 
     fn take(&mut self) -> Result<JsValue> {
-        match std::mem::replace(self, Decoder::Bytes(&[])) {
-            Decoder::Value(value) => Ok(value),
-            Decoder::Bytes(_) => Err(JsError::new("expected a JavaScript value")),
+        match std::mem::replace(&mut self.0, Source::Bytes(&[])) {
+            Source::Value(value) => Ok(value),
+            Source::Bytes(_) => Err(JsError::new("expected a JavaScript value")),
         }
     }
 }
@@ -570,9 +714,9 @@ unsafe impl<T: Js> Js for Option<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self> {
-        let present = match input {
-            Decoder::Bytes(_) => bool::decode(input)?,
-            Decoder::Value(value) => {
+        let present = match &input.0 {
+            Source::Bytes(_) => bool::decode(input)?,
+            Source::Value(value) => {
                 !matches!(value.type_of(), JsValueType::Undefined | JsValueType::Null)
             }
         };
@@ -580,8 +724,7 @@ unsafe impl<T: Js> Js for Option<T> {
     }
 }
 
-#[doc(hidden)]
-pub fn add(a: usize, b: usize) -> Result<usize> {
+fn add(a: usize, b: usize) -> Result<usize> {
     a.checked_add(b)
         .ok_or_else(|| JsError::new("value too large"))
 }

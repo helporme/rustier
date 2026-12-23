@@ -7,10 +7,10 @@
 </script>
 
 <header
-	class="pointer-events-none fixed inset-x-0 top-0 z-10 flex h-toolbar items-center justify-between px-1 text-key sm:px-5"
+	class="relative z-10 flex h-toolbar items-center justify-between px-3 text-key sm:px-5 lg:pointer-events-none lg:fixed lg:inset-x-0 lg:top-0"
 >
 	<a href="{resolve('/')}#home" aria-label="Rustier home" class={linkClass}>
-		<Logo class="size-6 [view-transition-name:rustier-logo]" aria-hidden="true" />
+		<Logo class="size-6 [view-transition-name:rustier-logo] max-lg:text-key" aria-hidden="true" />
 	</a>
 	<a
 		href="https://github.com/helporme/rustier"

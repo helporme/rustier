@@ -10,11 +10,11 @@ order: 5
 
 # Return structured JavaScript data
 
-Use an explicit conversion when a JavaScript consumer needs plain fields or a native collection rather than a handle. This example returns a settings record whose `displayName` field JavaScript can read.
+To accept a JavaScript object and return an updated one, give the Rust function a typed parameter and return type. `rs` converts the values in both directions.
 
 ## Define the representation
 
-Derive `FromJs` and `ToJs` on the type you want to exchange. Here the type and the conversion function live in `playground.rs`. Switch to `index.ts` to see how the `rs` macro calls the Rust function as `playground::enable`.
+Add `#[derive(Js)]` to `Settings`. The `#[js(case = "camelCase")]` attribute maps `display_name` in Rust to `displayName` in JavaScript. Switch to `index.ts` to see how `rs` calls `playground::enable`.
 
 <div class="my-6">
 	<PlaygroundSnippet
@@ -28,4 +28,6 @@ Derive `FromJs` and `ToJs` on the type you want to exchange. Here the type and t
 
 Run the snippet to see `Ada true`. In your own project, put the Rust code in a crate that depends on `rustier` and [configure it as a Cargo dependency](/docs/how-to/use-a-crate). Use that dependency’s name in place of `playground` in the macro.
 
-`from_js` validates the input fields. If a required field is missing or has the wrong type, the `?` returns an error instead of constructing a partial record. Returning the owned `Settings` directly would instead give JavaScript a Rust handle. See [value representations](/docs/reference/values).
+The original `input` still has `enabled: false`. Rust receives a separate `Settings` value and the returned value becomes a new object. Try removing `enabled` from the input: the call throws before `enable` runs. Use `Option<T>` for a field that may be missing.
+
+See [value representations](/docs/reference/values) for collections, enums and other supported types.

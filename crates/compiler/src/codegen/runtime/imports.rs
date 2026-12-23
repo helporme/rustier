@@ -11,15 +11,21 @@ pub struct JsImport<'a> {
     pub signatures: Vec<&'a Signature>,
 }
 
+impl Repr {
+    pub(crate) fn needs_record_codec(&self) -> bool {
+        match self {
+            Self::Scalar(_) => false,
+            Self::Vec(item) => !matches!(**item, Self::Scalar(ty)
+                if number_layout(ty).is_some() || matches!(ty, "i64" | "u64")),
+            _ => true,
+        }
+    }
+}
+
 impl Signature {
     fn node_buffer(&self) -> bool {
         !self.inputs.iter().any(Repr::contains_value)
-            && self.inputs.iter().any(|r| match r {
-                Repr::Scalar(_) => false,
-                Repr::Vec(item) => !matches!(**item, Repr::Scalar(ty)
-                    if number_layout(ty).is_some() || matches!(ty, "i64" | "u64")),
-                _ => true,
-            })
+            && self.inputs.iter().any(Repr::needs_record_codec)
     }
 
     fn node_output(&self) -> bool {
@@ -344,7 +350,9 @@ impl<'db> Runtime<'db> {
             type __RustierBridgeState = ::std::cell::OnceCell<[__rustier_bridge::NodeFunction; {offset}]>;@
             fn __rustier_import(env: &::rustier::JsEnv, i: usize) -> Result<&__rustier_bridge::NodeFunction, ::rustier::JsError> {{
                 let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(env.as_ref()) }}
-                    .and_then(|state| state.get()).ok_or_else(::rustier::JsError::unbound)?;@
+                    .and_then(|state| state.get()).ok_or_else(|| ::rustier::JsError::new(
+                        "Rustier imports have not been bound for this environment"
+                    ))?;@
                 Ok(&imports[i])
             }}@
         )

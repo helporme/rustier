@@ -12,7 +12,7 @@ export const length = handle => rs`
 `;
 
 test('borrows a vector without consuming its handle', () => {
-    const handle = rs`vec![1u32, 2, 3]`;
+    const handle = rs`vec![1u32, 2, 3].into_handle()`;
     expect(length(handle)).toBe(3);
     expect(length(handle)).toBe(3);
 });

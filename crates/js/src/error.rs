@@ -4,7 +4,8 @@ use std::{error::Error, fmt};
 
 /// An error returned by a JavaScript call or a conversion.
 ///
-/// When JavaScript throws a string, the string becomes the error message.
+/// Use [`to_string`](ToString::to_string) to get the message. When
+/// JavaScript throws a string, the string becomes the error message.
 /// For other exceptions, Rustier looks for a string-valued `message`
 /// property and falls back to a generic message. The error does not retain
 /// the exception object.
@@ -25,12 +26,6 @@ impl JsError {
     /// ```
     pub fn new(message: impl Into<String>) -> Self {
         Self(message.into())
-    }
-
-    /// Reports a call made before the native addon has bound its JavaScript imports.
-    #[doc(hidden)]
-    pub fn unbound() -> Self {
-        Self("Rustier imports have not been bound for this environment".into())
     }
 }
 
