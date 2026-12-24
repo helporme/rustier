@@ -13,7 +13,7 @@
 	id="how"
 	data-lesson
 	aria-labelledby="how-title"
-	class="bg-paper max-lg:pb-12 lg:col-start-1 lg:row-start-3 lg:snap-start"
+	class="bg-paper lg:col-start-1 lg:row-start-3 lg:snap-start"
 >
 	<div
 		class={[
@@ -56,13 +56,9 @@
 			</div>
 		</div>
 	</div>
-	{#if !desktop}
-		<div
-			class="terminal-screen mx-auto flex h-[clamp(20rem,86svh,40rem)] w-[calc(100%-3rem)] max-w-[34rem] flex-col cover-panel text-code lg:hidden"
-			style:--text-code="var(--text-base)"
-			style:--text-code--line-height="1.55"
-		>
-			<ParticleSource {example} />
-		</div>
-	{/if}
 </section>
+{#if !desktop}
+	<div class="terminal-screen initial-editor max-lg:h-[clamp(20rem,86svh,40rem)] lg:row-start-3">
+		<ParticleSource {example} />
+	</div>
+{/if}

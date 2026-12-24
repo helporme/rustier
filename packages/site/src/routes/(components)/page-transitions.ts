@@ -22,14 +22,23 @@ export function setupPageTransitions() {
 		}
 
 		return new Promise<void>((resume) => {
+			const book =
+				source === '/' &&
+				navigation.to?.route.id === '/docs' &&
+				document.querySelector('.book.opening');
+			if (book) document.documentElement.classList.add('opening-manual');
+			const cleanup = () => {
+				if (book) document.documentElement.classList.remove('opening-manual');
+			};
 			try {
 				const transition = document.startViewTransition(async () => {
 					resume();
 					await navigation.complete;
 				});
 				// A failed or interrupted transition must not block navigation.
-				void transition.finished.catch(resume);
+				void transition.finished.catch(resume).finally(cleanup);
 			} catch {
+				cleanup();
 				resume();
 			}
 		});

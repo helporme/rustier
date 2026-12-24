@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
-// Keep custom font sizes and shadows when applying a text or shadow color.
+// Keep custom font sizes when applying a text color.
 const twMerge = extendTailwindMerge({
 	extend: {
 		theme: {
@@ -11,14 +11,11 @@ const twMerge = extendTailwindMerge({
 				'code',
 				'line-number',
 				'wordmark',
-				'wordmark-prominent',
-				'hero',
 				'heading',
 				'action',
 				'cover',
 				'intro'
-			],
-			shadow: ['sheet']
+			]
 		}
 	}
 });

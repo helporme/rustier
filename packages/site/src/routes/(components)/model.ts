@@ -77,6 +77,9 @@ export async function createModel(canvas: HTMLCanvasElement) {
 	const map = await new TextureLoader().loadAsync(cabinet);
 	map.colorSpace = SRGBColorSpace;
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+	// A direct link to an editor skips the hero draw. Upload the cabinet
+	// with its loader rather than stalling the first scroll into the model.
+	renderer.initTexture(map);
 	const half = size / 2;
 	const camera = new OrthographicCamera(-half, half, half, -half, 1, 4000);
 	camera.position.z = 2000;
@@ -103,6 +106,7 @@ export async function createModel(canvas: HTMLCanvasElement) {
 			vw: number,
 			vh: number,
 			wide: boolean,
+			showHardware: boolean,
 			pointer: PointerOffset
 		) {
 			// Expand the frustum, not the model. Bound the total fill cost on HiDPI screens.
@@ -112,6 +116,7 @@ export async function createModel(canvas: HTMLCanvasElement) {
 			const px = Math.round(w * ratio),
 				py = Math.round(h * ratio);
 			if (canvas.width !== px || canvas.height !== py) renderer.setSize(px, py, false);
+			if (wide && !showHardware) return;
 			const spanX = (size * w) / width,
 				spanY = (size * h) / width;
 			camera.left = -spanX / 2;
@@ -146,8 +151,8 @@ export async function createModel(canvas: HTMLCanvasElement) {
 			rear.scale.setScalar(1 - 0.42 * open);
 			// Render the assembled internals once behind the config editor so
 			// allocation, shader compilation and buffer uploads precede the split.
-			if (wide && !hardware) hardware = createHardware(scene, face, rear);
-			hardware?.update(burst, spanX, spanY, wide, pointer);
+			if (showHardware && !hardware) hardware = createHardware(scene, face, rear);
+			hardware?.update(burst, spanX, spanY, showHardware, pointer);
 			renderer.render(scene, camera);
 		},
 		dispose() {

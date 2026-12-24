@@ -1,20 +1,18 @@
 <script lang="ts" module>
 	import type { CodeLanguage } from '#lib/ui/components/code-editor';
 	import type { Analysis } from '#lib/playground/analysis';
-	import { Terminal, TriangleAlert } from '@lucide/svelte';
-	import crab from '#lib/assets/playground-crab.svg';
-	import javascriptIcon from '#lib/assets/javascript.svg';
+	import { FileCode, Braces, Terminal, TriangleAlert, type Icon } from '@lucide/svelte';
 	import rustIcon from '#lib/assets/rust.svg';
 
 	const analysisTabs = [
-		{ id: 'transformedJs', label: 'Transformed JS', language: 'typescript', icon: javascriptIcon },
-		{ id: 'rustGlue', label: 'Rust Glue', language: 'rust', icon: rustIcon },
-		{ id: 'jsGlue', label: 'JS Glue', language: 'typescript', icon: javascriptIcon }
+		{ id: 'transformedJs', label: 'Transformed JS', language: 'typescript', icon: FileCode },
+		{ id: 'rustGlue', label: 'Rust Glue', language: 'rust', icon: null },
+		{ id: 'jsGlue', label: 'JS Glue', language: 'typescript', icon: Braces }
 	] as const satisfies readonly {
 		id: keyof Analysis;
 		label: string;
 		language: CodeLanguage;
-		icon: string;
+		icon: typeof Icon | null;
 	}[];
 </script>
 
@@ -50,27 +48,26 @@
 	class="@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-ink-surface-bright [view-transition-name:playground-output]"
 >
 	<Tabs.Root bind:value={selected} class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-		<Tabs.List
-			aria-label="Output tabs"
-			class="@max-[28rem]:[&_button]:px-1.5 @max-[26rem]:[&_button]:text-xs"
-		>
-			<Tabs.Trigger value="results">
-				<Terminal aria-hidden="true" class="hidden size-4 shrink-0 @min-[35rem]:block" />
-				Results
+		<Tabs.List aria-label="Output tabs">
+			<Tabs.Trigger value="results" title="Results">
+				<Terminal class="size-4" aria-hidden="true" /><span>Results</span>
 			</Tabs.Trigger>
 			{#each analysisTabs as tab (tab.id)}
-				<Tabs.Trigger value={tab.id}>
-					<span
-						aria-hidden="true"
-						class="hidden size-4 shrink-0 bg-current @min-[35rem]:block"
-						style:mask={`url(${JSON.stringify(tab.icon)}) center / contain no-repeat`}
-					></span>
-					{tab.label}
+				<Tabs.Trigger value={tab.id} title={tab.label}>
+					{#if tab.icon}
+						<tab.icon class="size-4" aria-hidden="true" />
+					{:else}
+						<i
+							aria-hidden="true"
+							class="size-4 bg-current"
+							style:mask={`url(${JSON.stringify(rustIcon)}) center / contain no-repeat`}
+						></i>
+					{/if}
+					<span>{tab.label}</span>
 				</Tabs.Trigger>
 			{/each}
-			<Tabs.Trigger value="diagnostics">
-				<TriangleAlert aria-hidden="true" class="hidden size-4 shrink-0 @min-[35rem]:block" />
-				Diagnostics
+			<Tabs.Trigger value="diagnostics" title="Diagnostics">
+				<TriangleAlert class="size-4" aria-hidden="true" /><span>Diagnostics</span>
 			</Tabs.Trigger>
 		</Tabs.List>
 		{#if selected === 'results' && compilation.source && (compilation.source.typescript !== source.typescript || compilation.source.rust !== source.rust)}
@@ -80,16 +77,7 @@
 		{/if}
 		<Tabs.Content value="results">
 			{#if compilation.status === 'idle'}
-				<div class="grid h-full place-items-center overflow-auto p-4 text-center">
-					<div>
-						<img src={crab} alt="" class="mx-auto mb-4 h-16 md:h-24" />
-						<h2 class="font-brand text-3xl leading-none md:text-4xl">Ready to run</h2>
-						<p class="mx-auto mt-2 max-w-[32ch] text-ui text-on-ink-surface-variant">
-							Select <strong class="text-rust">Run</strong> to compile your Rust and see the console output
-							here.
-						</p>
-					</div>
-				</div>
+				<p class="p-6 font-code text-code text-print/60">Run to see output here.</p>
 			{:else}
 				<ExecutionOutput {compilation} />
 			{/if}

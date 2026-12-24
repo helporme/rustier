@@ -96,8 +96,6 @@
 	--text-line-number--line-height: calc(var(--text-code) * var(--text-code--line-height));
 	--text-wordmark: 2rem;
 	--text-wordmark--line-height: 1;
-	--text-wordmark-prominent: 2.25rem;
-	--text-wordmark-prominent--line-height: 1;
 
 	--color-*: initial;
 
@@ -108,18 +106,6 @@
 	--color-key: #1b1c1a;
 	--color-black: #000;
 	--color-signal: #ff5705;
-	--animate-eject: eject 420ms ease-out;
-	@keyframes eject {
-		from {
-			transform: scaleY(0);
-		}
-		72% {
-			transform: scaleY(1.08);
-		}
-		to {
-			transform: scaleY(1);
-		}
-	}
 
 	--color-java: light-dark(#f3d66a, #f5d75d);
 	--color-on-java: var(--color-ink);
@@ -142,9 +128,6 @@
 	--color-rust-outline: light-dark(#d69872, #8d6450);
 
 	--color-primary-edge: light-dark(#802d13, #ae522b);
-	--shadow-sheet: 0 6px 0 light-dark(#efdfc2, #170f0b);
-	--text-hero: clamp(4.5rem, 8.6vw, 7.8rem);
-	--text-hero--line-height: 0.82;
 	--text-heading: clamp(2.75rem, 5vw, 4rem);
 	--text-heading--line-height: 1;
 	--color-primary: var(--color-rust);
@@ -190,42 +173,6 @@
 }
 
 :root {
-	/* Cargo Break */
-	--cargo-edge: #702f1d;
-	--cargo-red: #ed6026;
-	--cargo-rust: #b53f1c;
-	--cargo-copper: #ff9a45;
-	--cargo-gold: #ffc649;
-	--cargo-ochre: #de7827;
-	--cargo-yellow: #ffe797;
-	--crab-legs: #992f17;
-	--spark-coral: #ff714b;
-	--spark-mint: #7de6d1;
-	--spark-lilac: #c1a0ff;
-
-	/* Harbor illustration */
-	--port-sky: light-dark(#ffefc9, #30325a);
-	--port-midnight: #1d2037;
-	--port-dusk: light-dark(#ffda90, #464573);
-	--port-horizon: light-dark(#ffb665, #b66976);
-	--port-clouds: light-dark(#fffae0, #696491);
-	--port-distant: light-dark(#f1ac60, #494064);
-	--port-city: light-dark(#d87942, #302a49);
-	--port-windows: light-dark(#f9bc73, #ffbf78);
-	--port-shore: light-dark(#c16032, #211d36);
-	--port-water: light-dark(#f2965b, #686198);
-	--port-waves: light-dark(#c65c3e, #41436f);
-	--port-deep: light-dark(#80383a, #212342);
-	--port-glints: light-dark(#ffbd63, #b4b1eb);
-	--port-ripples: light-dark(#ff9c55, #787aba);
-	--port-reflected-cargo: light-dark(#ed6e35, #d26052);
-	--port-foam: light-dark(#ffe1a0, #adafe3);
-	--port-reflection: light-dark(#ffe59e, #f8e4ba);
-	--port-quay: light-dark(#55281e, #161326);
-	--port-pier: light-dark(#783220, #372946);
-}
-
-:root {
 	color-scheme: light dark;
 	background-color: var(--color-ink-surface);
 	color: var(--color-on-ink-surface);
@@ -243,7 +190,8 @@ input {
 	color: var(--color-on-primary);
 }
 
-.terminal-screen {
+.terminal-screen,
+.playground {
 	--color-ink-surface-bright: transparent;
 	--color-on-ink-surface: var(--color-key);
 	--color-on-ink-surface-variant: #575750;
@@ -257,6 +205,9 @@ input {
 	--color-editor-comment: #65655e;
 	--color-editor-selection: #ff570544;
 	--color-editor-active-line: #1b1c1a0a;
+}
+
+.terminal-screen {
 	--text-code: 2.52cqw;
 	--text-line-number: calc(var(--text-code) * 0.78);
 	--text-line-number--line-height: calc(var(--text-code) * var(--text-code--line-height));

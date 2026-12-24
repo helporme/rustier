@@ -33,8 +33,8 @@
 </script>
 
 <nav aria-label="On this page" {@attach track}>
-	<p class="text-[0.9375rem] font-bold">On this page</p>
-	<ul class="mt-3">
+	<p class="py-1.5 text-sm font-semibold">On this page</p>
+	<ul class="mt-1">
 		{#each headings as heading (heading.id)}
 			<li>
 				<a
@@ -43,8 +43,8 @@
 					class={[
 						'block border-l-2 px-3 py-1.5 text-sm leading-snug',
 						active === heading.id
-							? 'border-rust font-bold text-rust'
-							: 'border-ink-outline text-on-ink-surface-variant hover:text-rust'
+							? 'border-signal font-semibold text-key'
+							: 'border-print/15 text-print/75 hover:text-key hover:underline'
 					]}>{heading.text}</a
 				>
 			</li>

@@ -1,22 +1,38 @@
 @reference "../layout.css";
 
 :root:has(.docs-article) {
-	@apply scroll-pt-reading-inset;
+	@apply scroll-pt-reading-inset bg-paper;
+}
+
+/* Include the search dialog, which is portalled outside the docs layout. */
+body:has(.docs-article) {
+	@apply bg-paper font-grotesk [color-scheme:light];
+	--color-ink-surface-bright: var(--color-paper);
+	--color-ink-surface: color-mix(in srgb, var(--color-print) 5%, var(--color-paper));
+	--color-ink-outline: color-mix(in srgb, var(--color-print) 18%, var(--color-paper));
+	--color-on-ink-surface: var(--color-print);
+	--color-on-ink-surface-variant: color-mix(in srgb, var(--color-print) 75%, var(--color-paper));
+	--color-rust-surface-dim: color-mix(in srgb, var(--color-signal) 10%, var(--color-paper));
 }
 
 .docs-article {
 	@apply min-w-0 text-reading wrap-anywhere;
+	h1,
+	h2,
+	h3 {
+		@apply font-display font-semibold tracking-tight text-balance;
+	}
 	h1 {
-		@apply mb-4 font-brand text-5xl leading-[0.95] text-balance xl:text-6xl;
+		@apply mb-6 text-heading;
 	}
 	h1 + p {
-		@apply mb-7 max-w-prose text-lg leading-relaxed text-on-rust-surface;
+		@apply mb-8 text-lg leading-relaxed text-pretty sm:text-xl;
 	}
 	h2 {
-		@apply mt-10 mb-3 text-2xl font-bold tracking-tight md:text-[1.75rem];
+		@apply mt-12 mb-3 text-3xl sm:text-4xl;
 	}
 	h3 {
-		@apply mt-5 mb-2 text-lg font-extrabold;
+		@apply mt-8 mb-2 text-2xl;
 	}
 	p,
 	ul,
@@ -33,13 +49,13 @@
 		@apply my-1;
 	}
 	a {
-		@apply font-semibold text-rust underline decoration-rust-outline underline-offset-4 hover:decoration-current;
+		@apply underline decoration-signal decoration-2 underline-offset-4 hover:decoration-current;
 	}
 	:is(h1, h2, h3) a {
-		@apply [font-weight:inherit] text-inherit no-underline hover:underline;
+		@apply no-underline hover:underline hover:decoration-signal;
 	}
 	:not(pre) > code {
-		@apply rounded-sm bg-ink-surface px-1 font-code text-[0.94em];
+		@apply rounded-sm bg-ink-surface px-1 font-code text-[0.94em] tracking-normal;
 	}
 	.code-block pre {
 		@apply min-w-0 overflow-x-auto px-4 py-4 font-code text-sm leading-relaxed sm:text-base;
@@ -63,5 +79,19 @@
 	}
 	.tok.comment {
 		@apply text-editor-comment italic;
+	}
+}
+
+@media (scripting: none) {
+	.docs-article {
+		.code-block button,
+		figure button:not([aria-selected='true']),
+		[data-slot='code-editor'] :is(pre, [data-line-numbers]) {
+			@apply hidden;
+		}
+		/* The editor's transparent textarea normally scrolls a JS-synced preview. */
+		[data-slot='code-editor'] textarea {
+			@apply pl-3 text-print select-text selection:text-print!;
+		}
 	}
 }

@@ -8,7 +8,13 @@
 	import { setupPageTransitions } from './(components)/page-transitions';
 
 	let { children }: LayoutProps = $props();
-	const cover = $derived(page.route.id === '/');
+	const themeColors = $derived(
+		page.error
+			? { light: '#000000', dark: '#000000' }
+			: page.route.id === '/ui'
+				? { light: '#fff9ec', dark: '#231b18' }
+				: { light: '#f3f2ee', dark: '#f3f2ee' }
+	);
 
 	setLucideProps({ strokeWidth: 2 });
 	setupPageTransitions();
@@ -19,11 +25,5 @@
 	<title>rustier</title>
 </svelte:head>
 
-<!-- Match --color-paper and --color-rust-surface in lib/ui/theme.css; browser metadata needs concrete colors. -->
-<ModeWatcher
-	modeStorageKey="rustier-theme"
-	themeColors={cover
-		? { light: '#f3f2ee', dark: '#f3f2ee' }
-		: { light: '#fff9ec', dark: '#231b18' }}
-/>
+<ModeWatcher modeStorageKey="rustier-theme" {themeColors} />
 {@render children()}

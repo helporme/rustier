@@ -1,10 +1,8 @@
 <script lang="ts">
-	import { Play } from '@lucide/svelte';
-	import manual from '#lib/assets/manual.svg';
+	import { BookOpen, Play } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import { ThemeToggle } from '#lib/ui/components/theme-toggle';
+	import CoverHeader from '../../(components)/cover-header.svelte';
 	import { Button } from '#lib/ui/components/button';
-	import SiteBrand from '../../(components)/site-brand.svelte';
 	import ExamplePicker from './examples/example-picker.svelte';
 	import SavePopover from './snippets/save-popover.svelte';
 	import type { Playground } from './playground.svelte';
@@ -12,44 +10,35 @@
 	const pending = $derived(playground.compilation.pending);
 </script>
 
-<header
-	class="flex min-h-toolbar shrink-0 items-center justify-between gap-1.5 bg-rust-surface px-2 py-2 text-on-ink-surface [view-transition-name:rustier-header] sm:gap-4 sm:px-5 sm:py-3"
->
-	<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-5">
-		<h1 class="shrink-0">
-			<SiteBrand wordmarkClass="hidden sm:inline" />
-			<span class="sr-only">Playground</span>
-		</h1>
-		<ExamplePicker {playground} />
-	</div>
+<CoverHeader>
+	<ExamplePicker {playground} />
 	<div class="flex shrink-0 items-center gap-1 sm:gap-2">
 		<Button
 			href={resolve('/docs')}
 			aria-label="Docs"
-			title="Docs"
 			variant="ghost"
-			class="size-10 p-0 md:w-auto md:px-3"
-			><img src={manual} alt="" class="h-5 w-6 shrink-0" /><span class="hidden md:inline">Docs</span
-			></Button
+			class="size-10 rounded-full p-0 font-medium md:w-auto md:px-3"
 		>
-		<ThemeToggle class="max-sm:hidden" />
+			<BookOpen aria-hidden="true" class="size-4" /><span class="hidden md:inline">Docs</span>
+		</Button>
 		<SavePopover {playground} />
 		<Button
+			variant="ghost"
 			onclick={playground.run}
 			loading={pending}
 			aria-busy={pending}
 			aria-label={pending ? 'Running…' : 'Run'}
-			class="rounded-sm px-3 [view-transition-name:rustier-header-run] sm:min-w-24 sm:px-4"
+			class="min-w-16 cursor-pointer rounded-full border-0 bg-signal px-2 font-medium text-key [view-transition-name:rustier-header-run] hover:bg-signal hover:brightness-110 sm:min-w-28 sm:px-5 sm:text-base"
 		>
 			{#if !pending}<Play aria-hidden="true" class="size-3 fill-current" />{/if}
-			<span class="inline">{pending ? 'Running…' : 'Run'}</span>
+			<span class={{ 'max-sm:sr-only': pending }}>{pending ? 'Running…' : 'Run'}</span>
 		</Button>
 	</div>
-</header>
+</CoverHeader>
 <div role="status" class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 text-ui">
 	{#if playground.notice}
 		<div
-			class="flex items-center gap-3 border border-rust-outline bg-rust-surface px-4 py-2 shadow-lg"
+			class="flex items-center gap-3 rounded-xl border border-rust-outline bg-rust-surface px-4 py-2 shadow-lg"
 		>
 			{playground.notice}
 			{#if playground.removed}

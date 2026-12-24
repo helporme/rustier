@@ -24,8 +24,6 @@ export function pose(progress: number) {
 	const pitch = 0.15 * turn;
 	const x = -115 * turn;
 	const y = 10;
-	// Project three points on the same plane as the mesh. The live DOM
-	// stays selectable even while the illustration rotates underneath it.
 	function project(u: number, v: number) {
 		const [a, b] = front(u, v);
 		return [
@@ -33,10 +31,6 @@ export function pose(progress: number) {
 			size / 2 - y - Math.cos(pitch) * b + Math.sin(pitch) * Math.sin(yaw) * a
 		];
 	}
-	const [l, t] = project(0, 0);
-	const [a, b] = project(1, 0);
-	const [c, d] = project(0, 1);
-	const transform = `translate(${(100 * l) / size}%,${(100 * t) / size}%) matrix(${a - l},${b - t},${c - l},${d - t},0,0)`;
 	// The contact shadow follows the two feet. Its back edge recedes
 	// behind the case as the camera comes level with the screen.
 	const left = project(130, 1179);
@@ -55,7 +49,7 @@ export function pose(progress: number) {
 		c: vx - sx,
 		d: vy - sy
 	};
-	return { yaw, pitch, x, y, transform, shadow, screen, project };
+	return { yaw, pitch, x, y, shadow, screen, project };
 }
 
 // Smooth endpoints keep the separate phases reversible during wheel scrubbing.

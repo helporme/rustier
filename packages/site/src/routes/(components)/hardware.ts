@@ -7,11 +7,11 @@ import {
 	MeshLambertMaterial,
 	HemisphereLight,
 	DirectionalLight,
-	Float32BufferAttribute,
+	BufferAttribute,
 	Vector3,
 	Euler,
 	Quaternion,
-	type BufferGeometry,
+	BufferGeometry,
 	type Scene
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -39,11 +39,14 @@ export function createHardware(scene: Scene, face: Group, rear: Group) {
 	const pieces: Mesh[] = [];
 	const moving: Array<(t: number, w: number, h: number, pointer: PointerOffset) => void> = [];
 	const parts: BufferGeometry[] = [];
+	// Most components are rectangular pins and traces. Reuse the topology
+	// rather than constructing six subdivided faces for every pin.
+	const unitBox = new BoxGeometry();
 	function add(geometry: BufferGeometry, color: number, x: number, y: number, z: number) {
 		const colors = new Float32Array(geometry.getAttribute('position').count * 3);
 		const paint = new Color(color);
 		for (let i = 0; i < colors.length; i += 3) paint.toArray(colors, i);
-		geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+		geometry.setAttribute('color', new BufferAttribute(colors, 3));
 		parts.push(geometry.translate(x, y, z));
 	}
 	function box(
@@ -56,7 +59,9 @@ export function createHardware(scene: Scene, face: Group, rear: Group) {
 		d: number,
 		angle = 0
 	) {
-		add(new BoxGeometry(w, h, d).rotateZ(angle), color, x, y, z);
+		const geometry = new BufferGeometry().copy(unitBox).scale(w, h, d);
+		if (angle) geometry.rotateZ(angle);
+		add(geometry, color, x, y, z);
 	}
 	// Axial parts point toward the glass.
 	function cylinder(

@@ -22,7 +22,7 @@
 <div
 	{id}
 	popover="auto"
-	class="fixed inset-x-0 top-toolbar bottom-auto m-0 max-h-[60dvh] w-full max-w-none overflow-y-auto overscroll-contain border-b border-ink-outline bg-rust-surface px-5 py-4 text-on-ink-surface shadow-lg lg:hidden"
+	class="fixed inset-x-0 top-toolbar bottom-auto m-0 max-h-[75dvh] w-full max-w-none overflow-y-auto overscroll-contain border-b border-print/20 bg-paper px-5 py-4 text-print shadow-lg lg:hidden"
 >
 	<Sidebar {current} />
 </div>

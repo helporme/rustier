@@ -11,8 +11,62 @@
 	@apply border-b border-print/15 bg-print/5;
 }
 
+/* Match the fully expanded terminal before hydration. On phones these
+   standalone editors stay in the document instead of becoming sticky. */
+.terminal-screen.initial-editor {
+	@apply mx-auto mb-12 flex w-[calc(100%-3rem)] max-w-[34rem] flex-col text-code max-lg:cover-panel;
+	--text-code: var(--text-base);
+	--text-code--line-height: 1.55;
+	@media (min-width: 64rem) {
+		@apply col-start-2 mb-0 ml-[calc(50%-min(19.32vw,19.78rem))] h-dvh w-[50vw] max-w-none bg-editor-paper py-2 pr-[1vw] pl-[.6vw] text-key;
+		--gutter: 1;
+		--reveal: 1;
+		--text-code: var(--expanded-code);
+	}
+}
+
+#home {
+	--expanded-code: clamp(1rem, min(1.36vw, 2.6dvh), 1.75rem);
+	--config-code: clamp(1rem, min(1.58vw, 3dvh), 1.85rem);
+}
+
 @utility cover-heading {
 	@apply font-display text-[min(13cqw,clamp(3.1rem,6.45vw,7rem))] leading-[.94] font-semibold tracking-[-.035em];
+}
+
+@utility cover-title {
+	@apply font-display text-cover font-semibold tracking-[-0.03em] max-lg:text-[min(19vw,5.5rem)];
+}
+
+@utility cover-copy {
+	@apply mt-7 space-y-3 text-intro text-pretty lg:mt-9 lg:max-w-[clamp(19em,31vw,20em)] lg:text-wrap;
+}
+
+/* Keep the expanded page over the incoming docs until the route is ready. */
+html.opening-manual:has(.book.opening) {
+	view-transition-name: book-page;
+}
+
+html.opening-manual :is(.book .page-title, .docs-article h1 a) {
+	display: block;
+	width: fit-content;
+	view-transition-name: manual-title;
+}
+
+::view-transition-group(manual-title) {
+	z-index: 1;
+	animation-duration: 300ms;
+	animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+::view-transition-old(book-page) {
+	animation: turn-page 200ms ease-out both;
+}
+
+@keyframes turn-page {
+	to {
+		opacity: 0;
+	}
 }
 
 /* The root is exposed during rubber-band scrolling, even with a full-height page. */

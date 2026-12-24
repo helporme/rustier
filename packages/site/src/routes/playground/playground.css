@@ -1,0 +1,63 @@
+@reference "../layout.css";
+
+/* Include portalled snippet menus and keep the editor on the cover palette. */
+body:has(.playground) {
+	@apply bg-paper [color-scheme:light];
+}
+
+.playground {
+	--font-body: var(--font-grotesk);
+	--color-ink-surface-bright: var(--color-paper);
+	--color-ink-outline: color-mix(in srgb, var(--color-print) 16%, transparent);
+	--color-rust-surface: var(--color-paper);
+	--color-rust-surface-dim: var(--color-editor-paper);
+	--color-rust-outline: var(--color-ink-outline);
+	--color-primary: var(--color-signal);
+	--color-on-primary: var(--color-key);
+	--color-secondary-outline: var(--color-print);
+	--spacing-code-editor-inset: 1.5rem;
+
+	[role='tablist'] {
+		@apply h-12 shrink-0 gap-1 bg-transparent after:hidden;
+	}
+
+	[role='tab'] {
+		@apply cursor-pointer border-0 bg-transparent px-3 font-grotesk text-sm font-normal text-print/65 hover:text-key;
+	}
+
+	[role='tab'][aria-selected='true'] {
+		@apply bg-transparent font-medium text-key;
+	}
+
+	@container (width < 36rem) {
+		[aria-label='Output tabs'] [role='tab'] {
+			@apply gap-1 px-1.5 text-xs;
+		}
+	}
+
+	@container (width < 28rem) {
+		[aria-label='Output tabs'] [role='tab']:not([aria-selected='true']) span {
+			@apply sr-only;
+		}
+
+		[aria-label='Output tabs'] [role='tab'] {
+			@apply min-w-10;
+		}
+	}
+
+	[aria-label='Source files'] [role='tab'] {
+		@apply font-code text-base;
+	}
+
+	[aria-label='Source files'] + div {
+		@apply border-0;
+	}
+
+	[aria-label='Source files'] + div button {
+		@apply cursor-pointer px-2 text-sm text-print/60 hover:text-key;
+	}
+
+	[role='tabpanel'] {
+		@apply border-t border-print/15;
+	}
+}

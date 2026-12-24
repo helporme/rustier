@@ -50,7 +50,7 @@
 			<TerminalHandle {terminal} controls={id} />
 			{#if desktop.current}
 				<Resizable.Handle
-					class="w-0 before:absolute before:inset-y-0 before:w-px before:bg-ink-outline hover:before:bg-rust focus-visible:before:bg-rust data-[active=pointer]:before:bg-rust max-md:hidden"
+					class="w-0 before:absolute before:inset-y-0 before:w-px before:bg-ink-outline hover:before:bg-signal focus-visible:before:bg-signal data-[active=pointer]:before:bg-signal max-md:hidden"
 					aria-label="Resize output pane"
 					aria-orientation="vertical"
 				/>

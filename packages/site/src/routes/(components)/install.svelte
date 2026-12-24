@@ -7,7 +7,7 @@
 	import { ArrowUpRight, Terminal } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
-	import { linkClass } from './cover-links';
+	import { linkClass, switchGroup, switchOption } from './cover-links';
 	const managers = [
 		{ name: 'pnpm', command: 'pnpm add -D rustier' },
 		{ name: 'npm', command: 'npm install -D rustier' },
@@ -87,17 +87,13 @@ export default defineConfig({
 			<pre class="overflow-x-auto px-4 py-4 leading-tight text-key"><code>{manager.command}</code
 				></pre>
 		</div>
-		<div
-			class="mt-6 inline-flex self-start rounded-[1.125rem] border border-print/20 bg-editor-paper p-1 text-print/75"
-			role="group"
-			aria-label="Bundler"
-		>
+		<div class={[switchGroup, 'mt-6 self-start']} role="group" aria-label="Bundler">
 			{#each bundlers as item (item.file)}
 				<Button
 					variant="ghost"
 					aria-pressed={selected === item.file}
 					onclick={() => (selected = item.file)}
-					class="h-10 cursor-pointer rounded-xl border-0 px-4 font-grotesk text-base font-medium focus-visible:outline-print aria-pressed:bg-paper aria-pressed:text-key lg:h-9"
+					class={switchOption}
 				>
 					<item.icon class="size-5" />{item.name}
 				</Button>
@@ -135,9 +131,8 @@ export default defineConfig({
 {/snippet}
 {#if !desktop}
 	<div
-		class="terminal-screen mx-auto mb-12 flex w-[calc(100%-3rem)] max-w-[34rem] flex-col cover-panel text-code lg:hidden"
-		style:--text-code="var(--text-base)"
-		style:--text-code--line-height="1.55"
+		class="terminal-screen initial-editor lg:row-start-4"
+		style:--expanded-code="var(--config-code)"
 	>
 		{@render config()}
 	</div>

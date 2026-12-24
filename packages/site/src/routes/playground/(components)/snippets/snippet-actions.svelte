@@ -49,7 +49,7 @@
 		side="right"
 		align="start"
 		aria-label={`Actions for ${item.title}`}
-		class={editing ? 'w-64 p-3' : 'flex w-48 flex-col p-1'}
+		class={['playground rounded-xl', editing ? 'w-64 p-3' : 'flex w-48 flex-col p-1']}
 	>
 		{#if editing}
 			<form class="space-y-2" onsubmit={rename}>
@@ -64,7 +64,7 @@
 				/>
 				<Button
 					type="submit"
-					class="w-full"
+					class="w-full rounded-full border-0"
 					disabled={!title.trim() || title.trim() === editing.title}
 					loading={playground.saving}>Rename</Button
 				>

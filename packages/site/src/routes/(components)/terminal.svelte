@@ -16,6 +16,7 @@
 		progress,
 		center,
 		burst,
+		hardwareVisible,
 		config,
 		desktop,
 		address = $bindable(),
@@ -25,6 +26,7 @@
 		progress: number;
 		center: number;
 		burst: number;
+		hardwareVisible: boolean;
 		config?: Snippet;
 		desktop: boolean;
 		address: string;
@@ -38,13 +40,15 @@
 	const rotation = $derived(phase(progress, 0, 0.46));
 	const live = $derived(ready && desktop);
 	const view = $derived(pose(live && !config ? rotation : 0));
-	const tracking = $derived(live && burst > 0 && !prefersReducedMotion.current);
+	const tracking = $derived(live && hardwareVisible && burst > 0 && !prefersReducedMotion.current);
 	let pointer = $state.raw({ x: 0, y: 0 });
 	const panel = $derived(panelPose(burst, pointer));
-	const wide = $derived(!!config || burst > 0);
 	const screen = $derived(view.screen);
 	const zoom = $derived(config ? 1 : 1 + 0.54 * phase(progress, 0.06, 0.83));
 	const fade = $derived(phase(progress, 0.43, 0.93));
+	// Resize while the editor covers the canvas, not on the frame that
+	// builds the internal parts. Keep the same buffer across all editors.
+	const wide = $derived(fade === 1 || burst > 0);
 	const expand = $derived(phase(progress, 0.38, 1));
 	const reveal = $derived(phase(expand, 0.55, 1));
 
@@ -142,6 +146,7 @@
 	}
 	function renderFrame() {
 		if (!model || !ready || !width) return;
+		const hardware = !!config || burst > 0;
 		model.draw(
 			view,
 			width,
@@ -149,6 +154,7 @@
 			innerWidth.current ?? width,
 			innerHeight.current ?? width,
 			wide,
+			hardware,
 			pointer
 		);
 	}
@@ -165,6 +171,7 @@
 			? 'Particle simulation source'
 			: 'IPv6 example'}
 	class="@container relative mx-auto aspect-square w-full max-w-[84svh] min-w-0"
+	data-waiting={burst > 0 && (!live || !width)}
 	style:transform={`translateX(calc(-1 * ${center} * min(19.32vw,19.78rem)))`}
 	bind:clientWidth={width}
 >
@@ -235,7 +242,7 @@
 			style:--reveal={reveal}
 			style:--gutter={expand}
 			style:--text-code--line-height={1.25 + expand * 0.3}
-			style:--text-code={`calc(${1.6 * scale}cqw + ${expand} * ${config ? 'clamp(1rem,min(1.58vw,3dvh),1.85rem)' : 'clamp(1rem,min(1.36vw,2.6dvh),1.75rem)'})`}
+			style:--text-code={`calc(${1.6 * scale}cqw + ${expand} * var(${config ? '--config-code' : '--expanded-code'}))`}
 			style:transform={editorTransform}
 			style:left={`calc(${originX}% + ${expand} * (50% - ${offset} + .6vw))`}
 			style:top={`calc(${originY}% + ${expand} * (50% - 50dvh + 0.5rem))`}
@@ -253,3 +260,17 @@
 		</div>
 	</div>
 </figure>
+
+<style>
+	/* The closed poster cannot stand in for the exploded view. Reveal the
+	   mesh and the live glass together when the first frame is available. */
+	figure[data-waiting='true'] {
+		opacity: 0;
+		visibility: hidden;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		figure[data-waiting='false'] {
+			transition: opacity 240ms ease-out;
+		}
+	}
+</style>

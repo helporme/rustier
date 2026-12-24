@@ -106,9 +106,9 @@
 {#if local}
 	<Button
 		bind:ref={saveButton}
-		variant="outline"
+		variant="ghost"
 		size="icon"
-		class="size-10 rounded-sm bg-ink-surface-bright sm:w-auto sm:min-w-24 sm:px-4"
+		class="size-10 cursor-pointer rounded-full border-0 bg-key font-medium text-paper hover:bg-key/85 sm:w-auto sm:min-w-24 sm:px-4"
 		aria-label="Save changes"
 		title={`Save changes (${mac ? '⌘S' : 'Ctrl+S'})`}
 		disabled={!playground.dirty || playground.saving}
@@ -128,11 +128,11 @@
 		{#snippet child({ props })}
 			<Button
 				{...props}
-				variant="outline"
+				variant="ghost"
 				size="icon"
 				class={[
-					'size-10 rounded-sm bg-ink-surface-bright [view-transition-name:rustier-header-save]',
-					!local && 'sm:w-auto sm:min-w-24 sm:px-4'
+					'size-10 cursor-pointer rounded-full border-0 font-medium [view-transition-name:rustier-header-save]',
+					!local && 'bg-key text-paper hover:bg-key/85 sm:w-auto sm:min-w-24 sm:px-4'
 				]}
 				aria-label={local ? 'Snippet options' : 'Save snippet'}
 				title={local ? 'Snippet options' : `Save snippet (${mac ? '⌘S' : 'Ctrl+S'})`}
@@ -143,6 +143,7 @@
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content
+		class="playground rounded-xl border-print/20 bg-editor-paper shadow-xl shadow-key/15"
 		align="end"
 		aria-labelledby={`${id}-heading`}
 		onCloseAutoFocus={(event) => {
@@ -188,7 +189,12 @@
 			{/if}
 			<p class="text-on-ink-surface-variant">Saved in this browser only. Use Copy link to share.</p>
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" class="grow rounded-sm px-2" {disabled} loading={playground.saving}>
+				<Button
+					type="submit"
+					class="grow rounded-full border-0 px-2"
+					{disabled}
+					loading={playground.saving}
+				>
 					{#if mode === 'new' && !playground.saving}<Bookmark
 							aria-hidden="true"
 							class="size-4"

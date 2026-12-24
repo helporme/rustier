@@ -22,6 +22,10 @@ Add `#[derive(Js)]` to `Settings`. The `#[js(case = "camelCase")]` attribute map
 		rust={rust.trimEnd()}
 		initialFile="playground.rs"
 	/>
+	<div class="code-block mt-4 hidden [@media(scripting:none)]:block">
+		<strong class="font-code">index.ts</strong>
+		<pre>{typescript.trimEnd()}</pre>
+	</div>
 </div>
 
 ## Pass a plain object

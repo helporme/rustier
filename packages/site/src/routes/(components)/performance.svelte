@@ -3,6 +3,7 @@
 	import * as Popover from '#lib/ui/components/popover';
 	import { highlight } from '#lib/ui/components/code-editor';
 	import { benchmarkSource } from './benchmark-source';
+	import { switchGroup, switchOption } from './cover-links';
 	import { Button } from '#lib/ui/components/button';
 	import { Logo, NodeIcon, WasmIcon } from '#lib/ui/components/icons';
 	// Local marks from neon-bindings/website (letter-logo-alpha), napi-rs/website
@@ -97,19 +98,15 @@
 	>
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h2 id="performance-title" class="cover-heading">Performance</h2>
-			<div
-				role="group"
-				aria-label="Benchmark target"
-				class="ml-auto inline-flex rounded-full bg-print/10 p-1"
-			>
+			<div role="group" aria-label="Benchmark target" class={[switchGroup, 'ml-auto']}>
 				{#each targets as option (option.name)}
 					<Button
 						variant="ghost"
 						aria-pressed={target === option}
 						onclick={() => (target = option)}
-						class="h-10 cursor-pointer rounded-full border-0 px-4 font-grotesk font-medium focus-visible:outline-print aria-pressed:bg-key aria-pressed:text-paper"
+						class={switchOption}
 					>
-						<option.icon class="size-4" />{option.name}
+						<option.icon class="size-5" />{option.name}
 					</Button>
 				{/each}
 			</div>
@@ -231,7 +228,7 @@
 			</p>
 			<a
 				href="https://github.com/helporme/rustier/tree/main/packages/rustier/tests/showcase"
-				class="inline-flex items-center gap-1 font-medium underline decoration-signal decoration-2 underline-offset-4 hover:decoration-current"
+				class="inline-flex items-center gap-1 font-medium hover:underline focus-visible:outline-print"
 				>Benchmark source <ArrowUpRight class="size-4" aria-hidden="true" /></a
 			>
 		</div>
