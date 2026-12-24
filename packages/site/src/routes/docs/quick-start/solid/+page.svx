@@ -1,0 +1,35 @@
+---
+order: 5
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# SolidJS
+
+Render the result of a Rust expression in a client-side Solid component.
+
+## Installation
+
+Open a Solid project and add Rustier after the Solid plugin. This configuration matches the [SolidJS example](https://github.com/helporme/rustier/tree/main/examples/solid).
+
+<Setup project="solid" />
+
+## Render a component
+
+Mount the component on the element with `id="app"` in `index.html`.
+
+```jsx title="src/main.jsx"
+import { render } from '@solidjs/web'
+import { rs } from 'rustier'
+
+function App() {
+  const greeting = rs`String::from("Hello from Solid")`
+  return <h1>{greeting}</h1>
+}
+
+render(() => <App />, document.getElementById('app'))
+```
+
+Run `npx vite` and open the local URL to see **Hello from Solid**.

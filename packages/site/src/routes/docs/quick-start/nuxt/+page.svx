@@ -1,0 +1,36 @@
+---
+order: 3
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# Nuxt
+
+Call Rust from a Vue component and display the result when the component mounts.
+
+## Installation
+
+In your Nuxt project, install Rustier and register it in the `vite` section of your Nuxt configuration.
+
+<Setup project="nuxt" />
+
+## Update a Vue ref
+
+```vue title="app/app.vue"
+<script setup lang="ts">
+import { rs } from 'rustier'
+
+const greeting = ref('')
+onMounted(() => {
+  greeting.value = rs`String::from("Hello from Nuxt")`
+})
+</script>
+
+<template>
+  <h1>{{ greeting }}</h1>
+</template>
+```
+
+Run `npm run dev` and open the home page. **Hello from Nuxt** appears after hydration. The [Nuxt example](https://github.com/helporme/rustier/tree/main/examples/nuxt) also runs Rust on the server.

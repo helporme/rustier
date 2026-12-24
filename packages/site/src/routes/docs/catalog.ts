@@ -8,7 +8,8 @@ interface DocumentData {
 	plugin_data: { page: PageData; toc?: TocData };
 }
 const documents = import.meta.glob<DocumentData>('./**/+page.svx', { eager: true, query: '?data' });
-const pages = Object.entries(documents)
+export const category = 'Introduction';
+export const articles = Object.entries(documents)
 	.map(([file, { metadata, plugin_data }]) => {
 		const route = ('/docs' + file.slice(1, -'/+page.svx'.length)) as DocRoute;
 		const title = plugin_data.page.title;
@@ -23,19 +24,6 @@ const pages = Object.entries(documents)
 	})
 	.sort((a, b) => a.order - b.order);
 
-function landing(route: DocRoute) {
-	const page = pages.find((item) => item.route === route);
-	if (!page) throw new Error(`Missing documentation landing page: ${route}`);
-	return page;
-}
-
-export const home = landing('/docs');
-export const sections = (
-	['/docs/tutorials', '/docs/how-to', '/docs/reference', '/docs/explanation'] as const
-).map((route) => ({
-	overview: landing(route),
-	pages: pages.filter((item) => item.route.startsWith(`${route}/`))
-}));
-export const articles = [home, ...sections.flatMap(({ overview, pages }) => [overview, ...pages])];
-
 export type Article = (typeof articles)[number];
+export const quickStarts = articles.filter(({ route }) => route.startsWith('/docs/quick-start/'));
+export const topics = articles.filter((article) => !quickStarts.includes(article));

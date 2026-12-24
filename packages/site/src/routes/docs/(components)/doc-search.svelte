@@ -30,12 +30,10 @@
 	bind:open
 	bind:query
 	shouldFilter={false}
-	triggerClass="rounded-full border-print/20 bg-transparent font-normal text-print/75 hover:border-print sm:w-52 sm:justify-between sm:px-4 lg:w-64 [view-transition-name:rustier-header-search] [@media(scripting:none)]:hidden"
+	triggerClass="h-11 min-w-11 cursor-pointer justify-center gap-1.5 border-0 bg-transparent px-1 font-normal text-key hover:text-signal focus-visible:outline-print [&_svg]:size-5 [view-transition-name:rustier-header-search] [@media(scripting:none)]:hidden"
 >
 	{#snippet trigger()}
-		<span class="mr-auto hidden sm:inline">Search docs</span><kbd
-			class="hidden font-code text-ui sm:inline">{shortcut}</kbd
-		>
+		<kbd class="hidden font-code text-ui whitespace-nowrap sm:inline">{shortcut}</kbd>
 	{/snippet}
 	{#if open}
 		{#await import('../search')}

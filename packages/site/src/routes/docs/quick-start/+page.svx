@@ -1,0 +1,13 @@
+---
+order: 1
+---
+
+<script lang="ts">
+	import QuickStarts from './quick-starts.svelte';
+</script>
+
+# Quick start
+
+Choose a framework or project type to set up Rustier and run your first Rust expression.
+
+<QuickStarts />

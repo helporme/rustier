@@ -40,7 +40,7 @@
 		<div class={[linkRow, 'mt-10']}>
 			<Button
 				variant="ghost"
-				href={resolve('/docs/explanation/compilation')}
+				href={resolve('/docs')}
 				class={[linkClass, 'bg-key text-paper hover:bg-key/85']}
 			>
 				More in docs <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
@@ -50,7 +50,7 @@
 				href="#install"
 				class={[linkClass, 'bg-signal text-key hover:bg-signal']}
 			>
-				Getting started <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
+				Quick start <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
 			</Button>
 		</div>
 	</div>

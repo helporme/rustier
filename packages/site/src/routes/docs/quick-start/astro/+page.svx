@@ -1,0 +1,32 @@
+---
+order: 2
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# Astro
+
+Generate page content with Rust in Astro frontmatter and run client code in the browser.
+
+## Installation
+
+Open an Astro project. The [Astro example](https://github.com/helporme/rustier/tree/main/examples/astro) uses the Node adapter. Run `npx astro add node` for that setup, or keep your adapter and copy just the `vite` setting.
+
+<Setup project="astro" />
+
+## Render a greeting
+
+Put the Rust expression in the frontmatter of your home page.
+
+```astro title="src/pages/index.astro"
+---
+import { rs } from 'rustier'
+const greeting = rs`String::from("Hello from Astro")`
+---
+
+<h1>{greeting}</h1>
+```
+
+Run `npm run dev`. Open the home page and look for **Hello from Astro** in the HTML returned by the server.

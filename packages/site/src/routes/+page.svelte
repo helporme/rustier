@@ -176,7 +176,7 @@
 						variant="ghost"
 						class={[linkClass, 'bg-key text-paper hover:bg-key/85']}
 					>
-						Getting started <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
+						Quick start <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
 					</Button>
 					<Button
 						href={resolve('/playground/[[slug]]', {})}

@@ -1,0 +1,38 @@
+---
+order: 6
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# SolidStart
+
+Load a Rust-powered component on the client in a server-rendered SolidStart app.
+
+## Installation
+
+Open a SolidStart project using Vite and Nitro. Register Rustier after the framework plugins.
+
+<Setup project="solidstart" />
+
+## Load a client component
+
+```tsx title="src/Greeting.tsx"
+import { rs } from 'rustier'
+
+export default function Greeting() {
+  const greeting = rs`String::from("Hello from SolidStart")`
+  return <p>{greeting}</p>
+}
+```
+
+Use `clientOnly` in your app to load the component in the browser.
+
+```tsx title="src/app.tsx"
+import { clientOnly } from '@solidjs/start'
+
+export default clientOnly(() => import('./Greeting'))
+```
+
+Run `npm run dev` and open the home page to see **Hello from SolidStart**. See the [SolidStart example](https://github.com/helporme/rustier/tree/main/examples/solidstart) for the server entry point.

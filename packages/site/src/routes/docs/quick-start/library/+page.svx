@@ -1,0 +1,36 @@
+---
+order: 8
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# Library
+
+Package Rust code behind a typed JavaScript API with tsdown.
+
+## Installation
+
+Start with a [tsdown project](https://tsdown.dev/guide/getting-started#starter-templates). The [library example](https://github.com/helporme/rustier/tree/main/examples/library) bundles native bindings for multiple platforms.
+
+<Setup project="library" />
+
+## Export a function
+
+```ts title="src/index.ts"
+import { rs } from 'rustier'
+
+export function greet(name = 'world'): string {
+  return rs`
+    let name: String = ${name};
+    format!("Hello, {name}!")
+  `
+}
+```
+
+Run `npx tsdown`. Import the generated module in Node.js to check that calling `greet()` returns `Hello, world!`.
+
+```sh title="Terminal"
+node --input-type=module -e "import { greet } from './dist/index.mjs'; console.log(greet())"
+```

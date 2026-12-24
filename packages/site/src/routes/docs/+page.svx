@@ -1,30 +1,18 @@
-# Rust in JavaScript
+# Overview
 
-Rustier compiles Rust expressions in JavaScript and TypeScript to WebAssembly or a native Node.js addon. Start with one expression, or call an existing Rust crate without changing the crate to expose a JavaScript API.
+Rustier is a build-time tool that lets you write Rust code alongside JavaScript, giving you access to any Rust crate and exceptional performance. It uses a compiler to turn `rs` templates written in JavaScript like this...
 
-```ts title="main.ts" playground
+```ts title="index.ts" playground
 import { rs } from 'rustier'
 
-const text = 'The quick brown fox'
-const words = rs`
-  let text: String = ${text};
-  text.split_whitespace().count() as u32
+const address = '2001:0db8:0:0:0:0:0:1'
+const normalized = rs`
+  let ip: String = ${address};
+  ip.parse::<std::net::Ipv6Addr>().unwrap().to_string()
 `
-console.log(words) // 4
+console.log(normalized) // 2001:db8::1
 ```
 
-## Learn by doing
+into a optimized bindings during build time.
 
-[Write your first Rust expression](/docs/tutorials/first-expression) in the playground. Then [keep a collection between calls](/docs/tutorials/keep-a-collection) and see what happens when Rust takes ownership.
-
-## Solve a task
-
-[Set up Vite](/docs/how-to/use-vite), [build a Node.js library with tsdown](/docs/how-to/build-a-library), or [use a Cargo dependency](/docs/how-to/use-a-crate). The [how-to guides](/docs/how-to) also cover JavaScript callbacks, distribution and troubleshooting.
-
-## Look up a detail
-
-The [reference](/docs/reference) lists JavaScript and Rust entry points, value representations and plugin options with their defaults.
-
-## Understand the model
-
-Read [what runs at build time](/docs/explanation/compilation) to see how the two languages fit together, or [how ownership works across calls](/docs/explanation/ownership) to understand handles, borrows and moves.
+You can use Rustier together with Vite and Tsdown bundlers to create web apps, TUI apps, CLIs or libraries.

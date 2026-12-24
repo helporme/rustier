@@ -9,7 +9,7 @@
 	import { linkClass, linkRow } from './cover-links';
 	import InspirationCredit from './inspiration-credit.svelte';
 
-	const chapters = ['Tutorials', 'Reference'];
+	const chapters = ['Overview', 'Quick start'];
 	const duration = 720;
 	const zoomStart = 0.55;
 </script>
@@ -103,13 +103,10 @@
 		class="mx-auto grid w-full max-w-[37rem] items-center gap-12 px-6 lg:w-[84%] lg:max-w-[86rem] lg:grid-cols-[43%_54%] lg:gap-[3%] lg:px-0"
 	>
 		<div class="intro min-w-0 lg:max-w-[34rem]">
-			<h2 id="documentation-title" class="cover-title">Docs &<br />Tutorials</h2>
+			<h2 id="documentation-title" class="cover-title">Rustier<br />Docs</h2>
 			<div class="cover-copy">
-				<p>
-					Write your first Rust expression in the playground. Then pass objects from JavaScript and
-					keep Rust values between calls.
-				</p>
-				<p>Learn how to add a crate and ship your app or library to browsers and Node.js.</p>
+				<p>Learn how Rustier passes values between JavaScript and Rust.</p>
+				<p>Run your first expression in the playground, then add Rustier to a Vite app.</p>
 			</div>
 			<div class={[linkRow, 'mt-6 lg:mt-9']}>
 				<Button
@@ -121,11 +118,11 @@
 					Read the docs <ArrowDownRight class="size-[1.25em]" aria-hidden="true" />
 				</Button>
 				<Button
-					href={resolve('/docs/tutorials/first-expression')}
+					href={resolve('/docs/quick-start')}
 					variant="ghost"
 					class={[linkClass, 'bg-signal text-key hover:bg-signal']}
 				>
-					Start tutorial <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
+					Quick start <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
 				</Button>
 			</div>
 		</div>
@@ -150,7 +147,7 @@
 					<span class="absolute inset-0 grid place-items-center">
 						<span
 							class="page-title block w-full text-center font-display text-[10cqw] leading-none font-semibold tracking-tight"
-							>Rust in JavaScript</span
+							>Overview</span
 						>
 					</span>
 				</span>
@@ -213,7 +210,7 @@
 						<span
 							class="flex justify-between border-t border-key pt-[4%] font-terminal text-[3cqw] tracking-wider uppercase"
 						>
-							Reference & Tutorials <ArrowUpRight class="size-[4cqw]" />
+							Introduction <ArrowUpRight class="size-[4cqw]" />
 						</span>
 					</span>
 					<span class="inside absolute inset-0 rounded-l-lg bg-editor-paper"></span>

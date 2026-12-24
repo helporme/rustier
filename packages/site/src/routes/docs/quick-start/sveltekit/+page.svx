@@ -1,0 +1,39 @@
+---
+order: 4
+---
+
+<script lang="ts">
+	import Setup from '../setup.svelte';
+</script>
+
+# SvelteKit
+
+Load data with Rust on the server and render it in a Svelte page.
+
+## Installation
+
+Add Rustier to your SvelteKit project. The [SvelteKit example](https://github.com/helporme/rustier/tree/main/examples/sveltekit) uses `@sveltejs/adapter-node`. Keep your existing `sveltekit()` configuration if you use another adapter.
+
+<Setup project="sveltekit" />
+
+## Load a greeting
+
+```ts title="src/routes/+page.server.ts"
+import { rs } from 'rustier'
+
+export function load() {
+  return { greeting: rs`String::from("Hello from the server")` }
+}
+```
+
+Read the value returned by `load` from the page’s `data` prop.
+
+```svelte title="src/routes/+page.svelte"
+<script>
+  let { data } = $props()
+</script>
+
+<h1>{data.greeting}</h1>
+```
+
+Run `npm run dev`. You should see **Hello from the server** even with JavaScript disabled.

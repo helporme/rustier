@@ -3,45 +3,18 @@
 	import CopyButton from './copy-button.svelte';
 	import { Button } from '#lib/ui/components/button';
 	import { CodeEditor } from '#lib/ui/components/code-editor';
-	import { ViteIcon, TsdownIcon } from '#lib/ui/components/icons';
-	import { ArrowUpRight, Terminal } from '@lucide/svelte';
+	import InstallBlock from './install-block.svelte';
+	import { bundlers } from './bundlers';
+	import { ArrowUpRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
 	import { linkClass, switchGroup, switchOption } from './cover-links';
-	const managers = [
-		{ name: 'pnpm', command: 'pnpm add -D rustier' },
-		{ name: 'npm', command: 'npm install -D rustier' },
-		{ name: 'yarn', command: 'yarn add -D rustier' },
-		{ name: 'bun', command: 'bun add -d rustier' }
-	];
-	const bundlers = [
-		{ name: 'Vite', icon: ViteIcon, file: 'vite.config.ts' },
-		{ name: 'tsdown', icon: TsdownIcon, file: 'tsdown.config.ts' }
-	];
-	const vite = `import { defineConfig } from 'vite'
-import rustier from 'rustier/vite'
-
-export default defineConfig({
-  plugins: [rustier()]
-})`;
-	const tsdown = `import { defineConfig } from 'tsdown'
-import rustier from 'rustier/tsdown'
-
-export default defineConfig({
-  entry: ['src/index.ts'],
-  format: 'esm',
-  plugins: [rustier()]
-})`;
 </script>
 
 <script lang="ts">
 	let { desktop, children }: { desktop: boolean; children: Snippet<[Snippet]> } = $props();
-	let manager = $state.raw(managers[0]);
 	let selected = $state(bundlers[0].file);
-	const configs = $state<Record<string, string>>({
-		'vite.config.ts': vite,
-		'tsdown.config.ts': tsdown
-	});
+	const configs = $state(Object.fromEntries(bundlers.map(({ file, code }) => [file, code])));
 </script>
 
 {#snippet copy(value: string, label: string)}
@@ -57,36 +30,11 @@ export default defineConfig({
 	<div
 		class="@container mx-auto flex w-[calc(100%-3rem)] max-w-[34rem] flex-col justify-center pt-12 pb-6 lg:ml-0 lg:w-full lg:py-16"
 	>
-		<h2 id="install-title" class="cover-heading">Getting started</h2>
+		<h2 id="install-title" class="cover-heading">Quick start</h2>
 		<p class="mt-6 text-intro text-pretty lg:max-w-[21em]">
 			Install Rustier as a development dependency, then add the plugin to your bundler.
 		</p>
-		<div
-			class="mt-6 cover-panel font-terminal text-sm lg:mt-7 lg:rounded-[1.125rem] lg:bg-editor-paper [&_button]:font-terminal [&_code]:font-terminal"
-		>
-			<div
-				class="flex items-center gap-1 px-2 py-0.5 max-lg:cover-panel-header sm:pl-3 lg:border-b lg:border-print/15"
-			>
-				<Terminal
-					class="mr-1 size-4 shrink-0 rounded-[1px] bg-print/75 p-0.5 text-editor-paper max-[370px]:hidden"
-					aria-hidden="true"
-				/>
-				<div class="flex flex-1 items-center" role="group" aria-label="Package manager">
-					{#each managers as item (item.name)}
-						<Button
-							variant="ghost"
-							aria-pressed={manager === item}
-							onclick={() => (manager = item)}
-							class="h-10 cursor-pointer rounded-lg border-0 px-1.5 text-sm font-medium focus-visible:outline-print aria-pressed:bg-print/10 aria-pressed:text-key max-[350px]:px-1 sm:px-2 lg:h-8"
-							>{item.name}</Button
-						>
-					{/each}
-				</div>
-				{@render copy(manager.command, 'install command')}
-			</div>
-			<pre class="overflow-x-auto px-4 py-4 leading-tight text-key"><code>{manager.command}</code
-				></pre>
-		</div>
+		<InstallBlock />
 		<div class={[switchGroup, 'mt-6 self-start']} role="group" aria-label="Bundler">
 			{#each bundlers as item (item.file)}
 				<Button
@@ -101,10 +49,10 @@ export default defineConfig({
 		</div>
 		<Button
 			variant="ghost"
-			href={resolve('/docs/how-to')}
+			href={resolve('/docs/quick-start')}
 			class={[linkClass, 'mt-10 self-start bg-key text-paper hover:bg-key/85']}
 		>
-			Setup & Distribution <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
+			Quick start <ArrowUpRight class="size-[1.25em]" aria-hidden="true" />
 		</Button>
 	</div>
 </section>

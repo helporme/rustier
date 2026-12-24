@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { ChevronRight } from '@lucide/svelte';
 	import { Button } from '#lib/ui/components/button';
 	import { GithubIcon, Logo } from '#lib/ui/components/icons';
@@ -8,20 +9,37 @@
 	import DocSearch from './(components)/doc-search.svelte';
 	import Outline from './(components)/outline.svelte';
 	import MobileMenu from './(components)/mobile-menu.svelte';
-	import { sections } from './catalog';
+	import { category } from './catalog';
 	import type { LayoutProps } from './$types';
 	import './docs.css';
 
 	const iconLink = 'grid size-11 place-items-center hover:text-signal focus-visible:outline-print';
 	const rail =
-		'hidden min-w-0 lg:sticky lg:top-reading-inset lg:block lg:max-h-[calc(100dvh-var(--spacing-reading-inset)-1rem)] lg:overflow-y-auto';
+		'hidden min-w-0 lg:sticky lg:top-toolbar lg:block lg:max-h-[calc(100dvh-var(--spacing-toolbar)-1rem)] lg:overflow-y-auto lg:pt-12';
 </script>
 
 <script lang="ts">
 	let { data, children }: LayoutProps = $props();
-	const group = $derived(
-		sections.find(({ overview }) => data.article.route.startsWith(overview.route + '/'))?.overview
-	);
+	const directory = $derived(data.article.route === '/docs/quick-start');
+	let clearHeader = $state(false);
+
+	function trackClearance(layout: HTMLElement) {
+		const logo = layout.querySelector('header > a')!;
+		const navigation = layout.querySelector('header > nav')!;
+		const main = layout.querySelector('main')!;
+		// The Quick start grid is wider than an article, and the shortcut
+		// width varies by platform. Check both edges of the reading column.
+		const observer = new ResizeObserver(() => {
+			const content = main.getBoundingClientRect();
+			clearHeader =
+				logo.getBoundingClientRect().right <= content.left &&
+				content.right <= navigation.getBoundingClientRect().left;
+		});
+		for (const element of [layout, logo, navigation, main]) {
+			observer.observe(element);
+		}
+		return () => observer.disconnect();
+	}
 </script>
 
 <svelte:head>
@@ -29,16 +47,24 @@
 	<meta name="description" content={data.article.description} />
 </svelte:head>
 
-<div class="min-h-dvh bg-paper font-grotesk text-print selection:bg-signal selection:text-key">
+<div
+	class="min-h-dvh bg-paper font-grotesk text-print selection:bg-signal selection:text-key"
+	{@attach trackClearance}
+>
 	<header
-		class="sticky top-0 z-30 flex h-toolbar items-center gap-1 border-b border-print/15 bg-paper px-3 text-key sm:gap-5 sm:px-5"
+		class={[
+			'sticky top-0 z-30 flex h-toolbar items-center gap-1 border-b bg-paper px-3 text-key sm:gap-5 sm:px-5',
+			(scrollY.current ?? 0) > 0 ? 'border-print/15' : 'border-transparent',
+			clearHeader &&
+				'lg:pointer-events-none lg:border-transparent lg:bg-transparent lg:[&>*]:pointer-events-auto'
+		]}
 	>
 		<a href="{resolve('/')}#home" aria-label="Rustier home" class={iconLink}>
 			<Logo class="size-6 [view-transition-name:rustier-logo]" aria-hidden="true" />
 		</a>
 		<MobileMenu current={data.article} />
-		<DocSearch />
 		<nav aria-label="Main navigation" class="ml-auto flex items-center gap-1 sm:gap-5">
+			<DocSearch />
 			<Button
 				href={resolve('/playground/[[slug]]', {})}
 				variant="ghost"
@@ -56,12 +82,17 @@
 		</nav>
 	</header>
 	<div
-		class="mx-auto grid max-w-[86rem] items-start px-5 pt-8 sm:px-8 lg:grid-cols-[13rem_minmax(0,1fr)_11rem] lg:gap-x-8 lg:pt-12 xl:grid-cols-[15rem_minmax(0,1fr)_12rem] xl:gap-x-14"
+		class="mx-auto grid max-w-[86rem] items-start px-5 sm:px-8 lg:grid-cols-[13rem_minmax(0,1fr)_11rem] lg:gap-x-8 xl:grid-cols-[15rem_minmax(0,1fr)_12rem] xl:gap-x-14"
 	>
 		<aside class={[rail, 'pr-3 lg:overscroll-contain']}>
 			<Sidebar current={data.article} />
 		</aside>
-		<main class="mx-auto w-full max-w-[72ch] min-w-0 pb-16 text-reading">
+		<main
+			class={[
+				'mx-auto w-full min-w-0 pt-8 pb-16 text-reading lg:pt-12',
+				directory ? 'lg:col-span-2' : 'max-w-[72ch]'
+			]}
+		>
 			<form
 				role="search"
 				method="get"
@@ -100,9 +131,11 @@
 			{/if}
 			<nav aria-label="Breadcrumb" class="mb-6 flex items-center gap-2 text-sm text-print/75">
 				<a href={resolve('/docs')} class="hover:underline">Docs</a>
-				{#if group}
+				<ChevronRight class="size-3" />
+				{category}
+				{#if data.article.route.startsWith('/docs/quick-start/')}
 					<ChevronRight class="size-3" />
-					<a href={resolve(group.route)} class="hover:underline">{group.title}</a>
+					<a href={resolve('/docs/quick-start')} class="hover:underline">Quick start</a>
 				{/if}
 			</nav>
 			<article class="docs-article">{@render children()}</article>
@@ -130,8 +163,10 @@
 				{/if}
 			</nav>
 		</main>
-		<aside class={rail}>
-			{#key data.article.route}<Outline headings={data.article.headings} />{/key}
-		</aside>
+		{#if !directory}
+			<aside class={rail}>
+				{#key data.article.route}<Outline headings={data.article.headings} />{/key}
+			</aside>
+		{/if}
 	</div>
 </div>
