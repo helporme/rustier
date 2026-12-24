@@ -13,6 +13,6 @@ const normalized = rs`
 console.log(normalized) // 2001:db8::1
 ```
 
-into a optimized bindings during build time.
+into optimized bindings at build time.
 
-You can use Rustier together with Vite and Tsdown bundlers to create web apps, TUI apps, CLIs or libraries.
+You can use Rustier with Vite and tsdown to create web apps, TUI apps, CLIs, or libraries.

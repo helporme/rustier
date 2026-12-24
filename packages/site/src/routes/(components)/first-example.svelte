@@ -21,20 +21,19 @@
 	>
 		<h2 id="example-title" class="cover-heading whitespace-nowrap">What is Rustier?</h2>
 		<div class="mt-5 space-y-5 text-intro text-pretty lg:leading-snug [&_code]:font-code">
-			<p>Rustier is a JavaScript tool that allows you to call the Rust program from JavaScript.</p>
+			<p>Rustier is a tool that lets you call Rust code directly from JavaScript.</p>
 			<p>
-				In contrast to other simillar tools, Rustier allows you to do so by <b
-					>writing the Rust code alongside the JavaScript code</b
-				>, without handwritten wrappers and complicated build scripts.
+				Unlike other tools, Rustier lets you <b>write Rust directly alongside JavaScript</b>
+				without writing wrappers or complex build scripts.
 			</p>
 			<p>
-				Since Rustier integrates with the JavaScript build tools, it can analyze the Rust code at
-				build time and generate the most efficent bindings possible across both boundaries, making
-				it <b>extremely performant</b>.
+				Because Rustier integrates with JavaScript build tools, it can analyze your Rust code at
+				build time and generate optimized bindings between Rust and JavaScript, making it
+				<b>extremely performant</b>.
 			</p>
 			<p>
-				Look at the simple example of how Rustier works. Using <code>rs</code> template you can
-				define inline Rust snippet and pass the values to it using <code>{'${...}'}</code>.
+				Here’s a simple example of how Rustier works. Use the <code>rs</code> template to write
+				inline Rust and pass JavaScript values with <code>{'${...}'}</code>.
 			</p>
 		</div>
 		<div class={[linkRow, 'mt-10']}>

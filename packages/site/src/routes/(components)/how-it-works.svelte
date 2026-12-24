@@ -28,16 +28,16 @@
 		></canvas>
 		<div class="@container mx-auto w-[calc(100%-3rem)] max-w-[34rem] lg:ml-0 lg:w-full">
 			<div data-type>
-				<h2 id="how-title" class="cover-heading">Why I need it?</h2>
+				<h2 id="how-title" class="cover-heading">Why use Rustier?</h2>
 				<div class="mt-6 space-y-4 text-intro text-pretty lg:max-w-[21em]">
 					<p>The main reason is performance or access to existing Rust libraries.</p>
 					<p>
-						Heavy calculations, image processing, audio processing, parsing large files and other
-						CPU-intensive operations are next to impossible efficently implement in JavaScript.
+						Heavy calculations, image processing, audio processing, parsing large files, and other
+						CPU-intensive operations can be difficult to implement efficiently in JavaScript.
 					</p>
 					<p>
-						Try moving your pointer over this text. Rust updates the 100,000 particles’ positions
-						each frame and draws it on the canvas.
+						Move your pointer over this text. Rust updates the 100,000 particles’ positions each
+						frame and draws them on the canvas.
 					</p>
 				</div>
 			</div>
