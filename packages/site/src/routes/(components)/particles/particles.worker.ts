@@ -1,8 +1,9 @@
 import { createDust, type Pointer, type TextMask } from './particles';
-import { importBuild, type CompiledModule } from '../../../lib/playground/compilation/import-build';
+import { importBuild } from '../../../lib/playground/compilation/import-build';
+import type { ParticleBuild } from './scene';
 import { EXECUTION_CONSOLE } from '../../../lib/playground/compilation/execution-protocol';
 
-type Start = { text: TextMask; compiled?: CompiledModule };
+type Start = { text: TextMask } & ParticleBuild;
 
 // Each build gets its own worker, including its Rust state and pixel buffer.
 self.onmessage = async ({ data }: MessageEvent<Start>) => {
@@ -10,7 +11,7 @@ self.onmessage = async ({ data }: MessageEvent<Start>) => {
 	try {
 		const factory = data.compiled ? (await importBuild(data.compiled)).createDust : createDust;
 		if (typeof factory !== 'function') throw new Error('Export a createDust(text) function.');
-		const step = factory(data.text);
+		const step = factory(data.text, ...(data.args ?? []));
 		const { width, height } = data.text;
 		let image: ImageData | null = null;
 		const paint = (pixels: Uint8Array) => {

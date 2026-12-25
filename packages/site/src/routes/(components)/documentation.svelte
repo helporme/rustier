@@ -218,7 +218,7 @@
 			</span>
 		</a>
 	</div>
-	<footer class="absolute inset-x-0 bottom-5 text-center text-sm text-print/75">
+	<footer class="absolute inset-x-0 bottom-5 hidden text-center text-sm text-print/75 lg:block">
 		<InspirationCredit />
 	</footer>
 </section>

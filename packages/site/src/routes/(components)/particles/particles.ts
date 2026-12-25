@@ -1,10 +1,12 @@
 import { rs } from 'rustier';
 
-const count = 100_000;
-const radius = 96;
-const force = 1.0;
-
-export function createDust(text: TextMask) {
+export function createDust(
+	text: TextMask,
+	// Try changing these without recompiling Rust.
+	count = 100_000,
+	radius = 96,
+	force = 1.0
+) {
 	const dust = rs`
 		playground::Dust::new(${text}, ${count})?.into_handle()
 	`;

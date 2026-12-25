@@ -9,6 +9,17 @@ export function rasterize(text: HTMLElement, canvas: HTMLCanvasElement) {
 	ctx.fillRect(0, 0, 1, 1);
 	const paper = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
 	ctx.clearRect(0, 0, 1, 1);
+	for (const path of text.querySelectorAll<SVGPathElement>('svg path')) {
+		if (!path.getClientRects().length) continue;
+		const transform = path.getScreenCTM();
+		if (!transform) continue;
+		ctx.save();
+		ctx.translate(-bounds.left, -bounds.top);
+		ctx.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f);
+		ctx.fillStyle = getComputedStyle(path).fill;
+		ctx.fill(new Path2D(path.getAttribute('d')!));
+		ctx.restore();
+	}
 	const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
 	const range = document.createRange();
 
@@ -23,6 +34,7 @@ export function rasterize(text: HTMLElement, canvas: HTMLCanvasElement) {
 			range.setStart(node, match.index);
 			range.setEnd(node, match.index + match[0].length);
 			const rect = range.getBoundingClientRect();
+			if (!rect.width) continue;
 			ctx.fillText(
 				match[0],
 				rect.left - bounds.left,

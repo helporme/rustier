@@ -3,6 +3,7 @@ import type { CompiledModule } from '../../../lib/playground/compilation/import-
 import { rasterize } from './text';
 
 type Frame = { ready: true } | { image: ImageData | null } | { error: string };
+export type ParticleBuild = { compiled?: CompiledModule; args?: number[] };
 
 export function mountScene(container: HTMLElement, report: (error: string) => void) {
 	const canvas = container.querySelector('canvas')!;
@@ -13,8 +14,8 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 	let visible = false;
 	let disposed = false;
 	let active: Worker | undefined;
-	let pending: { worker: Worker; compiled?: CompiledModule; onReady?: () => void } | undefined;
-	let compiled: CompiledModule | undefined;
+	let pending: { worker: Worker; build?: ParticleBuild; onReady?: () => void } | undefined;
+	let build: ParticleBuild | undefined;
 	let mask: ReturnType<typeof rasterize> | undefined;
 	let busy = false;
 	let frame = 0;
@@ -47,7 +48,7 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 			if (!pointer.down && now > until) pointer.x = -canvas.width;
 			busy = true;
 			active!.postMessage(pointer);
-			if (compiled) {
+			if (build) {
 				timeout = setTimeout(() => {
 					stop();
 					report('The animation stopped responding. Edit the code or reset the example.');
@@ -65,11 +66,11 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 	}
 
 	// Try the new module and its first frame before retiring the working one.
-	function start(next?: CompiledModule, onReady?: () => void) {
+	function start(next?: ParticleBuild, onReady?: () => void) {
 		clearTimeout(startup);
 		pending?.worker.terminate();
 		const worker = new DustWorker({ name: 'rustier-particles' });
-		pending = { worker, compiled: next, onReady };
+		pending = { worker, build: next, onReady };
 		if (next) startup = setTimeout(() => fail('The example took too long to start.'), 10_000);
 		function fail(message: string) {
 			if (worker === active) stop();
@@ -87,7 +88,7 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 		worker.onmessage = ({ data }: MessageEvent<Frame>) => {
 			if (worker !== pending?.worker && worker !== active) return;
 			if ('ready' in data) {
-				worker.postMessage({ text: mask, compiled: next });
+				worker.postMessage({ text: mask, ...next });
 				return;
 			}
 			if ('error' in data) return fail(data.error);
@@ -96,7 +97,7 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 				stop();
 				active = worker;
 				pending = undefined;
-				compiled = next;
+				build = next;
 				if (onReady) {
 					onReady();
 					if (visible && !reduced.matches) {
@@ -131,8 +132,8 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 		pointer.down = false;
 		until = 0;
 		mask = rasterize(text, canvas);
-		if (pending) start(pending.compiled, pending.onReady);
-		else if (visible) start(compiled);
+		if (pending) start(pending.build, pending.onReady);
+		else if (visible) start(build);
 	}
 
 	const resize = new ResizeObserver(layout);
@@ -146,7 +147,7 @@ export function mountScene(container: HTMLElement, report: (error: string) => vo
 
 	function setVisible(next: boolean) {
 		visible = next;
-		if (visible && mask && !active && !pending) start(compiled);
+		if (visible && mask && !active && !pending) start(build);
 		if (!visible) {
 			pointer.down = false;
 			until = 0;

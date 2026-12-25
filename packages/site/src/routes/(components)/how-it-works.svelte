@@ -3,6 +3,8 @@
 	import { Button } from '#lib/ui/components/button';
 	import type { ParticleExample } from './particles/example.svelte';
 	import ParticleSource from './particles/source.svelte';
+
+	const iconClass = 'mr-1 inline-block size-[1.05em] fill-current align-[-0.15em]';
 </script>
 
 <script lang="ts">
@@ -36,8 +38,21 @@
 						CPU-intensive operations can be difficult to implement efficiently in JavaScript.
 					</p>
 					<p>
-						Move your pointer over this text. Rust updates the 100,000 particles’ positions each
-						frame and draws them on the canvas.
+						<span class="hidden lg:inline">
+							<svg aria-hidden="true" viewBox="0 0 32 32" class={iconClass}>
+								<path
+									d="M5 3Q4.8 1.4 6.2 2.4L27 17Q28.3 18 26.6 18.2L18 19L23 27.5L18.6 30L13.6 21.3L7.8 27.5Q6.6 28.7 6.5 27Z"
+								/>
+							</svg>Move your pointer over this text.
+						</span>
+						<span class="lg:hidden">
+							<svg aria-hidden="true" viewBox="0 0 32 32" class={iconClass}>
+								<path
+									d="M11 18V5C11 1 16 1 16 5V13Q19 11 21 14Q24 13 25 16C30 16 28 24 25 30H13L4 19C1 15 6 13 11 18Z"
+								/>
+							</svg>Touch this text with your finger.
+						</span>
+						Rust updates the 100,000 particles’ positions each frame and draws them on the canvas.
 					</p>
 				</div>
 			</div>

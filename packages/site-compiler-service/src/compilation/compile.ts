@@ -17,10 +17,11 @@ const runtimeId = "playground:runtime";
 const wasmModuleId = "playground:wasm";
 const profile = "playground";
 let server: Server | undefined;
+let lastBuild: { rust: string; runtime: string; wasm: string } | undefined;
 
 export async function compile({
   typescript,
-  rust,
+  rust = "",
 }: BuildInput): Promise<CompilerResult> {
   const started = performance.now();
   let bundle: Awaited<ReturnType<typeof rolldown>> | undefined;
@@ -54,7 +55,7 @@ rustier = "=${packageJson.version}"
         },
       });
     }
-    server.setRustFile(profile, rustFile, rust ?? "");
+    server.setRustFile(profile, rustFile, rust);
 
     const transformed = server.transformModule(
       profile,
@@ -75,13 +76,20 @@ rustier = "=${packageJson.version}"
     const runtime = `import __playgroundWasmUrl from ${JSON.stringify(wasmModuleId)};\n${server
       .renderJsFfi(profile, wasmModuleId)
       .replaceAll(JSON.stringify(wasmModuleId), "__playgroundWasmUrl")}`;
-    const built = server.build(profile);
-    if (!built.binFfiPath) {
-      throw new Error(
-        built.diagnostics.join("\n") ||
-          "The Rust build produced no WebAssembly module",
-      );
+    // The generated runtime names each rs export by its Rust body and
+    // interpolation slots, not the TypeScript expressions passed to it.
+    if (lastBuild?.rust !== rust || lastBuild.runtime !== runtime) {
+      const built = server.build(profile);
+      if (!built.binFfiPath) {
+        throw new Error(
+          built.diagnostics.join("\n") ||
+            "The Rust build produced no WebAssembly module",
+        );
+      }
+      const wasm = await readFile(built.binFfiPath, "base64");
+      lastBuild = { rust, runtime, wasm };
     }
+    const { wasm } = lastBuild;
     bundle = await rolldown({
       input: entryId,
       platform: "browser",
@@ -111,14 +119,11 @@ rustier = "=${packageJson.version}"
       ],
     });
 
-    const [wasm, { output }] = await Promise.all([
-      readFile(built.binFfiPath),
-      bundle.generate({ format: "es", codeSplitting: false }),
-    ]);
+    const { output } = await bundle.generate({ format: "es", codeSplitting: false });
 
     return {
       type: "ok",
-      wasm: wasm.toString("base64"),
+      wasm,
       bundle: output[0].code,
       wasmModuleId,
       duration: performance.now() - started,
