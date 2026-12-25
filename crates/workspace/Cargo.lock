@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "rustier_compiler"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "miette",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "rustier_js_syntax"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "blakity",
  "oxc_allocator",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "rustier_workspace"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "cargo-options",

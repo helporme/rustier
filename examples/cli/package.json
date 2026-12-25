@@ -1,6 +1,6 @@
 {
   "name": "cli-example",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": { "rustier-hello": "./dist/cli.mjs" },

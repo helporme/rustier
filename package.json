@@ -1,6 +1,6 @@
 {
   "name": "rustier-workspace",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "loc": "node scripts/loc.mjs",

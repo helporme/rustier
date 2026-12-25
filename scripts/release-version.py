@@ -1,4 +1,4 @@
-"""Set one release version in the tracked Cargo and npm packages. Never commit or tag."""
+"""Align release versions and refresh tracked lockfiles. Never commit or tag."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import tomllib
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -32,8 +33,8 @@ if args.version:
         if args.version not in increments and args.version != version:
             parser.error(f"use the canonical version {version}")
 
-paths = subprocess.check_output(["git", "ls-files", "-z", "*Cargo.toml", "*package.json"])
-manifests = [Path(p.decode()) for p in paths.split(b"\0") if p]
+paths = subprocess.check_output(["git", "ls-files", "-z", "*Cargo.toml", "*Cargo.lock", "*package.json"])
+tracked = [Path(p.decode()) for p in paths.split(b"\0") if p]
 changes = {}
 
 
@@ -42,7 +43,9 @@ def update(path, source, result):
         changes[path] = result
 
 
-for path in manifests:
+for path in tracked:
+    if path.name == "Cargo.lock":
+        continue
     source = path.read_text()
     if path.name == "package.json":
         result = re.sub(r'(?m)^([ \t]*"version": )"[^"]+"', rf'\g<1>"{version}"', source, count=1)
@@ -51,11 +54,14 @@ for path in manifests:
         if path == plugin:
             result = re.sub(r'("rustier-bindings-unknown-unknown-unknown": )"[^"]+"', rf'\g<1>"{version}"', result)
     else:
-        # Only [package].version and version requirements on local paths, never registry dependencies.
-        result, count = re.subn(r'(?m)^(\[package\]\n(?:[^\[\n][^\n]*\n)*?version = )"[^"]+"',
-                                rf'\g<1>"{version}"', source, count=1)
-        if not count:
-            raise SystemExit(f"no [package].version in {path}")
+        # Private examples and fixtures have independent versions, but their
+        # local dependency pins still need to follow the release.
+        result = source
+        if tomllib.loads(source)["package"].get("publish") is not False:
+            result, count = re.subn(r'(?m)^(\[package\]\n(?:[^\[\n][^\n]*\n)*?version = )"[^"]+"',
+                                    rf'\g<1>"{version}"', source, count=1)
+            if not count:
+                raise SystemExit(f"no [package].version in {path}")
         result = re.sub(r'(?m)^([^#\n]+ = \{(?=[^}\n]*\bpath = )[^}\n]*\bversion = )"[^"]+"',
                         rf'\g<1>"={version}"', result)
     update(path, source, result)
@@ -76,9 +82,9 @@ if args.check and changes:
 for path, result in changes.items():
     path.write_text(result)
 
-# Let Cargo resolve each independent lockfile (including examples and test crates).
-for path in manifests:
-    if path.name == "Cargo.toml":
-        subprocess.run(["cargo", "tree", "--depth", "0", "--manifest-path", str(path),
+# Only require lockfiles committed to the repository, not local build artifacts.
+for path in tracked:
+    if path.name == "Cargo.lock":
+        subprocess.run(["cargo", "tree", "--depth", "0", "--manifest-path", str(path.with_name("Cargo.toml")),
                         *(["--locked"] if args.check else [])], check=True, stdout=subprocess.DEVNULL)
 print(f"Rustier release version: {version}")

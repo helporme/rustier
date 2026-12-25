@@ -1,12 +1,12 @@
 [package]
 name = "rustier"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 description = "Call JavaScript from Rust with Rustier."
 license = "MIT"
 repository = "https://github.com/helporme/rustier"
 
 [dependencies]
-rustier_js = { path = "../js", version = "=0.1.2" }
-rustier_js_proc = { path = "../js-proc", version = "=0.1.2" }
-rustier_sys = { path = "../sys", version = "=0.1.2" }
+rustier_js = { path = "../js", version = "=0.2.0" }
+rustier_js_proc = { path = "../js-proc", version = "=0.2.0" }
+rustier_sys = { path = "../sys", version = "=0.2.0" }

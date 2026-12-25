@@ -1,14 +1,14 @@
 [package]
 name = "rustier_js"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 description = "Portable JavaScript values, calls, buffers and handles for Rustier."
 license = "MIT"
 repository = "https://github.com/helporme/rustier"
 
 [dependencies]
-rustier_sys = { path = "../sys", version = "=0.1.2" }
-rustier_js_proc = { path = "../js-proc", version = "=0.1.2" }
+rustier_sys = { path = "../sys", version = "=0.2.0" }
+rustier_js_proc = { path = "../js-proc", version = "=0.2.0" }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 smallvec = "1"
