@@ -42,9 +42,9 @@ let __rustier_output = match __rustier_output{
 		return ::std::default::Default::default();
 	}
 };
-__rustier_bridge::into_raw(
-	__rustier_output.into()
-)
+__rustier_bridge::SysValue::from(
+	__rustier_output
+).into_raw()
 }
 
 #[unsafe(

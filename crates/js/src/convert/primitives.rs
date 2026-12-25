@@ -3,20 +3,6 @@ use super::Destination;
 use super::{Decoder, Encoder, Js, Layout, Repr, Result, Source};
 use crate::{JsError, JsValueType, value::exact_integer};
 use rustier_sys::JsValue as SysValue;
-#[cfg(not(target_family = "wasm"))]
-use rustier_sys::abi::LocalValue;
-
-#[cfg(not(target_family = "wasm"))]
-pub(crate) trait FromLocal: Sized {
-    fn from_local(value: LocalValue<'_>) -> Result<Self>;
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl<T: Js> FromLocal for T {
-    default fn from_local(value: LocalValue<'_>) -> Result<Self> {
-        T::decode(&mut Decoder::value(value.own().into()))
-    }
-}
 
 macro_rules! primitive {
     ($out:ident, $ctor:ident($($arg:expr),*)) => {{
@@ -31,15 +17,6 @@ macro_rules! primitive {
 
 macro_rules! numbers {
     ($kind:literal; $($ty:ty => $write:ident, $read:ident, $convert:expr);+ $(;)?) => {$(
-        #[cfg(not(target_family = "wasm"))]
-        impl FromLocal for $ty {
-            #[inline]
-            fn from_local(value: LocalValue<'_>) -> Result<Self> {
-                value.$read().and_then($convert)
-                    .ok_or_else(|| JsError::new(concat!("expected ", stringify!($ty))))
-            }
-        }
-
         unsafe impl Layout<Self> for $ty {
             const COMPATIBLE: bool = cfg!(target_endian = "little");
         }
@@ -92,22 +69,6 @@ numbers! {
     u128 => u128, as_u128, Some;
     isize => i64, as_i64, |n| n.try_into().ok();
     usize => u64, as_u64, |n| n.try_into().ok();
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl FromLocal for bool {
-    fn from_local(value: LocalValue<'_>) -> Result<Self> {
-        value.as_bool().ok_or_else(|| JsError::new("expected bool"))
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl FromLocal for String {
-    fn from_local(value: LocalValue<'_>) -> Result<Self> {
-        value
-            .string()
-            .ok_or_else(|| JsError::new("expected String"))
-    }
 }
 
 unsafe impl Js for () {

@@ -45,7 +45,7 @@ console.log(answer) // 42
 
 The `JsRef` keeps `double` alive in JavaScript. The `Rs<JsRef>` returned by `into_handle()` lets JavaScript refer to that Rust state. Here `take` moves the reference out of the handle, so `saved` can’t be used a second time.
 
-Use `JsRef::from(env, value)` to encode a Rust value. To decode a reference, use `reference.to::<T>()`. Decoding consumes the reference; use `reference.with_value(|v| v.to::<T>())` to keep it.
+Use `JsRef::from(env, value)` to encode a Rust value. To decode a reference, use `reference.to::<T>()`. Decoding borrows the reference, so you can reuse it without cloning. Pass `@{&reference}` to borrow it in `js!`, or `@{reference}` to move it into the call.
 
 ## Copy a typed array
 

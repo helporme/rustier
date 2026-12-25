@@ -24,9 +24,7 @@ third"#.to_owned()
 __rustier_output
 };
 
-__rustier_bridge::into_raw(
-	__rustier_bridge::SysValue::string(
-		__rustier_bridge::env(), &__rustier_output
-	)
-)
+__rustier_bridge::SysValue::string(
+	__rustier_bridge::env(), &__rustier_output
+).into_raw()
 }

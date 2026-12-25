@@ -71,6 +71,6 @@ impl JsValueExt for JsRef {
     }
 
     unsafe fn from_napi_value(env: JsEnv, value: napi_value) -> Self {
-        unsafe { rustier_sys::JsValue::from_napi_value(value as usize, env.into()) }.into()
+        unsafe { rustier_sys::JsValue::from_napi_value(value, env.into()) }.into()
     }
 }

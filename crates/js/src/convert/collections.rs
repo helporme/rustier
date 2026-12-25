@@ -1,8 +1,5 @@
-use super::{
-    Decoder, Encoder, Js, Layout, Map, Repr, Result, Set, Source, add, bridge::Borrowed,
-    materialize,
-};
-use crate::{JsEnv, JsError, JsRef, buffer, js, utils, value::IntoValue};
+use super::{Decoder, Encoder, Js, Layout, Map, Repr, Result, Set, Source, add, materialize};
+use crate::{JsEnv, JsError, JsRef, JsValue, buffer, js, utils, value::IntoValue};
 use std::{
     any::TypeId,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -24,7 +21,7 @@ fn elements_size<'a, T: Js + 'a>(mut items: impl ExactSizeIterator<Item = &'a T>
 trait Sequence: Sized {
     fn size(&self) -> Result<usize>;
     fn write(self, out: &mut Encoder) -> Result<()>;
-    fn read(value: &JsRef, len: usize) -> Result<Self>;
+    fn read(value: JsValue<'_>, len: usize) -> Result<Self>;
 }
 
 impl<T: Js> Sequence for Vec<T> {
@@ -52,8 +49,8 @@ impl<T: Js> Sequence for Vec<T> {
         encode_elements(self, out)
     }
 
-    default fn read(value: &JsRef, len: usize) -> Result<Self> {
-        (0..len).map(|i| element(value, i)?.to()).collect()
+    default fn read(value: JsValue<'_>, len: usize) -> Result<Self> {
+        (0..len).map(|i| element(value, i)).collect()
     }
 }
 
@@ -90,7 +87,7 @@ unsafe impl<T: Js> Js for Vec<T> {
 
                 (0..len).map(|_| T::decode(input)).collect()
             }
-            Source::Value(value) => Self::read(value, length(value)?),
+            Source::Value(value) => Self::read(*value, length(*value)?),
         }
     }
 }
@@ -102,8 +99,8 @@ impl<T: Js, const N: usize> Sequence for [T; N] {
     default fn write(self, out: &mut Encoder) -> Result<()> {
         encode_elements(self, out)
     }
-    default fn read(value: &JsRef, _: usize) -> Result<Self> {
-        std::array::try_from_fn(|i| element(value, i)?.to())
+    default fn read(value: JsValue<'_>, _: usize) -> Result<Self> {
+        std::array::try_from_fn(|i| element(value, i))
     }
 }
 
@@ -119,7 +116,7 @@ unsafe impl<T: Js, const N: usize> Js for [T; N] {
         input.array(N)?;
         match &input.0 {
             Source::Bytes(_) => std::array::try_from_fn(|_| T::decode(input)),
-            Source::Value(value) => Self::read(value, N),
+            Source::Value(value) => Self::read(*value, N),
         }
     }
 }
@@ -142,49 +139,11 @@ fn encode_elements<T: Js>(items: impl IntoIterator<Item = T>, out: &mut Encoder)
     Ok(())
 }
 
-#[cfg(not(target_family = "wasm"))]
-fn read_numbers<T: Js + crate::JsBufferElement>(
-    array: rustier_sys::abi::LocalValue<'_>,
-    len: usize,
-) -> Result<Vec<T>> {
-    use super::primitives::FromLocal;
-
-    if len > 16 {
-        return utils::array::read_array(&crate::JsValue::from_local(array), 0..len as u32);
-    }
-
-    let mut items = Vec::with_capacity(len);
-    for i in 0..len as u32 {
-        let item = array.with_element(i, |item| {
-            T::from_local(item).map_err(|error| {
-                if T::KIND == buffer::JsBufferKind::F32 && item.as_f64().is_some() {
-                    JsError::new("number outside f32 range")
-                } else {
-                    error
-                }
-            })
-        })??;
-        items.push(item);
-    }
-    Ok(items)
-}
-
 macro_rules! numeric_collections {
     ($($ty:ty => $kind:ident),+ $(,)?) => {$(
         impl IntoValue for Vec<$ty> {
             fn into_value(self, env: JsEnv) -> Result<JsRef> {
                 utils::array::write_array(env, self)
-            }
-        }
-
-        #[cfg(not(target_family = "wasm"))]
-        impl super::primitives::FromLocal for Vec<$ty> {
-            fn from_local(array: rustier_sys::abi::LocalValue<'_>) -> Result<Self> {
-                if let Some(len) = array.array_length() {
-                    return read_numbers(array, len as usize);
-                }
-                let owned: JsRef = array.own().into();
-                owned.to()
             }
         }
 
@@ -208,11 +167,24 @@ macro_rules! numeric_collections {
                 out.value(self.into_value(out.env)?)
             }
 
-            fn read(value: &JsRef, len: usize) -> Result<Self> {
+            fn read(value: JsValue<'_>, len: usize) -> Result<Self> {
                 #[cfg(not(target_family = "wasm"))]
-                return value.with_value(|v| read_numbers(v.inner, len));
-                #[cfg(target_family = "wasm")]
-                return value.with_value(|v| utils::array::read_array(&v, 0..len as u32));
+                if len <= 16 {
+                    let mut items = Vec::with_capacity(len);
+                    for i in 0..len as u32 {
+                        items.push(value.inner.with_element(i, |inner| {
+                            JsValue { inner }.to::<$ty>().map_err(|error| {
+                                if buffer::JsBufferKind::$kind == buffer::JsBufferKind::F32 && inner.as_f64().is_some() {
+                                    JsError::new("number outside f32 range")
+                                } else {
+                                    error
+                                }
+                            })
+                        })??);
+                    }
+                    return Ok(items);
+                }
+                utils::array::read_array(&value, 0..len as u32)
             }
         }
 
@@ -227,7 +199,7 @@ macro_rules! numeric_collections {
                 }
                 out.value(utils::array::write_array(out.env, self)?)
             }
-            fn read(value: &JsRef, _: usize) -> Result<Self> {
+            fn read(value: JsValue<'_>, _: usize) -> Result<Self> {
                 let items = <Vec<$ty> as Sequence>::read(value, N)?;
                 Ok(items.try_into().unwrap_or_else(|_| unreachable!()))
             }
@@ -344,7 +316,7 @@ macro_rules! collections {
 collections!(HashSet, HashMap, Eq + Hash, S);
 collections!(BTreeSet, BTreeMap, Ord);
 
-fn set_items(value: JsRef) -> Result<JsRef> {
+fn set_items(value: JsValue<'_>) -> Result<JsRef> {
     let env = value.env();
     js!(return Array.from(Set.prototype.values.call(@{value}))).at(env)
 }
@@ -354,7 +326,7 @@ fn string_key<K: Js>() -> bool {
     key == TypeId::of::<String>() || key == TypeId::of::<char>()
 }
 
-fn map_entries<K: Js>(value: JsRef) -> Result<JsRef> {
+fn map_entries<K: Js>(value: JsValue<'_>) -> Result<JsRef> {
     let env = value.env();
     if string_key::<K>() {
         js!(
@@ -384,7 +356,7 @@ impl Encoder<'_> {
                 self.put(key, value)?;
             } else {
                 let map = self.container()?;
-                js!(Map.prototype.set.call(@{Borrowed(map)}, @{key}, @{value})).at(self.env)?;
+                js!(Map.prototype.set.call(@{map}, @{key}, @{value})).at(self.env)?;
             }
         }
         Ok(())
@@ -392,7 +364,7 @@ impl Encoder<'_> {
 
     fn wrap_set(&mut self) -> Result<()> {
         let items = self.container()?;
-        let value = js!(return new Set(@{Borrowed(items)})).at(self.env)?;
+        let value = js!(return new Set(@{items})).at(self.env)?;
         self.value(value)
     }
 }
@@ -408,7 +380,7 @@ impl Decoder<'_> {
     /// Returns an error if the value is not an array, reading its length
     /// fails, or the length differs from `expected`.
     pub fn array(&self, expected: usize) -> Result<()> {
-        if let Source::Value(value) = &self.0 {
+        if let Source::Value(value) = self.0 {
             let len = length(value)?;
             if len != expected {
                 return Err(JsError::new(format!(
@@ -420,22 +392,22 @@ impl Decoder<'_> {
     }
 
     fn element<T: Js>(&mut self, index: usize) -> Result<T> {
-        match &self.0 {
-            Source::Value(array) => element(array, index)?.to(),
+        match self.0 {
+            Source::Value(array) => element(array, index),
             Source::Bytes(_) => T::decode(self),
         }
     }
 }
 
-fn length(value: &JsRef) -> Result<usize> {
+fn length(value: JsValue<'_>) -> Result<usize> {
     #[cfg(not(target_family = "wasm"))]
-    if let Some(length) = rustier_sys::abi::LocalValue::with(value.as_ref(), |v| v.array_length()) {
+    if let Some(length) = value.inner.array_length() {
         return Ok(length as usize);
     }
 
     // Proxies can pass Array.isArray without being native array handles.
     let len = js!(f64;
-        const array = @{Borrowed(value)};
+        const array = @{value};
         if (!Array.isArray(array)) return -1;
         const n = array.length;
         return typeof n === "number" && (n >>> 0) === n ? n : -1;
@@ -447,6 +419,9 @@ fn length(value: &JsRef) -> Result<usize> {
     Ok(len as usize)
 }
 
-fn element(array: &JsRef, index: usize) -> Result<JsRef> {
-    js!(return @{Borrowed(array)}[@{index as u32}]).at(array.env())
+fn element<T: Js>(array: JsValue<'_>, index: usize) -> Result<T> {
+    #[cfg(target_family = "wasm")]
+    return js!(return @{array}[@{index as u32}]).at(array.env())?.to();
+    #[cfg(not(target_family = "wasm"))]
+    return js!(T; return @{array}[@{index as u32}]).at(array.env());
 }

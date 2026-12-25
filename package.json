@@ -3,9 +3,13 @@
   "version": "0.1.2",
   "private": true,
   "scripts": {
+    "loc": "node scripts/loc.mjs",
     "release:bump": "python3 scripts/release-version.py",
     "build/dev": "pnpm --filter rustier run build/dev",
     "build/release": "pnpm --filter rustier run build/release",
     "test": "pnpm --filter rustier run test"
+  },
+  "devDependencies": {
+    "cloc": "2.6.0-cloc"
   }
 }

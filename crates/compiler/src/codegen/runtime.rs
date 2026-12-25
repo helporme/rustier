@@ -234,9 +234,9 @@ impl RsType {
             | Self::Bool
             | Self::String
             | Self::JsValue
-            | Self::JsRef
             | Self::F64
             | Self::BigInt(_) => value.apply(p),
+            Self::JsRef => frag!({ value }.retain()).apply(p),
             Self::Convert => frag!(
                 { value }
                     .to()

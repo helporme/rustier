@@ -302,7 +302,16 @@ impl JsValue {
     /// The scope closes when `read` returns. The local handle must not
     /// be used afterward, even if `self` is still alive.
     pub fn with_value<T>(&self, read: impl FnOnce(napi_env, napi_value) -> T) -> T {
-        LocalValue::with(self, |value| read(value.env(), value.raw))
+        self.with_local(|value| read(value.napi_env(), value.raw))
+    }
+
+    pub fn with_local<T>(&self, read: impl FnOnce(LocalValue<'_>) -> T) -> T {
+        HandleScope::with(self.env, |scope| {
+            read(LocalValue {
+                scope: &scope.env,
+                raw: self.value(self.env.into_raw() as napi_env),
+            })
+        })
     }
 
     #[inline]
@@ -317,13 +326,13 @@ impl JsValue {
 
     /// Returns the type of the value without converting it.
     pub fn type_of(&self) -> JsValueType {
-        LocalValue::with(self, |value| value.type_of())
+        self.with_local(|value| value.type_of())
     }
 }
 
 impl LocalValue<'_> {
     pub fn type_of(self) -> JsValueType {
-        match call(|output| unsafe { napi_typeof(self.env(), self.raw, output) }) {
+        match call(|output| unsafe { napi_typeof(self.napi_env(), self.raw, output) }) {
             ValueType::napi_string => JsValueType::String,
             ValueType::napi_number => JsValueType::Number,
             ValueType::napi_bigint => JsValueType::Bigint,
@@ -341,34 +350,34 @@ impl LocalValue<'_> {
 impl JsValue {
     /// Returns the number as an `f64`, or `None` for other types.
     pub fn as_f64(&self) -> Option<f64> {
-        LocalValue::with(self, |value| value.as_f64())
+        self.with_local(|value| value.as_f64())
     }
 
     /// Returns the bigint as an `i64`, or `None` if it is out of range
     /// or the value is not a bigint.
     pub fn as_i64(&self) -> Option<i64> {
-        LocalValue::with(self, |value| value.as_i64())
+        self.with_local(|value| value.as_i64())
     }
 
     /// Returns the bigint as a `u64`, or `None` if it is out of range
     /// or the value is not a bigint.
     pub fn as_u64(&self) -> Option<u64> {
-        LocalValue::with(self, |value| value.as_u64())
+        self.with_local(|value| value.as_u64())
     }
 
     pub(super) fn bigint_parts(&self) -> Option<(bool, u128)> {
-        LocalValue::with(self, |value| value.bigint_parts())
+        self.with_local(|value| value.bigint_parts())
     }
 
     /// Returns the boolean, or `None` for other types.
     pub fn as_bool(&self) -> Option<bool> {
-        LocalValue::with(self, |value| value.as_bool())
+        self.with_local(|value| value.as_bool())
     }
 
     /// Copies the string into a new [`String`], or returns `None` for
     /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
-        LocalValue::with(self, |value| value.string())
+        self.with_local(|value| value.to_string())
     }
 
     /// Reads the `message` property of an exception.
@@ -379,12 +388,12 @@ impl JsValue {
         if !matches!(self.type_of(), JsValueType::Object | JsValueType::Function) {
             return None;
         }
-        self.with_value(|env, thrown| {
-            let message = checked(self.env, |output| unsafe {
-                napi_get_named_property(env, thrown, c"message".as_ptr(), output)
+        self.with_local(|thrown| {
+            let raw = checked(self.env, |output| unsafe {
+                napi_get_named_property(thrown.napi_env(), thrown.raw, c"message".as_ptr(), output)
             })
             .ok()?;
-            unsafe { Self::from_napi_value(message as usize, self.env) }.to_string()
+            LocalValue { raw, ..thrown }.to_string()
         })
     }
 
@@ -392,7 +401,7 @@ impl JsValue {
     ///
     /// # Safety
     ///
-    /// `raw` must be a valid `napi_value` in an open handle scope of
+    /// `value` must be a valid `napi_value` in an open handle scope of
     /// `env`. The caller must be on the owning thread and able to call
     /// Node-API. The resulting reference must not outlive `env`.
     ///
@@ -404,12 +413,11 @@ impl JsValue {
     /// fn retain(value: &JsValue) -> JsValue {
     ///     value.with_value(|_, raw| {
     ///         // SAFETY: The local handle is in scope and belongs to this value's environment.
-    ///         unsafe { JsValue::from_napi_value(raw as usize, value.env()) }
+    ///         unsafe { JsValue::from_napi_value(raw, value.env()) }
     ///     })
     /// }
     /// ```
-    pub unsafe fn from_napi_value(raw: usize, env: JsEnv) -> Self {
-        let value = raw as napi_value;
+    pub unsafe fn from_napi_value(value: napi_value, env: JsEnv) -> Self {
         let kind = call(|out| unsafe { napi_typeof(env.into_raw() as napi_env, value, out) });
         if matches!(kind, ValueType::napi_object | ValueType::napi_function) {
             return unsafe { Self::retain_object(env, value) };
@@ -433,36 +441,23 @@ impl JsValue {
         }
     }
 
-    /// Consumes the strong reference and returns a local `napi_value`
-    /// as an address.
+    /// Consumes the strong reference and returns a local `napi_value`.
     ///
     /// # Safety
     ///
     /// The owning thread must have an open handle scope for this value's
     /// environment. Use the result only in that environment and before
     /// the scope closes.
-    pub unsafe fn into_napi_value(self) -> usize {
-        let env = self.env.into_raw() as napi_env;
-        let value = self.value(env);
-
-        value as usize
+    pub unsafe fn into_napi_value(self) -> napi_value {
+        self.value(self.env.into_raw() as napi_env)
     }
 }
 
 impl LocalValue<'_> {
     /// Returns the array length if Node-API recognizes this value as an array.
     pub fn array_length(self) -> Option<u32> {
-        try_call(|out| unsafe { napi_sys::napi_get_array_length(self.env(), self.raw, out) }).ok()
-    }
-
-    /// Borrows `value` in a new scope for the duration of `read`.
-    pub fn with<T>(value: &JsValue, read: impl FnOnce(LocalValue<'_>) -> T) -> T {
-        HandleScope::with(value.env, |scope| {
-            read(LocalValue {
-                scope: &scope.env,
-                raw: value.value(value.env.into_raw() as napi_env),
-            })
-        })
+        try_call(|out| unsafe { napi_sys::napi_get_array_length(self.napi_env(), self.raw, out) })
+            .ok()
     }
 
     /// Calls `read` with the indexed property at `index`. Returns an
@@ -473,44 +468,48 @@ impl LocalValue<'_> {
         read: impl FnOnce(LocalValue<'_>) -> T,
     ) -> Result<T, crate::JsHandleError> {
         let raw = checked(*self.scope, |out| unsafe {
-            napi_sys::napi_get_element(self.env(), self.raw, index, out)
+            napi_sys::napi_get_element(self.napi_env(), self.raw, index, out)
         })?;
         Ok(read(LocalValue { raw, ..self }))
     }
 
     /// Retains the value beyond the current scope.
     pub fn own(self) -> JsValue {
-        unsafe { JsValue::from_napi_value(self.raw as usize, *self.scope) }
+        unsafe { JsValue::from_napi_value(self.raw, *self.scope) }
     }
 
     /// Returns the number, or `None` for other types.
+    #[inline]
     pub fn as_f64(self) -> Option<f64> {
-        try_call(|out| unsafe { napi_get_value_double(self.env(), self.raw, out) }).ok()
+        try_call(|out| unsafe { napi_get_value_double(self.napi_env(), self.raw, out) }).ok()
     }
 
     /// Returns the boolean, or `None` for other types.
+    #[inline]
     pub fn as_bool(self) -> Option<bool> {
-        try_call(|out| unsafe { napi_get_value_bool(self.env(), self.raw, out) }).ok()
+        try_call(|out| unsafe { napi_get_value_bool(self.napi_env(), self.raw, out) }).ok()
     }
 
     /// Returns the bigint if it fits in an `i64`.
+    #[inline]
     pub fn as_i64(self) -> Option<i64> {
-        let mut result = 0;
         let mut lossless = false;
-        let status = unsafe {
-            napi_sys::napi_get_value_bigint_int64(self.env(), self.raw, &mut result, &mut lossless)
-        };
-        (status == Status::napi_ok && lossless).then_some(result)
+        let value = try_call(|out| unsafe {
+            napi_sys::napi_get_value_bigint_int64(self.napi_env(), self.raw, out, &mut lossless)
+        })
+        .ok()?;
+        lossless.then_some(value)
     }
 
     /// Returns the bigint if it fits in a `u64`.
+    #[inline]
     pub fn as_u64(self) -> Option<u64> {
-        let mut result = 0;
         let mut lossless = false;
-        let status = unsafe {
-            napi_sys::napi_get_value_bigint_uint64(self.env(), self.raw, &mut result, &mut lossless)
-        };
-        (status == Status::napi_ok && lossless).then_some(result)
+        let value = try_call(|out| unsafe {
+            napi_sys::napi_get_value_bigint_uint64(self.napi_env(), self.raw, out, &mut lossless)
+        })
+        .ok()?;
+        lossless.then_some(value)
     }
 
     fn bigint_parts(self) -> Option<(bool, u128)> {
@@ -519,7 +518,7 @@ impl LocalValue<'_> {
         let mut sign = 0;
         let status = unsafe {
             napi_sys::napi_get_value_bigint_words(
-                self.env(),
+                self.napi_env(),
                 self.raw,
                 &mut sign,
                 &mut count,
@@ -546,9 +545,9 @@ impl LocalValue<'_> {
     }
 
     /// Copies a string into Rust, or returns `None` for other types.
-    pub fn string(self) -> Option<String> {
+    pub fn to_string(self) -> Option<String> {
         let length = try_call(|out| unsafe {
-            napi_get_value_string_utf8(self.env(), self.raw, ptr::null_mut(), 0, out)
+            napi_get_value_string_utf8(self.napi_env(), self.raw, ptr::null_mut(), 0, out)
         })
         .ok()?;
         let capacity = length
@@ -557,7 +556,7 @@ impl LocalValue<'_> {
         let mut bytes = Vec::<u8>::with_capacity(capacity);
         let written = call(|output| unsafe {
             napi_get_value_string_utf8(
-                self.env(),
+                self.napi_env(),
                 self.raw,
                 bytes.as_mut_ptr().cast(),
                 capacity,

@@ -57,7 +57,15 @@ pub mod utils {
 pub mod abi {
     pub use crate::convert::bridge::{Adapter, Recursive, Reply, Slot, UnitEnum, scalar};
     pub use crate::handle::borrow::{HandleError, RustHandle};
-    use crate::{Js, JsEnv, JsError};
+    use crate::{Js, JsEnv, JsError, JsValue};
+
+    pub fn borrow(inner: rustier_sys::abi::LocalValue<'_>) -> JsValue<'_> {
+        JsValue { inner }
+    }
+
+    pub fn raw(value: JsValue<'_>) -> Slot {
+        value.inner.as_raw()
+    }
 
     /// Converts one argument or result through the generated `js!` adapter.
     /// One side of the conversion is a [`JsRef`](crate::JsRef).
@@ -93,8 +101,8 @@ pub mod __private {
 /// code. Arguments follow the [conversion rules](Js). You can also pass
 /// a `&str` as a string or a `&mut JsBuffer<T>` as a shared typed array.
 ///
-/// Pass a [`JsRef`] by value. Use `@{value.clone()}` to keep your handle;
-/// `&JsRef` and `&mut JsRef` are not accepted.
+/// Pass a [`JsValue`] by value. Pass a [`JsRef`] as `@{&value}` to keep
+/// the handle or `@{value}` to move it into the call.
 ///
 /// # Return value
 ///

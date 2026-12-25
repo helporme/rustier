@@ -20,33 +20,33 @@
 	// RUSTIER_BENCH_EXTENDED=1 pnpm --filter rustier bench:showcase
 	// Keep the runner's column order; compare only within the same target.
 	const rows = [
-		['small', 'Sum an array · 8 numbers', 311.5, 305.7, 327.2, 136.8, 323.6, 1514.9],
-		['large', 'Sum an array · 1,024 numbers', 2330, 34040.3, 33471.9, 2737.2, 34669.9, 141139],
-		['floats', 'Copy and sum Float64Array · 8 KiB', 905.4, 937.3, 945.5, 982.9, 844.7, 11019],
+		['small', 'Sum an array · 8 numbers', 311.4, 308.9, 333.3, 129.3, 328.9, 1489.3],
+		['large', 'Sum an array · 1,024 numbers', 2333.8, 34394.9, 34047.6, 2755.3, 35229.9, 140586.8],
+		['floats', 'Copy and sum Float64Array · 8 KiB', 887.3, 919.6, 930.2, 968.7, 824.8, 11185.8],
 		[
 			'block',
 			'Copy and sum Float64Array · 512 KiB',
-			52289.6,
-			52346,
-			52225.7,
-			58368.9,
-			54601.7,
-			72461.7
+			51703.9,
+			51714.3,
+			51993.6,
+			54596.8,
+			50762.8,
+			70081.5
 		],
-		['point', 'Convert one {x, y} object', 169.8, 129.1, 150, 86.9, 116.8, 744.9],
+		['point', 'Convert one {x, y} object', 170.9, 130, 152.1, 78, 115.9, 741.5],
 		[
 			'points',
 			'Convert an array of 4,096 {x, y} objects',
-			76033.3,
-			561401.6,
-			553781.5,
-			64340.8,
-			446067.6,
-			2131237.5
+			76464.1,
+			569274.3,
+			558670.1,
+			64457.3,
+			453796.3,
+			2142020.8
 		],
-		['ascii', 'Round trip ASCII · 4 KiB', 3761.8, 3816.7, 3672.6, 2927.8, 7980, 16866.6],
-		['increment', 'Call JavaScript from Rust', 82.6, 76.3, 96.9, 23.3, 85.8, 629.6],
-		['add', 'Add two numbers', 27.9, 32.5, 53.7, 9.5, 8.7, 433]
+		['ascii', 'Round trip ASCII · 4 KiB', 3766.1, 3895.3, 3666.3, 2937.6, 7972, 16877.4],
+		['increment', 'Call JavaScript from Rust', 83.3, 76.8, 97.6, 24.2, 87.6, 619.4],
+		['add', 'Add two numbers', 27.9, 32.7, 54.4, 9.4, 9.1, 435.4]
 	] as const;
 	const targets = [
 		{

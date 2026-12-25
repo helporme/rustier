@@ -245,7 +245,7 @@ impl TransportBackendWasm {
                     T::I128 | T::U128 => {
                         frag!(__rustier_low_{index}: u64, ~__rustier_high_{index}: u64).apply(p)
                     }
-                    T::JsValue | T::JsRef | T::String => frag!(__rustier_raw_{index}: u32).apply(p),
+                    T::JsValue | T::String => frag!(__rustier_raw_{index}: u32).apply(p),
                     _ => frag!(__rustier_raw_{index}: ~{ty.rust_name()}).apply(p),
                 })
             },
@@ -257,8 +257,7 @@ impl TransportBackendWasm {
                 });
                 match kind {
                     T::String => frag!(let __rustier_handle_{index} = ~{value}.to_string().expect("Expected a JavaScript string");@).apply(p),
-                    T::JsValue => frag!(let __rustier_handle_{index} = ::rustier::JsValue::from_local({value});@).apply(p),
-                    T::JsRef => frag!(let __rustier_handle_{index}: ::rustier::JsRef = ~{value}.clone().into();@).apply(p),
+                    T::JsValue => frag!(let __rustier_handle_{index} = __rustier_bridge::borrow({value});@).apply(p),
                     T::Void => frag!(let __rustier_handle_{index} = ();@).apply(p),
                     T::I128 | T::U128 => {
                         let ty = kind.rust_name();
@@ -273,10 +272,10 @@ impl TransportBackendWasm {
         let kind = function.ret_type(db);
         let export = fragment(|p| {
             match kind {
-                T::String => frag!(__rustier_bridge::into_raw(__rustier_bridge::SysValue::string({env}, &__rustier_output))).apply(p),
-                T::I128 | T::U128 => frag!(__rustier_bridge::into_raw(__rustier_bridge::SysValue::{kind.rust_name()}({env}, __rustier_output))).apply(p),
-                T::JsValue => frag!(__rustier_output.as_raw()).apply(p),
-                T::JsRef => frag!(__rustier_bridge::into_raw(__rustier_output.into())).apply(p),
+                T::String => frag!(__rustier_bridge::SysValue::string({env}, &__rustier_output).into_raw()).apply(p),
+                T::I128 | T::U128 => frag!(__rustier_bridge::SysValue::{kind.rust_name()}({env}, __rustier_output).into_raw()).apply(p),
+                T::JsValue => frag!(__rustier_bridge::raw(__rustier_output)).apply(p),
+                T::JsRef => frag!(__rustier_bridge::SysValue::from(__rustier_output).into_raw()).apply(p),
                 T::Void => frag!(()).apply(p),
                 _ => frag!(__rustier_output).apply(p),
             }
@@ -344,7 +343,7 @@ impl TransportBackendWasm {
                 fragment(move |p| match ty {
                     T::I128 | T::U128 => frag!({argument}, ~{argument} >> {"64n"}).apply(p),
                     T::Usize if !self.mem64 => frag!(Number({ argument })).apply(p),
-                    T::JsValue | T::JsRef | T::String => frag!(handle_ { index }).apply(p),
+                    T::JsValue | T::String => frag!(handle_ { index }).apply(p),
                     _ => argument.apply(p),
                 })
             },
@@ -361,7 +360,7 @@ impl TransportBackendWasm {
             {result_var} = {result};@
         );
 
-        let handles = args.filter(|(_, (ty, _))| matches!(ty, T::JsValue | T::JsRef | T::String));
+        let handles = args.filter(|(_, (ty, _))| matches!(ty, T::JsValue | T::String));
         let inputs = fragment(|p| {
             for (index, (_, argument)) in handles.clone() {
                 frag!(const handle_{index} = __rustier_values.__rustier_js_insert({argument});@try {"{\n"}).apply(p);

@@ -33,7 +33,7 @@ let __rustier_output =(|| -> ::rustier::JsRef {
 __rustier_output
 };
 
-__rustier_bridge::into_raw(
-	__rustier_output.into()
-)
+__rustier_bridge::SysValue::from(
+	__rustier_output
+).into_raw()
 }

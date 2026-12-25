@@ -30,9 +30,7 @@ let value: i128 = __rustier_arg_0; value
 __rustier_output
 };
 
-__rustier_bridge::into_raw(
-	__rustier_bridge::SysValue::i128(
-		__rustier_bridge::env(), __rustier_output
-	)
-)
+__rustier_bridge::SysValue::i128(
+	__rustier_bridge::env(), __rustier_output
+).into_raw()
 }

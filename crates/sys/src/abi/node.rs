@@ -2,72 +2,8 @@ use super::TransportError;
 use crate::node::{call, checked};
 use crate::{JsBuffer, JsBufferKind, JsEnv, JsHandleError, JsValue, JsValueType};
 pub use napi_sys;
-use napi_sys::{napi_call_function, napi_env, napi_get_undefined, napi_status, napi_value};
-use std::{ffi::c_void, ptr};
-
-/// Creates an environment handle for a Node-API callback.
-///
-/// # Safety
-///
-/// `env` must be live and owned by the current thread. `data` must be
-/// null or a pointer returned by [`allocate_static_data`] for `env`.
-/// Neither the handle nor values derived from it may be used once
-/// cleanup of `env` begins.
-pub unsafe fn env_from_raw(env: napi_env, data: *mut c_void) -> JsEnv {
-    unsafe { JsEnv::from_raw(env, data) }
-}
-
-/// Registers `state` as callback data to be dropped when `env` is cleaned up.
-///
-/// Pass the returned pointer to [`env_from_raw`]. The cleanup hook owns
-/// the pointer; the caller must not free it.
-///
-/// # Errors
-///
-/// Returns the Node-API status code and drops `state` if registration fails.
-///
-/// # Safety
-///
-/// `env` must be a live Node-API environment on the current thread.
-/// Cleanup must not have started.
-pub unsafe fn allocate_static_data<T: 'static>(
-    env: napi_env,
-    state: T,
-) -> Result<*mut c_void, napi_status> {
-    unsafe { JsEnv::allocate_static_data(env, state) }
-}
-
-/// Borrows the callback data associated with `env`.
-///
-/// Returns `None` if no data was supplied or the stored type is not `T`.
-///
-/// # Safety
-///
-/// The caller must be on the environment's owning thread. The borrow
-/// must end before cleanup of the environment begins.
-pub unsafe fn static_data<T: 'static>(env: &JsEnv) -> Option<&T> {
-    unsafe { env.static_data() }
-}
-
-/// Throws a JavaScript exception named `RustError` in `env`.
-///
-/// # Panics
-///
-/// Panics if Node-API cannot create, name or throw the exception.
-pub fn throw_error(env: JsEnv, error: TransportError) {
-    env.throw_error(error);
-}
-
-/// Consumes `value` and returns a local handle in the current Node-API scope.
-///
-/// # Safety
-///
-/// A handle scope for `value`'s environment must be open on the owning
-/// thread. Use the result only in that environment and before the scope
-/// closes.
-pub unsafe fn into_napi_value(value: JsValue) -> napi_sys::napi_value {
-    unsafe { value.into_napi_value() as napi_sys::napi_value }
-}
+use napi_sys::{napi_call_function, napi_env, napi_get_undefined, napi_value};
+use std::ptr;
 
 /// Creates an empty JavaScript array in `js`.
 ///

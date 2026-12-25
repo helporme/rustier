@@ -7,7 +7,7 @@ pub unsafe extern "C" fn __rustier_41d78739d8d21c0d0abf40630bdfa0ba8a8f4854192c3
 	__rustier_raw_1: u32
 )->u32 {
 let __rustier_handle_0= __rustier_raw_0;
-let __rustier_handle_1= ::rustier::JsValue::from_local(
+let __rustier_handle_1= __rustier_bridge::borrow(
 	unsafe{
 		__rustier_bridge::SysValue::borrow_raw(
 			&__rustier_raw_1
@@ -72,7 +72,7 @@ let __rustier_output = match __rustier_output{
 		return ::std::default::Default::default();
 	}
 };
-__rustier_bridge::into_raw(
-	__rustier_output.into()
-)
+__rustier_bridge::SysValue::from(
+	__rustier_output
+).into_raw()
 }

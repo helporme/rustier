@@ -1,7 +1,7 @@
 //! Node transport backend.
 
 use crate::{
-    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, doubles, frag, fragment},
+    codegen::fragment::{FragmentOnce, FragmentPrint, Printer, frag, fragment},
     db::Db,
     ir::transport::{TransportFunction, TransportTypeRs},
 };
@@ -69,7 +69,7 @@ pub(super) fn render_registration<'db>(
 ) -> String {
     let state = match bind_imports {
         Some(_) => frag!(
-            let Ok(data) = (unsafe {{ __rustier_bridge::allocate_static_data(env, __RustierBridgeState::new()) }}) else {{
+            let Ok(data) = (unsafe {{ __rustier_bridge::SysEnv::allocate_static_data(env, __RustierBridgeState::new()) }}) else {{
                 unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not allocate Rustier bridge state".as_ptr()); }}@
                 return ::std::ptr::null_mut();@
             }};@
@@ -143,9 +143,9 @@ impl TransportBackendNode {
             db,
             frag!(
                 if let Err(error) = unsafe {{
-                    __rustier_bridge::free_local_buffer(__rustier_env_handle, __rustier_args[0])
+                    __rustier_bridge::free_local_buffer(__rustier_env_handle, __rustier_args[0].as_raw())
                 }}{map_error} {{
-                    __rustier_bridge::throw_error(__rustier_env_handle, error);@
+                    __rustier_env_handle.throw_error(error);@
                 }}@
                 ::std::ptr::null_mut()
             ),
@@ -171,7 +171,7 @@ impl TransportBackendNode {
                 let __rustier_output = match __rustier_output {{
                     Ok(value) => value,
                     Err(error) => {{
-                        __rustier_bridge::throw_error(__rustier_env_handle, error);@
+                        __rustier_env_handle.throw_error(error);@
                         return ::std::ptr::null_mut();@
                     }}
                 }};@
@@ -181,46 +181,19 @@ impl TransportBackendNode {
             for (index, &ty) in function.inputs(db).iter().enumerate() {
                 let handle = &arguments[index];
                 let target = ty.rust_name();
-                let value = frag!(unsafe {
-                    {
-                        __rustier_bridge::LocalValue::from_raw(
-                            &__rustier_env_handle,
-                            __rustier_args[{ index }],
-                        )
-                    }
-                });
+                let value = frag!(__rustier_args[{ index }]);
                 match ty {
                     T::Void => frag!(let ~{handle} = ();@).apply(p),
-                    T::JsValue => frag!(let ~{handle} = ::rustier::JsValue::from_local({value});@).apply(p),
-                    T::JsRef => frag!(let ~{handle}: ::rustier::JsRef = ~{value}.own().into();@).apply(p),
-                    T::String => frag!(let ~{handle} = ~{value}.string().expect("Expected a JavaScript string");@).apply(p),
-                    T::I128 | T::U128 => frag!(let ~{handle} = ~{value}.as_{target}().expect("Expected a validated bigint");@).apply(p),
-                    T::Bool | T::F64 => {
-                        let (init, getter, error) = if ty == T::Bool {
-                            ("bool = false", "bool", "Expected a JavaScript boolean")
-                        } else {
-                            ("f64 = 0.0", "double", "Expected a JavaScript number")
-                        };
-                        frag!(
-                            let mut ~{handle}: ~{init};@
-                            let status = unsafe {{
-                                __rustier_napi::napi_get_value_{getter}(env, __rustier_args[{index}], &mut ~{handle})
-                            }};@
-                            if status != __rustier_napi::Status::napi_ok {{
-                                panic!({doubles(error)});@
-                            }}
-                        ).apply(p);
-                    }
+                    T::JsValue => frag!(let ~{handle} = __rustier_bridge::borrow({value});@).apply(p),
+                    T::JsRef => unreachable!(),
+                    T::String => frag!(let ~{handle} = ~{value}.to_string().expect("Expected a JavaScript string");@).apply(p),
+                    T::Bool | T::F64 | T::I128 | T::U128 => frag!(
+                        let ~{handle} = {value}.as_{target}().expect("Expected a validated scalar");@
+                    ).apply(p),
                     T::Usize | T::I64 | T::U64 => {
-                        let suffix = if ty == T::I64 { "int64" } else { "uint64" };
                         let error = format!("c\"Rustier input {index}: bigint outside {target} range\"");
                         frag!(
-                            let mut raw = 0;@
-                            let mut lossless = false;@
-                            let status = unsafe {{
-                                __rustier_napi::napi_get_value_bigint_{suffix}(env, __rustier_args[{index}], &mut raw, &mut lossless)
-                            }};@
-                            let (__rustier_napi::Status::napi_ok, true, Ok(__rustier_handle_{index})) = (status, lossless, {target}::try_from(raw)) else {{
+                            let Some({handle}) = __rustier_bridge::borrow({value}).as_{target}() else {{
                                 unsafe {{ __rustier_napi::napi_throw_type_error(env, ::std::ptr::null(), {error}.as_ptr()); }}@
                                 return ::std::ptr::null_mut();@
                             }};@
@@ -230,48 +203,19 @@ impl TransportBackendNode {
             }
         });
         let ret = function.ret_type(db);
-        let output = fragment(|p| {
-            match ret {
-                T::String => frag!(unsafe {{
-                    __rustier_bridge::HandleScope::local_string(__rustier_env_handle, &__rustier_output)
-                }}).apply(p),
-                T::JsValue => frag!(__rustier_output.as_raw()).apply(p),
-                T::I128 | T::U128 | T::JsRef => {
-                    let value = fragment(|p| match ret {
-                        T::JsRef => frag!(__rustier_output.into()).apply(p),
-                        ty => frag!(__rustier_bridge::SysValue::{ty.rust_name()}(__rustier_env_handle, __rustier_output)).apply(p),
-                    });
-                    frag!(unsafe {{ __rustier_bridge::into_napi_value({value}) }}).apply(p);
-                }
-                T::Void => frag!({{
-                    let mut undefined = ::std::ptr::null_mut();@
-                    let status = unsafe {{ __rustier_napi::napi_get_undefined(env, &mut undefined) }};@
-                    if status != __rustier_napi::Status::napi_ok {{
-                        unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not obtain undefined".as_ptr()); }}@
-                        return ::std::ptr::null_mut();@
-                    }}@
-                    undefined
-                }}).apply(p),
-                ty => {
-                    let (ctor, cast, kind) = match ty {
-                        T::Bool => ("get_boolean", None, "boolean"),
-                        T::F64 => ("create_double", None, "number"),
-                        T::I64 => ("create_bigint_int64", Some(" as i64"), "bigint"),
-                        T::U64 | T::Usize => ("create_bigint_uint64", Some(" as u64"), "bigint"),
-                        _ => unreachable!(),
-                    };
-                    let spacing = cast.is_none().then_some(frag!(@));
-                    frag!({{
-                        let mut value = ::std::ptr::null_mut();@
-                        let status = unsafe {{
-                            __rustier_napi::napi_{ctor}(env, __rustier_output{cast}, &mut value)
-                        }};@{spacing}
-                        if status != __rustier_napi::Status::napi_ok {{
-                            panic!({doubles(frag!({"Could not create a JavaScript "}{kind}))});@
-                        }}@
-                        value
-                    }}).apply(p);
-                }
+        let output = fragment(|p| match ret {
+            T::String => frag!(__rustier_scope.string(&__rustier_output)).apply(p),
+            T::JsValue => frag!(__rustier_bridge::raw(__rustier_output)).apply(p),
+            T::JsRef => frag!(unsafe {
+                { __rustier_bridge::SysValue::from(__rustier_output).into_napi_value() }
+            })
+            .apply(p),
+            T::Void => frag!(__rustier_scope.undefined()).apply(p),
+            T::Bool => frag!(__rustier_scope.boolean(__rustier_output)).apply(p),
+            T::F64 => frag!(__rustier_scope.number(__rustier_output)).apply(p),
+            T::Usize => frag!(__rustier_scope.u64(__rustier_output as u64)).apply(p),
+            T::I64 | T::U64 | T::I128 | T::U128 => {
+                frag!(__rustier_scope.{ret.rust_name()}(__rustier_output)).apply(p)
             }
         });
         self.callback(
@@ -299,27 +243,11 @@ impl TransportBackendNode {
                 env: __rustier_napi::napi_env,
                 info: __rustier_napi::napi_callback_info
             ) -> __rustier_napi::napi_value {{
-                let result = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| {{
-                    let mut __rustier_args = [::std::ptr::null_mut(); {count}];@
-                    let mut argc = {count};@
-                    let mut data = ::std::ptr::null_mut();@
-                    let status = unsafe {{
-                        __rustier_napi::napi_get_cb_info(env, info, &mut argc, __rustier_args.as_mut_ptr(), ::std::ptr::null_mut(), &mut data)
-                    }};@
-                    if status != __rustier_napi::Status::napi_ok {{
-                        unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Could not read Rustier callback info".as_ptr()); }}@
-                        return ::std::ptr::null_mut();@
-                    }}@
-                    let __rustier_env_handle = unsafe {{ __rustier_bridge::env_from_raw(env, data) }};@
+                let run = |__rustier_scope: &__rustier_bridge::HandleScope, __rustier_args: [__rustier_bridge::LocalValue; {count}]| {{
+                    let __rustier_env_handle = __rustier_scope.env();@
                     {body}
-                }}));@
-                match result {{
-                    Ok(value) => value,
-                    Err(_) => {{
-                        unsafe {{ __rustier_napi::napi_throw_error(env, ::std::ptr::null(), c"Rust macro panicked".as_ptr()); }}@
-                        ::std::ptr::null_mut()
-                    }}
-                }}
+                }};@
+                unsafe {{ __rustier_bridge::HandleScope::callback(env, info, run) }}
             }}
         ).print()
     }

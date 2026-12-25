@@ -145,7 +145,7 @@ impl JsImport<'_> {
             None if inline => {
                 let (overflow, size) = match output {
                     Some(Repr::Scalar("String")) => (
-                        "Text",
+                        "Value",
                         "4 + __rustier_bridge::scalar::<u32>(&mut &_output[..])? as usize",
                     ),
                     _ => ("Buffer", "_output[_output.len() - 1] as usize"),
@@ -153,7 +153,7 @@ impl JsImport<'_> {
                 frag!(if raw == 0 {{
                     __rustier_bridge::Reply::Prefix({size})
                 }} else {{
-                    __rustier_bridge::Reply::{overflow}(unsafe {{ __rustier_bridge::from_raw(raw - 1) }}.into())
+                    __rustier_bridge::Reply::{overflow}(unsafe {{ __rustier_bridge::SysValue::from_raw(raw - 1) }}.into())
                 }}).apply(p);
             }
             None if self.output == JsOutput::Discard
@@ -163,7 +163,7 @@ impl JsImport<'_> {
             }
             None => {
                 let kind = if keep_value { "Value" } else { "Buffer" };
-                frag!(__rustier_bridge::Reply::{kind}(unsafe {{ __rustier_bridge::from_raw(raw) }}.into())).apply(p);
+                frag!(__rustier_bridge::Reply::{kind}(unsafe {{ __rustier_bridge::SysValue::from_raw(raw) }}.into())).apply(p);
             }
         });
 
@@ -187,7 +187,7 @@ impl JsImport<'_> {
             let mut failed = 0;@
             let raw = unsafe {{ {name()}(&mut failed{dst}{len}{args}) }};@
             if failed != 0 {{
-                let error: ::rustier::JsRef = unsafe {{ __rustier_bridge::from_raw({error}) }}.into();@
+                let error: ::rustier::JsRef = unsafe {{ __rustier_bridge::SysValue::from_raw({error}) }}.into();@
                 return Err(error.into());@
             }}@
             Ok({reply})
@@ -349,7 +349,7 @@ impl<'db> Runtime<'db> {
         frag!(
             type __RustierBridgeState = ::std::cell::OnceCell<[__rustier_bridge::NodeFunction; {offset}]>;@
             fn __rustier_import(env: &::rustier::JsEnv, i: usize) -> Result<&__rustier_bridge::NodeFunction, ::rustier::JsError> {{
-                let imports = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(env.as_ref()) }}
+                let imports = unsafe {{ env.as_ref().static_data::<__RustierBridgeState>() }}
                     .and_then(|state| state.get()).ok_or_else(|| ::rustier::JsError::new(
                         "Rustier imports have not been bound for this environment"
                     ))?;@
@@ -360,14 +360,18 @@ impl<'db> Runtime<'db> {
         let bind = TransportFunction::new(
             db,
             "__rustier_bind",
-            vec![TransportTypeRs::JsRef; offset],
+            vec![TransportTypeRs::JsValue; offset],
             TransportTypeRs::Void,
             true,
         );
         bind.render_rs_adapter_with_body(db, backend, |env, args, p| {
-            let fields = comma_list(args.iter().map(|arg| frag!(__rustier_bridge::NodeFunction::bind({arg}.into())?)));
+            let fields = comma_list(args.iter().map(|arg| {
+                frag!(__rustier_bridge::NodeFunction::bind(
+                    { arg }.retain().into()
+                )?)
+            }));
             frag!((|| -> Result<(), __rustier_bridge::TransportError> {{
-                let state = unsafe {{ __rustier_bridge::static_data::<__RustierBridgeState>(&{env}) }}.ok_or(
+                let state = unsafe {{ {env}.static_data::<__RustierBridgeState>() }}.ok_or(
                     __rustier_bridge::TransportError::Static("Missing Rustier static data")
                 )?;@
                 if state.get().is_none() {{

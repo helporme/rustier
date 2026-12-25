@@ -1,5 +1,4 @@
 use super::CHUNK_BYTES;
-use crate::convert::bridge::Borrowed;
 use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsRef, js};
 
 pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
@@ -49,7 +48,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                    @{*value}, @{start + items.len() as u32}, @{Borrowed(&view)}
+                    @{*value}, @{start + items.len() as u32}, @{&view}
                 )
             )
             .at(env)?;

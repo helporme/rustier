@@ -27,7 +27,7 @@ impl<'db> TransportFunction<'db> {
                 .map(TransportTypeRs::from)
                 .collect::<Vec<_>>(),
             match signature.ret_type {
-                RsType::Convert => TransportTypeRs::JsRef,
+                RsType::JsRef | RsType::Convert => TransportTypeRs::JsRef,
                 ty => TransportTypeRs::from(ty),
             },
             signature.can_return_error,
@@ -68,8 +68,7 @@ impl From<RsType> for TransportTypeRs {
             RsType::String => Self::String,
             RsType::Bool => Self::Bool,
             RsType::Void => Self::Void,
-            RsType::JsValue | RsType::Convert => Self::JsValue,
-            RsType::JsRef => Self::JsRef,
+            RsType::JsValue | RsType::JsRef | RsType::Convert => Self::JsValue,
             RsType::RustHandle { .. } | RsType::BigInt(BigIntType::Usize) => Self::Usize,
             RsType::BigInt(BigIntType::I64) => Self::I64,
             RsType::BigInt(BigIntType::U64) => Self::U64,

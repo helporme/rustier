@@ -23,27 +23,85 @@ pub struct LocalValue<'scope> {
     pub(crate) raw: napi_sys::napi_value,
 }
 
-impl<'scope> LocalValue<'scope> {
-    /// # Safety
-    /// `raw` must belong to `env` and remain live for `'scope`.
-    pub unsafe fn from_raw(env: &'scope JsEnv, raw: napi_sys::napi_value) -> Self {
-        Self { scope: env, raw }
-    }
-
+impl LocalValue<'_> {
     pub fn as_raw(self) -> napi_sys::napi_value {
         self.raw
     }
 
-    pub fn environment(self) -> JsEnv {
+    pub fn env(self) -> JsEnv {
         *self.scope
     }
 
-    pub(crate) fn env(self) -> napi_env {
+    pub(crate) fn napi_env(self) -> napi_env {
         self.scope.into_raw() as napi_env
     }
 }
 
 impl HandleScope {
+    /// Run a generated export in Node's existing callback scope.
+    ///
+    /// # Safety
+    /// `env` and `info` must come from the current Rustier callback, with
+    /// data registered by `allocate_static_data` or null. The result must
+    /// be a live local handle in that scope or null.
+    #[inline(always)]
+    pub unsafe fn callback<const N: usize>(
+        env: napi_env,
+        info: napi_sys::napi_callback_info,
+        run: impl FnOnce(&Self, [LocalValue<'_>; N]) -> napi_sys::napi_value,
+    ) -> napi_sys::napi_value {
+        use std::{mem::ManuallyDrop, panic, ptr};
+
+        panic::catch_unwind(panic::AssertUnwindSafe(|| {
+            let mut args = [ptr::null_mut(); N];
+            let mut argc = N;
+            let mut data = ptr::null_mut();
+            let status = unsafe {
+                napi_sys::napi_get_cb_info(
+                    env,
+                    info,
+                    &mut argc,
+                    args.as_mut_ptr(),
+                    ptr::null_mut(),
+                    &mut data,
+                )
+            };
+            if status != Status::napi_ok {
+                unsafe {
+                    napi_sys::napi_throw_error(
+                        env,
+                        ptr::null(),
+                        c"Could not read Rustier callback info".as_ptr(),
+                    )
+                };
+                return ptr::null_mut();
+            }
+
+            // Node closes this implicit scope when the callback returns.
+            let scope = ManuallyDrop::new(Self {
+                env: unsafe { JsEnv::from_raw(env, data) },
+                raw: ptr::null_mut(),
+            });
+            run(
+                &scope,
+                args.map(|raw| LocalValue {
+                    scope: &scope.env,
+                    raw,
+                }),
+            )
+        }))
+        .unwrap_or_else(|_| {
+            unsafe {
+                napi_sys::napi_throw_error(env, ptr::null(), c"Rust macro panicked".as_ptr())
+            };
+            ptr::null_mut()
+        })
+    }
+
+    pub fn env(&self) -> JsEnv {
+        self.env
+    }
+
     pub(crate) fn open(js: JsEnv) -> Self {
         let env = js.into_raw() as napi_env;
         let raw = call(|out| unsafe { napi_open_handle_scope(env, out) });
@@ -67,16 +125,19 @@ impl HandleScope {
     }
 
     /// Returns a local handle to `true` or `false`.
+    #[inline]
     pub fn boolean(&self, b: bool) -> napi_sys::napi_value {
         call(|out| unsafe { napi_sys::napi_get_boolean(self.env.into_raw() as napi_env, b, out) })
     }
 
     /// Returns a local handle to `undefined`.
+    #[inline]
     pub fn undefined(&self) -> napi_sys::napi_value {
         call(|out| unsafe { napi_sys::napi_get_undefined(self.env.into_raw() as napi_env, out) })
     }
 
     /// Creates a local bigint from a signed 64-bit integer.
+    #[inline]
     pub fn i64(&self, n: i64) -> napi_sys::napi_value {
         call(|out| unsafe {
             napi_sys::napi_create_bigint_int64(self.env.into_raw() as napi_env, n, out)
@@ -84,6 +145,7 @@ impl HandleScope {
     }
 
     /// Creates a local bigint from an unsigned 64-bit integer.
+    #[inline]
     pub fn u64(&self, n: u64) -> napi_sys::napi_value {
         call(|out| unsafe {
             napi_sys::napi_create_bigint_uint64(self.env.into_raw() as napi_env, n, out)
@@ -115,13 +177,7 @@ impl HandleScope {
 
     /// Copies `s` into a local JavaScript string.
     pub fn string(&self, s: &str) -> napi_sys::napi_value {
-        unsafe { Self::local_string(self.env, s) }
-    }
-
-    /// # Safety
-    /// `js` must have an active Node-API handle scope.
-    pub unsafe fn local_string(js: JsEnv, s: &str) -> napi_sys::napi_value {
-        let env = js.into_raw() as napi_env;
+        let env = self.env.into_raw() as napi_env;
         if s.len() < 256 {
             return call(|out| unsafe {
                 napi_sys::napi_create_string_utf8(env, s.as_ptr().cast(), s.len() as isize, out)
@@ -223,7 +279,7 @@ fn exception(js: JsEnv, status: napi_status) -> JsValue {
     if pending {
         let exception = call(|result| unsafe { napi_get_and_clear_last_exception(env, result) });
 
-        return unsafe { JsValue::from_napi_value(exception as usize, js) };
+        return unsafe { JsValue::from_napi_value(exception, js) };
     }
 
     if status == Status::napi_no_external_buffers_allowed {

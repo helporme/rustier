@@ -2,69 +2,34 @@
 unsafe extern "C" fn __rustier_8edf2a92b93d1e58764933cd47b6f366f9c8466cccef8b18f299da6e6e9b544d(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
-	let result = ::std::panic::catch_unwind(
-		::std::panic::AssertUnwindSafe(
-			||{
-				let mut __rustier_args =[::std::ptr::null_mut();1];
-				let mut argc =1;
-				let mut data = ::std::ptr::null_mut();
-				let status = unsafe{
-					__rustier_napi::napi_get_cb_info(
-						env, info, &mut argc, __rustier_args.as_mut_ptr(), ::std::ptr::null_mut(), &mut data
-					)
-				};
-				if status != __rustier_napi::Status::napi_ok{
-					unsafe{
-						__rustier_napi::napi_throw_error(
-							env, ::std::ptr::null(), c"Could not read Rustier callback info".as_ptr()
-						);
-					}
-					return ::std::ptr::null_mut();
-				}
-				let __rustier_env_handle = unsafe{
-					__rustier_bridge::env_from_raw(
-						env, data
-					)
-				};
-				let __rustier_handle_0= ::rustier::JsValue::from_local(
-					unsafe{
-						__rustier_bridge::LocalValue::from_raw(
-							&__rustier_env_handle, __rustier_args[0],
-						)
-					}
-				);
-				let __rustier_output ={
-				#[allow(
-					unused_imports
-				)]
-				use ::rustier::prelude::*;
-				#[allow(
-					unused_imports
-				)]
-				use ::rustier::__private::__js_in_rs as js;
-				let __rustier_arg_0=__rustier_handle_0;
+	let run = |__rustier_scope: &__rustier_bridge::HandleScope, __rustier_args:[__rustier_bridge::LocalValue;1]|{
+		let __rustier_env_handle = __rustier_scope.env();
+		let __rustier_handle_0= __rustier_bridge::borrow(
+			__rustier_args[0]
+		);
+		let __rustier_output ={
+		#[allow(
+			unused_imports
+		)]
+		use ::rustier::prelude::*;
+		#[allow(
+			unused_imports
+		)]
+		use ::rustier::__private::__js_in_rs as js;
+		let __rustier_arg_0=__rustier_handle_0;
 
-				let __rustier_output =(|| -> ::rustier::JsValue {
+		let __rustier_output =(|| -> ::rustier::JsValue {
 __rustier_arg_0
-				})();
-				__rustier_output
-				};
-				__rustier_output.as_raw()
-			}
+		})();
+		__rustier_output
+		};
+		__rustier_bridge::raw(
+			__rustier_output
 		)
-	);
-	match result{
-		Ok(
-			value
-		)=> value, Err(
-			_
-		)=>{
-			unsafe{
-				__rustier_napi::napi_throw_error(
-					env, ::std::ptr::null(), c"Rust macro panicked".as_ptr()
-				);
-			}
-			::std::ptr::null_mut()
-		}
+	};
+	unsafe{
+		__rustier_bridge::HandleScope::callback(
+			env, info, run
+		)
 	}
 }

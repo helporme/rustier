@@ -19,7 +19,7 @@
 
 pub(crate) mod borrow;
 
-use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsRef};
+use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsRef, JsValue};
 use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
@@ -210,7 +210,7 @@ unsafe impl<T: 'static> Js for Rs<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self, JsError> {
-        JsRef::decode(input)?.try_into()
+        input.take()?.try_into()
     }
 }
 
@@ -224,15 +224,22 @@ impl<T: 'static> TryFrom<JsRef> for Rs<T> {
     /// Returns an error if `value` is not a Rustier handle or the original
     /// Rust type is not `T`. An empty handle still has its original type.
     fn try_from(value: JsRef) -> Result<Self, JsError> {
-        let address = crate::js!(
-            const value = @{value.clone()};
-            if (__rustier_has_handle(value)) {
-                return value[" __UNSAFE_ptr"];
-            }
+        value.to()
+    }
+}
+
+impl<T: 'static> TryFrom<JsValue<'_>> for Rs<T> {
+    type Error = JsError;
+
+    fn try_from(value: JsValue<'_>) -> Result<Self, JsError> {
+        let address = crate::js!(usize;
+            const value = @{value};
+            return __rustier_has_handle(value) ? value[" __UNSAFE_ptr"] : 0n
         )
-        .at(value.env())?
-        .as_usize()
-        .ok_or_else(|| JsError::new("expected a registered Rust handle"))?;
+        .at(value.env())?;
+        if address == 0 {
+            return Err(JsError::new("expected a registered Rust handle"));
+        }
 
         // The brand identifies an immutable pointer, and `value` roots its
         // JavaScript owner until we acquire our own reference.
@@ -280,25 +287,22 @@ pub trait JsValueHandleExt {
 
     /// Consumes the JavaScript value, returning its Rust handle if it
     /// represents a `T`, or `None` otherwise.
-    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>>;
+    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>>
+    where
+        Self: Sized,
+    {
+        self.as_rust_handle()
+    }
 }
 
-impl JsValueHandleExt for crate::JsValue<'_> {
+impl JsValueHandleExt for JsValue<'_> {
     fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>> {
-        self.retain().into_rust_handle()
-    }
-
-    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>> {
-        self.as_rust_handle()
+        self.to().ok()
     }
 }
 
 impl JsValueHandleExt for JsRef {
     fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>> {
-        self.clone().into_rust_handle()
-    }
-
-    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>> {
-        self.try_into().ok()
+        self.to().ok()
     }
 }

@@ -101,6 +101,14 @@ impl JsValue {
         JsEnv::current()
     }
 
+    pub fn with_local<T>(&self, read: impl FnOnce(&Self) -> T) -> T {
+        read(self)
+    }
+
+    pub fn own(&self) -> Self {
+        self.clone()
+    }
+
     /// Returns the type of the value without converting it.
     pub fn type_of(&self) -> JsValueType {
         unsafe { __rustier_js_type_of(self.0) }
@@ -146,10 +154,7 @@ impl JsValue {
     /// Copies the string into a new [`String`], or returns `None` for
     /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
-        Some(
-            String::from_utf8(self.string_bytes().ok()?)
-                .expect("JavaScript encoder returned invalid UTF-8"),
-        )
+        String::from_utf8(self.string_bytes().ok()?).ok()
     }
 
     /// Copies a JavaScript string into a vector of UTF-8 bytes.
@@ -255,17 +260,6 @@ impl JsValue {
     /// In particular, a borrowed index from [`Self::as_raw`] is insufficient.
     pub unsafe fn from_raw(raw: u32) -> Self {
         Self(raw, PhantomData)
-    }
-
-    /// Allocates a new slot for the value at `raw`, leaving `raw` owned
-    /// by the caller.
-    ///
-    /// # Safety
-    ///
-    /// `raw` must identify a live slot in this instance throughout the
-    /// call. The caller must be on the instance's owning JavaScript thread.
-    pub unsafe fn clone_from_raw(raw: u32) -> Self {
-        Self(unsafe { __rustier_js_clone_ref(raw) }, PhantomData)
     }
 }
 

@@ -4,15 +4,13 @@
 //! of implementing a custom conversion.
 
 pub use crate::repr::{Map, Repr, Set};
-use crate::{JsEnv, JsError, JsRef, JsValueType, js};
+use crate::{JsEnv, JsError, JsRef, JsValue, JsValueType, js};
 #[cfg(target_family = "wasm")]
 use rustier_sys::buffer::Storage;
 
 pub(crate) mod bridge;
 mod collections;
 mod primitives;
-#[cfg(not(target_family = "wasm"))]
-pub(crate) use primitives::FromLocal;
 
 type Result<T> = std::result::Result<T, JsError>;
 
@@ -497,7 +495,7 @@ impl Encoder<'_> {
 
     fn put(&self, key: impl bridge::Argument, value: JsRef) -> Result<()> {
         let object = self.container()?;
-        js!(Object.defineProperty(@{bridge::Borrowed(object)}, @{key}, {
+        js!(Object.defineProperty(@{object}, @{key}, {
             __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
         }))
         .at(self.env)
@@ -530,7 +528,7 @@ pub struct Decoder<'a>(Source<'a>);
 
 enum Source<'a> {
     Bytes(&'a [u8]),
-    Value(JsRef),
+    Value(JsValue<'a>),
 }
 
 trait FieldRepr {
@@ -554,7 +552,7 @@ impl<'a> Decoder<'a> {
         Self(Source::Bytes(bytes))
     }
 
-    pub(crate) fn value(value: JsRef) -> Self {
+    pub(crate) fn value(value: JsValue<'a>) -> Self {
         Self(Source::Value(value))
     }
 
@@ -596,12 +594,18 @@ impl<'a> Decoder<'a> {
     /// # Ok(()) }
     /// ```
     pub fn field<T: Js>(&mut self, key: &str) -> Result<T> {
-        let Source::Value(object) = &self.0 else {
+        let Source::Value(object) = self.0 else {
             return T::decode(self);
         };
-        js!(return __rustier_own(@{bridge::Borrowed(object)}, @{key}, @{T::Repr::optional()}))
+        let optional = T::Repr::optional();
+        // A concrete Wasm signature avoids boxing the key and flag. Node can
+        // instead decode T in the local scope before returning from the call.
+        #[cfg(target_family = "wasm")]
+        return js!(return __rustier_own(@{object}, @{key}, @{optional}))
             .at(object.env())?
-            .to()
+            .to();
+        #[cfg(not(target_family = "wasm"))]
+        return js!(T; return __rustier_own(@{object}, @{key}, @{optional})).at(object.env());
     }
 
     /// Reads the tag property `key` and returns its index in `variants`.
@@ -666,11 +670,13 @@ impl<'a> Decoder<'a> {
     pub fn payload<T>(&mut self, read: impl FnOnce(&mut Decoder) -> Result<T>) -> Result<T> {
         match self.0 {
             Source::Bytes(_) => read(self),
-            Source::Value(_) => read(&mut Decoder::value(self.field("values")?)),
+            Source::Value(_) => self
+                .field::<JsRef>("values")?
+                .with_value(|value| read(&mut Decoder::value(value))),
         }
     }
 
-    fn take(&mut self) -> Result<JsRef> {
+    pub(crate) fn take(&mut self) -> Result<JsValue<'a>> {
         match std::mem::replace(&mut self.0, Source::Bytes(&[])) {
             Source::Value(value) => Ok(value),
             Source::Bytes(_) => Err(JsError::new("expected a JavaScript value")),
@@ -687,7 +693,7 @@ unsafe impl Js for JsRef {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self> {
-        input.take()
+        Ok(input.take()?.retain())
     }
 }
 
@@ -726,6 +732,7 @@ unsafe impl<T: Js> Js for Option<T> {
     }
 }
 
+#[inline]
 fn add(a: usize, b: usize) -> Result<usize> {
     a.checked_add(b)
         .ok_or_else(|| JsError::new("value too large"))

@@ -2,99 +2,50 @@
 unsafe extern "C" fn __rustier_7f7732aed4c8ea02a056934132f7a107aac36e286b63850d8e97d7179e5a4b5b(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
-	let result = ::std::panic::catch_unwind(
-		::std::panic::AssertUnwindSafe(
-			||{
-				let mut __rustier_args =[::std::ptr::null_mut();0];
-				let mut argc =0;
-				let mut data = ::std::ptr::null_mut();
-				let status = unsafe{
-					__rustier_napi::napi_get_cb_info(
-						env, info, &mut argc, __rustier_args.as_mut_ptr(), ::std::ptr::null_mut(), &mut data
-					)
-				};
-				if status != __rustier_napi::Status::napi_ok{
-					unsafe{
-						__rustier_napi::napi_throw_error(
-							env, ::std::ptr::null(), c"Could not read Rustier callback info".as_ptr()
-						);
-					}
-					return ::std::ptr::null_mut();
-				}
-				let __rustier_env_handle = unsafe{
-					__rustier_bridge::env_from_raw(
-						env, data
-					)
-				};
-				let __rustier_output ={
-				#[allow(
-					unused_imports
-				)]
-				use ::rustier::prelude::*;
-				#[allow(
-					unused_imports
-				)]
-				use ::rustier::__private::__js_in_rs as js;
+	let run = |__rustier_scope: &__rustier_bridge::HandleScope, __rustier_args:[__rustier_bridge::LocalValue;0]|{
+		let __rustier_env_handle = __rustier_scope.env();
+		let __rustier_output ={
+		#[allow(
+			unused_imports
+		)]
+		use ::rustier::prelude::*;
+		#[allow(
+			unused_imports
+		)]
+		use ::rustier::__private::__js_in_rs as js;
 
-				let __rustier_output =(|| -> ::std::result::Result<(),_> {
+		let __rustier_output =(|| -> ::std::result::Result<(),_> {
 Err("example error".to_owned())
-				})();
-				__rustier_output.map(
-					|__rustier_output|__rustier_output
-				).map_err(
-					|error|{
-						let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
-						= error.into();
-						__rustier_bridge::TransportError::Dynamic(
-							error.to_string()
-						)
-					}
+		})();
+		__rustier_output.map(
+			|__rustier_output|__rustier_output
+		).map_err(
+			|error|{
+				let error: ::std::boxed::Box<dyn ::std::error::Error + Send + Sync + 'static>
+				= error.into();
+				__rustier_bridge::TransportError::Dynamic(
+					error.to_string()
 				)
-				};
-				let __rustier_output = match __rustier_output{
-					Ok(
-						value
-					)=> value, Err(
-						error
-					)=>{
-						__rustier_bridge::throw_error(
-							__rustier_env_handle, error
-						);
-						return ::std::ptr::null_mut();
-					}
-				};
-				{
-					let mut undefined = ::std::ptr::null_mut();
-					let status = unsafe{
-						__rustier_napi::napi_get_undefined(
-							env, &mut undefined
-						)
-					};
-					if status != __rustier_napi::Status::napi_ok{
-						unsafe{
-							__rustier_napi::napi_throw_error(
-								env, ::std::ptr::null(), c"Could not obtain undefined".as_ptr()
-							);
-						}
-						return ::std::ptr::null_mut();
-					}
-					undefined
-				}
 			}
 		)
-	);
-	match result{
-		Ok(
-			value
-		)=> value, Err(
-			_
-		)=>{
-			unsafe{
-				__rustier_napi::napi_throw_error(
-					env, ::std::ptr::null(), c"Rust macro panicked".as_ptr()
+		};
+		let __rustier_output = match __rustier_output{
+			Ok(
+				value
+			)=> value, Err(
+				error
+			)=>{
+				__rustier_env_handle.throw_error(
+					error
 				);
+				return ::std::ptr::null_mut();
 			}
-			::std::ptr::null_mut()
-		}
+		};
+		__rustier_scope.undefined()
+	};
+	unsafe{
+		__rustier_bridge::HandleScope::callback(
+			env, info, run
+		)
 	}
 }
