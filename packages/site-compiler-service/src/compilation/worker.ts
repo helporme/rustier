@@ -11,6 +11,7 @@ export async function runWorker() {
   await cp("/opt/playground", "/work/project", {
     recursive: true,
     dereference: false,
+    preserveTimestamps: true,
   });
 
   const warmed = await compile({

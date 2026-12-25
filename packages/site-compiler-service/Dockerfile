@@ -37,7 +37,9 @@ ENV CARGO_NET_OFFLINE=true
 RUN pnpm --filter rustier-server build:release --features compiler/local-runtime
 COPY packages/site-compiler-service/dist ./packages/site-compiler-service/dist
 RUN pnpm pm deploy --filter site-compiler-service --prod --legacy /compiler
-RUN CARGO_NET_OFFLINE=false PLAYGROUND_ROOT=/work/project node packages/site-compiler-service/dist/index.mjs seed \
+# Cargo fingerprints include the registry source path. Match the worker's CARGO_HOME.
+RUN mkdir -p /work/cargo && ln -s /opt/cargo/registry /work/cargo/registry \
+    && CARGO_HOME=/work/cargo CARGO_NET_OFFLINE=false PLAYGROUND_ROOT=/work/project node packages/site-compiler-service/dist/index.mjs seed \
     && mkdir -p /opt/playground \
     && cp -a /work/project/. /opt/playground/
 

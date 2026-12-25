@@ -194,8 +194,8 @@ try {
 			`
 const res = await fetch('http://127.0.0.1:3001/build', {
  method: 'POST', headers: {authorization: 'Bearer ' + process.env.COMPILER_TOKEN, 'content-type': 'application/json'},
- body: JSON.stringify({sessionId: crypto.randomUUID(), code: 'pub fn deployment_probe() -> u32 { 42 }',
- typescript: "import { deployment_probe } from './lib.rs'; console.log(deployment_probe())"}),
+ body: JSON.stringify({sessionId: crypto.randomUUID(), rust: 'pub fn deployment_probe() -> u32 { 42 }',
+ typescript: "import { rs } from 'rustier'; console.log(rs\`playground::deployment_probe()\`)"}),
  signal: AbortSignal.timeout(145000)
 });
 const result = await res.json();
