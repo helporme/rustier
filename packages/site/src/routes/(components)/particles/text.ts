@@ -30,7 +30,9 @@ export function rasterize(text: HTMLElement, canvas: HTMLCanvasElement) {
 		ctx.fillStyle = style.color;
 		const metrics = ctx.measureText('Hg');
 		const baseline = (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
-		for (const match of node.textContent!.matchAll(/\S+/g)) {
+		// A browser can wrap after a hyphen. Measure each side separately so
+		// the mask never uses a bounding box spanning both lines.
+		for (const match of node.textContent!.matchAll(/[^\s-]+-?|-+/g)) {
 			range.setStart(node, match.index);
 			range.setEnd(node, match.index + match[0].length);
 			const rect = range.getBoundingClientRect();
