@@ -3,7 +3,7 @@
 use super::{Decoder, Destination, Encoder, Js, Repr, Result, Source, add};
 #[cfg(target_family = "wasm")]
 use super::{Owners, encode_value};
-use crate::{JsEnv, JsError, JsValue};
+use crate::{JsEnv, JsError, JsRef};
 #[cfg(not(target_family = "wasm"))]
 use rustier_sys::abi::{HandleScope, LocalValue};
 use std::{any::TypeId, marker::PhantomData};
@@ -18,7 +18,7 @@ pub type Slot = u32;
 pub type Slot = rustier_sys::abi::napi_sys::napi_value;
 
 #[cfg(target_family = "wasm")]
-type Roots<'a> = &'a mut [Option<JsValue>];
+type Roots<'a> = &'a mut [Option<JsRef>];
 #[cfg(not(target_family = "wasm"))]
 type Roots<'a> = &'a HandleScope;
 
@@ -97,15 +97,15 @@ pub enum Adapter {
 /// The result of a call from WebAssembly to JavaScript.
 pub enum Reply {
     /// A JavaScript value to convert directly.
-    Value(JsValue),
+    Value(JsRef),
     /// The result fills the supplied destination.
     Written,
     /// The result occupies the first `n` bytes of the destination.
     Prefix(usize),
     /// A JavaScript string to decode as UTF-8.
-    Text(JsValue),
+    Text(JsRef),
     /// A typed array containing the encoded result.
-    Buffer(JsValue),
+    Buffer(JsRef),
 }
 
 #[cfg(target_family = "wasm")]
@@ -335,7 +335,7 @@ impl<A: Argument, Rest: Arguments> Arguments for (A, Rest) {
                 destination: Destination::Local(roots, slot),
             };
             self.0.write(&mut out)?;
-            // A composite argument needs a JsValue only while its fields are
+            // A composite argument needs a JsRef only while its fields are
             // being defined. The local handle then roots it through the call.
             if let Destination::Value(Some(value)) = out.destination {
                 *slot = roots.value(value.as_ref())?;
@@ -353,10 +353,10 @@ pub trait Argument {
 
 // Internal synchronous calls can borrow a live handle. The reference stays
 // captured by the call until the adapter has consumed the slot.
-pub(crate) struct Borrowed<'a>(pub &'a JsValue);
+pub(crate) struct Borrowed<'a>(pub &'a JsRef);
 
 impl Argument for Borrowed<'_> {
-    type Repr = JsValue;
+    type Repr = JsRef;
 
     fn size(&self) -> Result<usize> {
         self.0.byte_size()
@@ -373,6 +373,31 @@ impl Argument for Borrowed<'_> {
                 Ok(())
             }
             _ => out.write_js_value(self.0.clone()),
+        }
+    }
+}
+
+impl Argument for crate::JsValue<'_> {
+    type Repr = JsRef;
+
+    fn size(&self) -> Result<usize> {
+        Ok(JsRef::BYTE_SIZE.unwrap())
+    }
+
+    #[inline]
+    fn write(self, out: &mut Encoder) -> Result<()> {
+        if self.env() != out.env {
+            return Err(JsError::new("JsValue belongs to another environment"));
+        }
+        match &mut out.destination {
+            #[cfg(target_family = "wasm")]
+            Destination::Bytes { .. } => out.write(&self.as_raw().to_le_bytes()),
+            #[cfg(not(target_family = "wasm"))]
+            Destination::Local(_, slot) => {
+                **slot = self.as_raw();
+                Ok(())
+            }
+            _ => out.write_js_value(self.retain()),
         }
     }
 }
@@ -452,7 +477,7 @@ pub unsafe fn invoke<const N: usize, A: Arguments, T: Js, S: 'static, R: 'static
             #[cfg(target_family = "wasm")]
             let output = if TypeId::of::<R>() != TypeId::of::<T::Repr>() {
                 64
-            } else if recursive() || TypeId::of::<T::Repr>() == TypeId::of::<JsValue>() {
+            } else if recursive() || TypeId::of::<T::Repr>() == TypeId::of::<JsRef>() {
                 0
             } else if TypeId::of::<T::Repr>() == TypeId::of::<String>() {
                 64

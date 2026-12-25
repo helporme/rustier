@@ -17,15 +17,29 @@ pub struct HandleScope {
 /// A JavaScript value borrowed from a Node-API [`HandleScope`].
 ///
 /// Use [`own`](Self::own) to keep the value after the scope closes.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct LocalValue<'scope> {
-    pub(crate) scope: &'scope HandleScope,
+    pub(crate) scope: &'scope JsEnv,
     pub(crate) raw: napi_sys::napi_value,
 }
 
-impl LocalValue<'_> {
+impl<'scope> LocalValue<'scope> {
+    /// # Safety
+    /// `raw` must belong to `env` and remain live for `'scope`.
+    pub unsafe fn from_raw(env: &'scope JsEnv, raw: napi_sys::napi_value) -> Self {
+        Self { scope: env, raw }
+    }
+
+    pub fn as_raw(self) -> napi_sys::napi_value {
+        self.raw
+    }
+
+    pub fn environment(self) -> JsEnv {
+        *self.scope
+    }
+
     pub(crate) fn env(self) -> napi_env {
-        self.scope.env.into_raw() as napi_env
+        self.scope.into_raw() as napi_env
     }
 }
 
@@ -101,7 +115,13 @@ impl HandleScope {
 
     /// Copies `s` into a local JavaScript string.
     pub fn string(&self, s: &str) -> napi_sys::napi_value {
-        let env = self.env.into_raw() as napi_env;
+        unsafe { Self::local_string(self.env, s) }
+    }
+
+    /// # Safety
+    /// `js` must have an active Node-API handle scope.
+    pub unsafe fn local_string(js: JsEnv, s: &str) -> napi_sys::napi_value {
+        let env = js.into_raw() as napi_env;
         if s.len() < 256 {
             return call(|out| unsafe {
                 napi_sys::napi_create_string_utf8(env, s.as_ptr().cast(), s.len() as isize, out)

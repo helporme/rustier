@@ -30,7 +30,7 @@ let __rustier_output =(|| -> _ {
     Rs::from(value)
 
 })();
-::rustier::JsValue::from(
+::rustier::JsRef::from(
 	__rustier_env,__rustier_output
 ).map_err(
 	|error| __rustier_bridge::TransportError::Dynamic(

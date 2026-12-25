@@ -19,9 +19,9 @@ for (const value of [undefined, '', 'hello']) {
   `, timing)
 }
 for (const [label, value] of [['None', undefined], ['Some', {}]]) {
-  bench(`Option<JsValue> / ${label}`, () => rs`
+  bench(`Option<JsRef> / ${label}`, () => rs`
     let x: JsValue = ${value};
-    js!(return @{x.to::<Option<JsValue>>()?})
+    js!(return @{x.to::<Option<JsRef>>()?})
   `, timing)
 }
 for (const [label, value] of [

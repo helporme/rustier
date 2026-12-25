@@ -9,9 +9,9 @@ test('distinguishes a discarded result from an explicit result for the same body
   const calls = []
   const push = value => calls.push(value)
   expect(rs`
-    let cb: JsValue = ${push};
+    let cb: JsRef = ${push};
     let _: () = js!(@{cb.clone()}(@{1u32}))?;
-    let result = js!(JsValue; @{cb.clone()}(@{2u32}))?;
+    let result = js!(JsRef; @{cb.clone()}(@{2u32}))?;
     js!((); @{cb}(@{3u32}))?;
     Ok(result)
   `).toBeUndefined()
@@ -124,8 +124,8 @@ test('owned descriptors survive reentry and leave only ordinary JS data behind',
   const reenter = () => rs`js!(return 1)`
   const value = rs`
     #[derive(Js)]
-    struct Row { title: String, data: Vec<u32>, tokens: Vec<JsValue> }
-    let token: JsValue = ${token};
+    struct Row { title: String, data: Vec<u32>, tokens: Vec<JsRef> }
+    let token: JsRef = ${token};
     let reenter: JsValue = ${reenter};
     let row = Row {
       title: "🌱".into(), data: (0..4096).collect(),
@@ -143,7 +143,7 @@ test('owned descriptors survive reentry and leave only ordinary JS data behind',
 test('nested owners survive until the call and are cleaned up on errors', () => {
   const token = {}
   const run = fail => rs`
-    let token: JsValue = ${token};
+    let token: JsRef = ${token};
     let fail: bool = ${fail};
     let rows = (0..16u32).map(|i| {
       let mut data = Vec::with_capacity(64);

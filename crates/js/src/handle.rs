@@ -2,7 +2,7 @@
 //!
 //! Wrap a value in [`Rs`] to pass it through JavaScript without converting
 //! its contents. Use [`JsValueHandleExt`] to recover the handle from a
-//! [`JsValue`], or [`Rs::try_from`] if you need an error on failure.
+//! [`JsRef`], or [`Rs::try_from`] if you need an error on failure.
 //!
 //! In an `rs` template, owned values are converted by default. Use
 //! [`into_handle`](IntoHandle::into_handle) to keep a value in Rust.
@@ -19,7 +19,7 @@
 
 pub(crate) mod borrow;
 
-use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsValue};
+use crate::{Decoder, Encoder, Js, JsEnv, JsError, JsRef};
 use borrow::RustHandle;
 pub use borrow::{HandleMut, HandleRef};
 use std::marker::PhantomData;
@@ -132,7 +132,7 @@ impl<T: 'static> Rs<T> {
     /// assert_eq!(handle.take(), Some(vec![1, 2]));
     /// # Ok(()) }
     /// ```
-    pub fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
+    pub fn into_value(self, env: JsEnv) -> Result<JsRef, JsError> {
         let address = self.handle.as_raw();
         let value = crate::js!(return __rustier_new_handle(@{address})).at(env)?;
         self.handle.into_raw();
@@ -210,11 +210,11 @@ unsafe impl<T: 'static> Js for Rs<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self, JsError> {
-        JsValue::decode(input)?.try_into()
+        JsRef::decode(input)?.try_into()
     }
 }
 
-impl<T: 'static> TryFrom<JsValue> for Rs<T> {
+impl<T: 'static> TryFrom<JsRef> for Rs<T> {
     type Error = JsError;
 
     /// Recovers a handle without taking the value it holds.
@@ -223,7 +223,7 @@ impl<T: 'static> TryFrom<JsValue> for Rs<T> {
     ///
     /// Returns an error if `value` is not a Rustier handle or the original
     /// Rust type is not `T`. An empty handle still has its original type.
-    fn try_from(value: JsValue) -> Result<Self, JsError> {
+    fn try_from(value: JsRef) -> Result<Self, JsError> {
         let address = crate::js!(
             const value = @{value.clone()};
             if (__rustier_has_handle(value)) {
@@ -251,7 +251,7 @@ impl<T: 'static> TryFrom<JsValue> for Rs<T> {
     }
 }
 
-/// Methods for recovering an [`Rs`] from a [`JsValue`].
+/// Methods for recovering an [`Rs`] from a [`JsRef`].
 ///
 /// Both methods perform the same type check as [`Rs::try_from`], but
 /// return `None` instead of an error.
@@ -283,7 +283,17 @@ pub trait JsValueHandleExt {
     fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>>;
 }
 
-impl JsValueHandleExt for JsValue {
+impl JsValueHandleExt for crate::JsValue<'_> {
+    fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>> {
+        self.retain().into_rust_handle()
+    }
+
+    fn into_rust_handle<T: 'static>(self) -> Option<Rs<T>> {
+        self.as_rust_handle()
+    }
+}
+
+impl JsValueHandleExt for JsRef {
     fn as_rust_handle<T: 'static>(&self) -> Option<Rs<T>> {
         self.clone().into_rust_handle()
     }

@@ -5,11 +5,13 @@
 pub unsafe extern "C" fn __rustier_0c207e5a7b70bfc303a604e766fa7e1ca24f4873eac88fad9b28dd3faf94ba5f(
 	__rustier_raw_0: u32
 )->f64 {
-let __rustier_handle_0: ::rustier::JsValue = unsafe{
-	__rustier_bridge::clone_from_raw(
-		__rustier_raw_0
-	)
-}.into();
+let __rustier_handle_0= ::rustier::JsValue::from_local(
+	unsafe{
+		__rustier_bridge::SysValue::borrow_raw(
+			&__rustier_raw_0
+		)
+	}
+);
 
 let __rustier_output ={
 (
@@ -92,7 +94,7 @@ use ::rustier::__private::__js_in_rs as js;
 let __rustier_output =(|| -> _ {
 vec![1u32, 2, 3].into_handle()
 })();
-::rustier::JsValue::from(
+::rustier::JsRef::from(
 	__rustier_env,__rustier_output
 ).map_err(
 	|error| __rustier_bridge::TransportError::Dynamic(

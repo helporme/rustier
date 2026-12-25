@@ -2,7 +2,7 @@
 #[unsafe(
 	no_mangle
 )]
-pub unsafe extern "C" fn __rustier_ec86a2ae8f44c684c7219ca7808ade0abc80149fe51b5fa8028ab334fffdf761(
+pub unsafe extern "C" fn __rustier_9ed776edc4791e307cae7f1a7baf0bbae76b642a61527ab891e3ecec77224eb1(
 
 )->u32 {
 let __rustier_output ={
@@ -18,8 +18,8 @@ use ::rustier::prelude::*;
 )]
 use ::rustier::__private::__js_in_rs as js;
 
-let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
-let env: JsEnv = __rustier_env; JsValue::from(env, 42u32)
+let __rustier_output =(|| -> ::std::result::Result<::rustier::JsRef,_> {
+let env: JsEnv = __rustier_env; JsRef::from(env, 42u32)
 })();
 __rustier_output.map(
 	|__rustier_output|__rustier_output

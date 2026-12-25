@@ -1,5 +1,5 @@
 //! Platform-specific extensions to [`JsEnv`](crate::JsEnv) and
-//! [`JsValue`](crate::JsValue).
+//! [`JsRef`](crate::JsRef).
 //!
 //! Use these traits when another API expects a raw handle. For ordinary
 //! JavaScript calls, use [`js!`](crate::js!) instead.
@@ -20,5 +20,5 @@ pub mod wasm;
 mod sealed {
     pub trait Sealed {}
     impl Sealed for crate::JsEnv {}
-    impl Sealed for crate::JsValue {}
+    impl Sealed for crate::JsRef {}
 }

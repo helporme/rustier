@@ -1,7 +1,7 @@
 //! Access to Node-API environments and values.
 
 use super::sealed::Sealed;
-use crate::{JsEnv, JsValue};
+use crate::{JsEnv, JsRef};
 use rustier_sys::abi::napi_sys::{napi_env, napi_value};
 
 /// Node-API extensions to [`JsEnv`].
@@ -19,13 +19,13 @@ impl JsEnvExt for JsEnv {
     }
 }
 
-/// Node-API extensions to [`JsValue`].
+/// Node-API extensions to [`JsRef`].
 pub trait JsValueExt: Sealed {
     /// Calls `f` with the environment and a local handle to this value.
     ///
     /// The handle scope closes when `f` returns. Do not use the raw
     /// `napi_value` outside the closure. To keep this value, clone the
-    /// [`JsValue`]. To retain a different value returned by Node-API, use
+    /// [`JsRef`]. To retain a different value returned by Node-API, use
     /// [`from_napi_value`](Self::from_napi_value) inside the closure.
     ///
     /// # Panics
@@ -52,20 +52,20 @@ pub trait JsValueExt: Sealed {
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::{JsValue, platform::node::JsValueExt};
+    /// use rustier::{JsRef, platform::node::JsValueExt};
     ///
-    /// fn retain(value: &JsValue) -> JsValue {
+    /// fn retain(value: &JsRef) -> JsRef {
     ///     let env = value.env();
     ///     value.with_napi_value(|_, raw| {
     ///         // SAFETY: `raw` belongs to `env` and its scope is still open.
-    ///         unsafe { JsValue::from_napi_value(env, raw) }
+    ///         unsafe { JsRef::from_napi_value(env, raw) }
     ///     })
     /// }
     /// ```
     unsafe fn from_napi_value(env: JsEnv, value: napi_value) -> Self;
 }
 
-impl JsValueExt for JsValue {
+impl JsValueExt for JsRef {
     fn with_napi_value<R>(&self, f: impl FnOnce(napi_env, napi_value) -> R) -> R {
         self.as_ref().with_value(f)
     }

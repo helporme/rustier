@@ -7,16 +7,16 @@ import { rs } from 'rustier'
 import { conversion, timing } from '../../bench'
 
 const object = {}
-conversion('JsValue', object,
-  () => rs`let x: JsValue = ${object}; js!(@{x})`,
-  () => rs`js!(JsValue; return globalThis.__rustierBenchInput).map(drop)`)
+conversion('JsRef', object,
+  () => rs`let x: JsRef = ${object}; js!(@{x})`,
+  () => rs`js!(JsRef; return globalThis.__rustierBenchInput).map(drop)`)
 
-bench('JsValue.clone()', () => rs`let x: JsValue = ${object}; js!(@{x.clone()})`, timing)
+bench('JsRef.clone()', () => rs`let x: JsRef = ${object}; js!(@{x.clone()})`, timing)
 bench('Mixed', () => rs`let x: JsValue = ${object}; js!(@{1u8}; @{()}; @{x})`, timing)
 bench('Nested handles', () => rs`
   #[derive(Js)]
-  struct Pair { a: JsValue, b: JsValue }
-  let value: JsValue = ${object};
+  struct Pair { a: JsRef, b: JsRef }
+  let value: JsRef = ${object};
   js!(@{Pair { a: value.clone(), b: value }})
 `, timing)
 

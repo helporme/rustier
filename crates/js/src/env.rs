@@ -2,7 +2,7 @@ use rustier_sys::js as js_imp;
 
 /// A handle to the environment in which JavaScript runs.
 ///
-/// Obtain it from [`JsValue::env`](crate::JsValue::env) or accept it from
+/// Obtain it from [`JsRef::env`](crate::JsRef::env) or accept it from
 /// the caller. All values in a call must belong to the same environment.
 ///
 /// Copying a `JsEnv` does not keep the environment alive. Use it only on
@@ -23,9 +23,9 @@ use rustier_sys::js as js_imp;
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsError, JsValue, js};
+/// use rustier::{JsError, JsRef, js};
 ///
-/// fn empty_string(value: &JsValue) -> Result<JsValue, JsError> {
+/// fn empty_string(value: &JsRef) -> Result<JsRef, JsError> {
 ///     js!(return "").at(value.env())
 /// }
 /// ```

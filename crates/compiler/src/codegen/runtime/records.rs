@@ -115,7 +115,7 @@ impl Repr {
 
     fn rust_type(&self) -> impl FragmentOnce {
         fragment(move |p| match self {
-            Self::Scalar("JsValue") => frag!(::rustier::JsValue).apply(p),
+            Self::Scalar("JsValue") => frag!(::rustier::JsRef).apply(p),
             Self::Scalar("Self") => frag!(::rustier::repr::BackRef).apply(p),
             Self::Scalar(ty) => ty.apply(p),
             Self::Array(item, len) => frag!([{ item.rust_type() }; { len }]).apply(p),
@@ -294,11 +294,20 @@ impl Repr {
                     if positional {
                         frag!(__rustier_array_length(value, {fields.len()}{length});@).apply(p);
                     } else {
-                        frag!(if (value === null || typeof value !== "object") throw new TypeError("expected an object");@).apply(p);
+                        frag!(
+                            if (value === null || typeof value !== "object") throw new TypeError("expected an object");@
+                            const descriptor = __rustier_needs_descriptor(value);@
+                        ).apply(p);
                     }
                     for (i, (key, ty)) in fields.iter().enumerate() {
                         let optional = matches!(ty, Self::Option(_)).then(|| frag!(, true));
-                        frag!(types[{i}].write(writer, __rustier_own(value, {js_key(key)}{optional}));@).apply(p);
+                        let key = js_key(key);
+                        let direct = (!positional).then(|| {
+                            frag!(
+                                !descriptor && Object.hasOwn(value, {&key}) ? value[{&key}] :
+                            )
+                        });
+                        frag!(types[{i}].write(writer, {direct} __rustier_own(value, {&key}{optional}));@).apply(p);
                     }
                 });
 

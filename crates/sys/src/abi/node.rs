@@ -211,7 +211,10 @@ impl NodeFunction {
     ) -> Result<LocalValue<'a>, JsHandleError> {
         let mut raw = ptr::null_mut();
         unsafe { self.invoke(args, &mut raw) }?;
-        Ok(LocalValue { scope, raw })
+        Ok(LocalValue {
+            scope: &scope.env,
+            raw,
+        })
     }
 
     #[inline]

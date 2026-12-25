@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { env, rs } from 'rustier';
 
 const run = (callback) => rs`
-  struct Guard(JsEnv, JsValue);
+  struct Guard(JsEnv, JsRef);
 
   impl Drop for Guard {
     fn drop(&mut self) {
@@ -13,7 +13,7 @@ const run = (callback) => rs`
     }
   }
 
-  let callback: JsValue = ${callback};
+  let callback: JsRef = ${callback};
   let _guard = Guard(${env}, callback.clone());
   js!(return @{callback}("tail"))
 `;

@@ -79,7 +79,7 @@ use ::rustier::__private::__js_in_rs as js;
 let __rustier_output =(|| -> _ {
 vec![1u32].into_handle()
 })();
-::rustier::JsValue::from(
+::rustier::JsRef::from(
 	__rustier_env,__rustier_output
 ).map_err(
 	|error| __rustier_bridge::TransportError::Dynamic(

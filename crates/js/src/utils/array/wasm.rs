@@ -1,11 +1,10 @@
 use super::CHUNK_BYTES;
-use crate::convert::bridge::Borrowed;
-use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsValue, js};
+use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsRef, js};
 
 pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
     items: impl Into<Allocation<T>> + AsRef<[T]>,
     env: JsEnv,
-) -> Result<JsValue, JsError> {
+) -> Result<JsRef, JsError> {
     let items = items.as_ref();
     if items.is_empty() {
         return js!(return []).at(env);
@@ -20,7 +19,7 @@ pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
 }
 
 pub fn read_numbers<T: JsBufferElement>(
-    value: &JsValue,
+    value: &crate::JsValue<'_>,
     base: u32,
     len: usize,
 ) -> Result<Vec<T>, JsError> {
@@ -40,7 +39,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let offset = items.as_mut_ptr().wrapping_add(start).expose_provenance();
         js!(
             __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                @{Borrowed(value)}, @{base + start as u32}, @{offset as f64}, @{count as u32}
+                @{*value}, @{base + start as u32}, @{offset as f64}, @{count as u32}
             )
         )
         .at(env)?;

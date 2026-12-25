@@ -1,11 +1,11 @@
 use super::CHUNK_BYTES;
 use crate::convert::bridge::Borrowed;
-use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsValue, js};
+use crate::{Allocation, JsBuffer, JsBufferElement, JsEnv, JsError, JsRef, js};
 
 pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
     items: impl Into<Allocation<T>> + AsRef<[T]>,
     env: JsEnv,
-) -> Result<JsValue, JsError> {
+) -> Result<JsRef, JsError> {
     // At small arities a literal is cheaper than registering a temporary view.
     match items.as_ref() {
         [] => return Ok(rustier_sys::abi::empty_array(env.into()).into()),
@@ -29,10 +29,13 @@ pub fn write_numbers<T: JsBufferElement + crate::Js + 'static>(
 }
 
 pub fn read_numbers<T: JsBufferElement>(
-    value: &JsValue,
+    value: &crate::JsValue<'_>,
     start: u32,
     len: usize,
 ) -> Result<Vec<T>, JsError> {
+    if let Some(items) = value.inner.copy_typed(start as usize, len) {
+        return Ok(items);
+    }
     let env = value.env();
     let mut items = Vec::new();
 
@@ -46,7 +49,7 @@ pub fn read_numbers<T: JsBufferElement>(
         let result: Result<(), JsError> = (0..remaining / count).try_for_each(|_| {
             js!(
                 __rustier_buffer_types_by_kind[@{T::KIND as u32}].fromArray(
-                    @{Borrowed(value)}, @{start + items.len() as u32}, @{Borrowed(&view)}
+                    @{*value}, @{start + items.len() as u32}, @{Borrowed(&view)}
                 )
             )
             .at(env)?;

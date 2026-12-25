@@ -7,7 +7,7 @@ use rustier_sys::JsValue as SysValue;
 use rustier_sys::abi::LocalValue;
 
 #[cfg(not(target_family = "wasm"))]
-pub(super) trait FromLocal: Sized {
+pub(crate) trait FromLocal: Sized {
     fn from_local(value: LocalValue<'_>) -> Result<Self>;
 }
 

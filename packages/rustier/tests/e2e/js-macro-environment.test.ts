@@ -15,7 +15,7 @@ test('a deferred js! runs in the current environment', () => {
 test('env does not consume an argument or affect shadowed bindings', () => {
   const shadowed = (env: number) => rs`let n: u32 = ${env}; n`
   expect(rs`
-    let x: u32 = ${rs`JsValue::from(${env}, 3u32)`};
+    let x: u32 = ${rs`JsRef::from(${env}, 3u32)`};
     handy_crate::point(${env}, x, ${shadowed(7)})
   `).toEqual({ x: 3, y: 7 })
 })

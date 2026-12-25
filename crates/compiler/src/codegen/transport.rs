@@ -31,6 +31,7 @@ impl TransportTypeRs {
             Self::U128 => "u128",
             Self::Void => "()",
             Self::JsValue => "::rustier::JsValue",
+            Self::JsRef => "::rustier::JsRef",
         }
     }
 }

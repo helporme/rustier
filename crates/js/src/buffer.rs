@@ -3,18 +3,17 @@
 //! * To **share** storage with a typed array, create a [`JsBuffer`] or
 //!   convert an existing collection with [`ToJsBuffer`].
 //! * To **copy** numbers from part of an array or typed array, use
-//!   [`read_array`]. To create an ordinary JavaScript array, use [`write_array`].
+//!   [`crate::utils::array::read_array`]. To create an ordinary JavaScript array,
+//!   use [`crate::utils::array::write_array`].
 //! * To prepare storage in Rust before choosing a JavaScript environment,
 //!   use [`Allocation`].
 
 mod allocation;
-mod array;
 
 use crate::{
-    Decoder, Encoder, Js, JsEnv, JsError, JsValue, convert::bridge::Argument, value::IntoValue,
+    Decoder, Encoder, Js, JsEnv, JsError, JsRef, convert::bridge::Argument, value::IntoValue,
 };
 pub use allocation::Allocation;
-pub use array::{read_array, write_array};
 use rustier_sys::buffer as buffer_imp;
 pub use rustier_sys::{JsBufferElement, JsBufferKind, for_buffer_elements};
 use std::marker::PhantomData;
@@ -25,7 +24,7 @@ use std::marker::PhantomData;
 /// a `JsBuffer<i16>` appears as an `Int16Array`. Writes through either
 /// handle are visible to both.
 ///
-/// Use [`as_js`](Self::as_js) to obtain the array, or [`JsValue::from`] to
+/// Use [`as_js`](Self::as_js) to obtain the array, or [`JsRef::from`] to
 /// consume the Rust handle. In [`js!`](crate::js!), pass `@{&mut buffer}`
 /// to keep the Rust handle. To recover a buffer, use [`JsBuffer::try_from`].
 ///
@@ -48,11 +47,11 @@ use std::marker::PhantomData;
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsError, JsEnv, JsValue, ToJsBuffer};
+/// use rustier::{JsError, JsEnv, JsRef, ToJsBuffer};
 ///
-/// fn squares(env: JsEnv) -> Result<JsValue, JsError> {
+/// fn squares(env: JsEnv) -> Result<JsRef, JsError> {
 ///     let values: Vec<u32> = (0..4).map(|i| i * i).collect();
-///     JsValue::from(env, values.try_to_js_buffer(env)?)
+///     JsRef::from(env, values.try_to_js_buffer(env)?)
 /// }
 /// ```
 #[derive(Debug)]
@@ -169,7 +168,7 @@ impl<T: JsBufferElement> JsBuffer<T> {
     /// unsafe { buffer.free()? };
     /// # Ok(()) }
     /// ```
-    pub fn as_js(&mut self, env: JsEnv) -> Result<JsValue, JsError> {
+    pub fn as_js(&mut self, env: JsEnv) -> Result<JsRef, JsError> {
         Ok(self.inner.as_js_handle(env.into())?.into())
     }
 
@@ -368,7 +367,7 @@ impl<T: JsBufferElement> ToJsBuffer<T> for &[T] {
 }
 
 impl<T: JsBufferElement> IntoValue for JsBuffer<T> {
-    fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
+    fn into_value(self, env: JsEnv) -> Result<JsRef, JsError> {
         Ok(self.inner.into_js_handle(env.into())?.into())
     }
 }
@@ -381,7 +380,7 @@ unsafe impl<T: JsBufferElement> Js for JsBuffer<T> {
     }
 
     fn decode(input: &mut Decoder) -> Result<Self, JsError> {
-        JsValue::decode(input)?.try_into()
+        JsRef::decode(input)?.try_into()
     }
 }
 
@@ -395,7 +394,7 @@ impl<T: JsBufferElement> Argument for &mut JsBuffer<T> {
     }
 }
 
-impl<T: JsBufferElement> TryFrom<JsValue> for JsBuffer<T> {
+impl<T: JsBufferElement> TryFrom<JsRef> for JsBuffer<T> {
     type Error = JsError;
 
     /// Recovers a buffer without copying the elements.
@@ -404,8 +403,8 @@ impl<T: JsBufferElement> TryFrom<JsValue> for JsBuffer<T> {
     ///
     /// Returns an error unless `value` is a live Rustier typed array of
     /// the kind corresponding to `T`. For an ordinary typed array created
-    /// in JavaScript, use [`read_array`] to copy the elements instead.
-    fn try_from(value: JsValue) -> Result<Self, JsError> {
+    /// in JavaScript, use [`crate::utils::array::read_array`] to copy the elements instead.
+    fn try_from(value: JsRef) -> Result<Self, JsError> {
         let handle = buffer_imp::JsBuffer::from_js_handle(value.into())
             .filter(|handle| handle.kind() == T::KIND)
             .ok_or_else(|| JsError::new("expected a live Rustier buffer of the requested kind"))?;

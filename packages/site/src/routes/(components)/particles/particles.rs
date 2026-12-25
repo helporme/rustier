@@ -1,4 +1,4 @@
-use rustier::{Js, JsBuffer, JsError, JsValue, ToJsBuffer, buffer::read_array, js};
+use rustier::{Js, JsBuffer, JsError, JsRef, ToJsBuffer, js, utils::array::read_array};
 
 #[derive(Js)]
 pub struct Pointer {
@@ -12,7 +12,7 @@ pub struct Pointer {
 pub struct TextMask {
     width: u32,
     height: u32,
-    data: JsValue,
+    data: JsRef,
     paper: [u8; 3],
 }
 
@@ -68,7 +68,7 @@ impl Dust {
         }
     }
 
-    pub fn draw(&mut self, paint: JsValue) -> Result<bool, JsError> {
+    pub fn draw(&mut self, paint: JsRef) -> Result<bool, JsError> {
         // The worker presents the frame only after this exclusive write ends.
         let pixels = unsafe { self.pixels.as_mut_slice() }.as_chunks_mut::<4>().0;
         pixels.fill([0; 4]);
@@ -131,7 +131,9 @@ impl Dust {
         let env = mask.data.env();
         let width = mask.width as usize;
 
-        let pixels = read_array::<u8>(&mask.data, 0..mask.width * mask.height * 4)?;
+        let pixels = mask
+            .data
+            .with_value(|data| read_array::<u8>(&data, 0..mask.width * mask.height * 4))?;
         let text = pixels.as_chunks::<4>().0;
         let [r, g, b, _] = *text.iter().max_by_key(|p| p[3]).unwrap();
 

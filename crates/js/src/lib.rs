@@ -1,12 +1,12 @@
 //! JavaScript values, function calls and shared storage.
 //!
-//! Use [`js!`] to operate on a [`JsValue`] in its own [`JsEnv`].
+//! Use [`js!`] to operate on a [`JsRef`] in its own [`JsEnv`].
 //! See [`Js`] for the built-in conversions.
 //!
 //! ```
-//! use rustier_js::{JsError, JsValue, js};
+//! use rustier_js::{JsError, JsRef, js};
 //!
-//! fn keys(object: JsValue) -> Result<JsValue, JsError> {
+//! fn keys(object: JsRef) -> Result<JsRef, JsError> {
 //!     let env = object.env();
 //!     js!(return Object.keys(@{object})).at(env)
 //! }
@@ -45,7 +45,11 @@ pub use convert::{Decoder, Encoder, Js, Repr};
 pub use env::JsEnv;
 pub use error::JsError;
 pub use handle::Rs;
-pub use value::{JsValue, JsValueType};
+pub use value::{JsRef, JsValue, JsValueType};
+
+pub mod utils {
+    pub mod array;
+}
 
 /// Low-level types used by the Rustier compiler and `Js` derive macro.
 ///
@@ -56,13 +60,16 @@ pub mod abi {
     use crate::{Js, JsEnv, JsError};
 
     /// Converts one argument or result through the generated `js!` adapter.
-    /// One side of the conversion is a [`JsValue`](crate::JsValue).
+    /// One side of the conversion is a [`JsRef`](crate::JsRef).
     ///
     /// # Errors
     ///
     /// Returns an error if encoding the input or decoding the result fails.
     #[inline]
-    pub fn convert<T: Js, U: Js>(env: JsEnv, value: T) -> Result<U, JsError> {
+    pub fn convert<T: crate::convert::bridge::Argument, U: Js>(
+        env: JsEnv,
+        value: T,
+    ) -> Result<U, JsError> {
         crate::js!(U; return (@{value})).at(env)
     }
 }
@@ -86,12 +93,12 @@ pub mod __private {
 /// code. Arguments follow the [conversion rules](Js). You can also pass
 /// a `&str` as a string or a `&mut JsBuffer<T>` as a shared typed array.
 ///
-/// Pass a [`JsValue`] by value. Use `@{value.clone()}` to keep your handle;
-/// `&JsValue` and `&mut JsValue` are not accepted.
+/// Pass a [`JsRef`] by value. Use `@{value.clone()}` to keep your handle;
+/// `&JsRef` and `&mut JsRef` are not accepted.
 ///
 /// # Return value
 ///
-/// * A `return` with a value gives a [`JsValue`]. Returns inside nested
+/// * A `return` with a value gives a [`JsRef`]. Returns inside nested
 ///   functions do not count.
 /// * A single object literal, as in `js!({ x: 1 })`, returns that object.
 /// * Otherwise the result is `()`. A final expression without `return`
@@ -104,9 +111,9 @@ pub mod __private {
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsError, JsEnv, JsValue, js};
+/// use rustier::{JsError, JsEnv, JsRef, js};
 ///
-/// fn greet(env: JsEnv, name: String) -> Result<JsValue, JsError> {
+/// fn greet(env: JsEnv, name: String) -> Result<JsRef, JsError> {
 ///     let call = js!(return "Hello, " + @{name});
 ///     call.at(env)
 /// }
@@ -120,9 +127,9 @@ pub mod __private {
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsError, JsEnv, JsValue, js};
+/// use rustier::{JsError, JsEnv, JsRef, js};
 ///
-/// fn point(env: JsEnv, x: i32) -> Result<JsValue, JsError> {
+/// fn point(env: JsEnv, x: i32) -> Result<JsRef, JsError> {
 ///     let point = js!({ x: @{x} }).at(env)?;
 ///     js!(@{point.clone()}.y = 0).at(env)?;
 ///     Ok(point)

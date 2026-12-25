@@ -8,8 +8,7 @@ use node::{read_numbers, write_numbers};
 #[cfg(target_family = "wasm")]
 use wasm::{read_numbers, write_numbers};
 
-use super::{Allocation, JsBufferElement};
-use crate::{JsEnv, JsError, JsValue};
+use crate::{Allocation, JsBufferElement, JsEnv, JsError, JsRef, JsValue};
 use std::ops::Range;
 
 /// Copies a range of numbers or bigints from `input` into a new vector.
@@ -34,16 +33,16 @@ use std::ops::Range;
 /// ```
 /// # use rustier_js::{JsError, JsEnv, js};
 /// # use rustier_js as rustier;
-/// use rustier::buffer::read_array;
+/// use rustier::utils::array::read_array;
 ///
 /// # fn example(env: JsEnv) -> Result<(), JsError> {
 /// let values = js!(return new Uint16Array([10, 20, 30, 300])).at(env)?;
-/// assert_eq!(read_array::<u8>(&values, 1..3)?, [20, 30]);
-/// assert!(read_array::<u8>(&values, 1..4).is_err()); // 300 exceeds u8::MAX.
+/// assert_eq!(values.with_value(|v| read_array::<u8>(&v, 1..3))?, [20, 30]);
+/// assert!(values.with_value(|v| read_array::<u8>(&v, 1..4)).is_err());
 /// # Ok(()) }
 /// ```
 pub fn read_array<T: JsBufferElement>(
-    input: &JsValue,
+    input: &JsValue<'_>,
     range: Range<u32>,
 ) -> Result<Vec<T>, JsError> {
     read_numbers(input, range.start, range.len())
@@ -53,7 +52,7 @@ pub fn read_array<T: JsBufferElement>(
 ///
 /// Elements of type `i64` or `u64` become bigints. Other elements become
 /// numbers. The array does not share storage with the Rust collection.
-/// To share storage with a typed array, use [`ToJsBuffer`](super::ToJsBuffer)
+/// To share storage with a typed array, use [`ToJsBuffer`](crate::ToJsBuffer)
 /// instead.
 ///
 /// # Errors
@@ -66,7 +65,7 @@ pub fn read_array<T: JsBufferElement>(
 /// ```
 /// # use rustier_js::{JsError, JsEnv, js};
 /// # use rustier_js as rustier;
-/// use rustier::buffer::write_array;
+/// use rustier::utils::array::write_array;
 ///
 /// # fn example(env: JsEnv) -> Result<(), JsError> {
 /// let array = write_array(env, vec![1_u8, 2, 3])?;
@@ -77,7 +76,7 @@ pub fn read_array<T: JsBufferElement>(
 pub fn write_array<T: JsBufferElement + crate::Js + 'static>(
     env: JsEnv,
     values: impl AsRef<[T]> + Into<Allocation<T>>,
-) -> Result<JsValue, JsError> {
+) -> Result<JsRef, JsError> {
     write_numbers(values, env)
 }
 

@@ -1,4 +1,4 @@
-use crate::JsValue;
+use crate::JsRef;
 use rustier_sys::JsHandleError;
 use std::{error::Error, fmt};
 
@@ -37,8 +37,8 @@ impl fmt::Display for JsError {
 
 impl Error for JsError {}
 
-impl From<JsValue> for JsError {
-    fn from(thrown: JsValue) -> Self {
+impl From<JsRef> for JsError {
+    fn from(thrown: JsRef) -> Self {
         let thrown = rustier_sys::JsValue::from(thrown);
         Self(
             thrown
@@ -54,7 +54,7 @@ impl From<JsHandleError> for JsError {
         match error {
             JsHandleError::Message(message) => Self::new(message),
             JsHandleError::Exception(value) => {
-                let thrown: JsValue = value.into();
+                let thrown: JsRef = value.into();
                 Self::from(thrown)
             }
         }

@@ -30,6 +30,10 @@ fn classify_type(db: &dyn Db, program: RsProgram, ty: Ty<'_>) -> RsType {
 
     if ty.is_unit() {
         RsType::Void
+    } else if matches!(ty.as_adt(), Some((ra_ap_hir_def::AdtId::StructId(id), _))
+        if Some(id) == program.js_symbols(db).reference)
+    {
+        RsType::JsRef
     } else if ty.as_adt().is_some_and(|(adt, _)| {
         let ra_ap_hir_def::AdtId::StructId(id) = adt else {
             return false;

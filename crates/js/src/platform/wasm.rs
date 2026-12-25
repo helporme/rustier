@@ -1,9 +1,9 @@
 //! Access to the JavaScript value table of a WebAssembly instance.
 
 use super::sealed::Sealed;
-use crate::JsValue;
+use crate::JsRef;
 
-/// WebAssembly-specific extensions to [`JsValue`].
+/// WebAssembly-specific extensions to [`JsRef`].
 pub trait JsValueExt: Sealed {
     /// Returns the index of this handle in the instance's value table.
     ///
@@ -15,16 +15,16 @@ pub trait JsValueExt: Sealed {
     ///
     /// ```
     /// # use rustier_js as rustier;
-    /// use rustier::{JsValue, platform::wasm::JsValueExt};
+    /// use rustier::{JsRef, platform::wasm::JsValueExt};
     ///
-    /// fn inspect(value: &JsValue, read: impl FnOnce(u32)) {
+    /// fn inspect(value: &JsRef, read: impl FnOnce(u32)) {
     ///     read(value.as_raw());
     /// }
     /// ```
     fn as_raw(&self) -> u32;
 }
 
-impl JsValueExt for JsValue {
+impl JsValueExt for JsRef {
     fn as_raw(&self) -> u32 {
         self.as_ref().as_raw()
     }

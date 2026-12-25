@@ -187,7 +187,7 @@ impl JsImport<'_> {
             let mut failed = 0;@
             let raw = unsafe {{ {name()}(&mut failed{dst}{len}{args}) }};@
             if failed != 0 {{
-                let error: ::rustier::JsValue = unsafe {{ __rustier_bridge::from_raw({error}) }}.into();@
+                let error: ::rustier::JsRef = unsafe {{ __rustier_bridge::from_raw({error}) }}.into();@
                 return Err(error.into());@
             }}@
             Ok({reply})
@@ -360,7 +360,7 @@ impl<'db> Runtime<'db> {
         let bind = TransportFunction::new(
             db,
             "__rustier_bind",
-            vec![TransportTypeRs::JsValue; offset],
+            vec![TransportTypeRs::JsRef; offset],
             TransportTypeRs::Void,
             true,
         );

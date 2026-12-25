@@ -12,28 +12,28 @@ const vectors = [
     input.to::<Vec<u8>>().map(|values| std::hint::black_box(values).len() as u32)
   `, length => rs`
     let length: u32 = ${length};
-    JsValue::from(${env}, vec![255u8; length as usize])
+    JsRef::from(${env}, vec![255u8; length as usize])
   `],
   ['u32', 4294967295, input => rs`
     let input: JsValue = ${input};
     input.to::<Vec<u32>>().map(|values| std::hint::black_box(values).len() as u32)
   `, length => rs`
     let length: u32 = ${length};
-    JsValue::from(${env}, vec![u32::MAX; length as usize])
+    JsRef::from(${env}, vec![u32::MAX; length as usize])
   `],
   ['u64', (1n << 64n) - 1n, input => rs`
     let input: JsValue = ${input};
     input.to::<Vec<u64>>().map(|values| std::hint::black_box(values).len() as u32)
   `, length => rs`
     let length: u32 = ${length};
-    JsValue::from(${env}, vec![u64::MAX; length as usize])
+    JsRef::from(${env}, vec![u64::MAX; length as usize])
   `],
   ['f32', 1.5, input => rs`
     let input: JsValue = ${input};
     input.to::<Vec<f32>>().map(|values| std::hint::black_box(values).len() as u32)
   `, length => rs`
     let length: u32 = ${length};
-    JsValue::from(${env}, vec![1.5f32; length as usize])
+    JsRef::from(${env}, vec![1.5f32; length as usize])
   `],
 ]
 

@@ -236,6 +236,23 @@ impl JsBuffer {
     }
 }
 impl LocalValue<'_> {
+    pub fn copy_typed<T: JsBufferElement>(self, start: usize, count: usize) -> Option<Vec<T>> {
+        let (kind, len, data, _) = typed_array_info(self.env(), self.raw)?;
+        if kind != T::KIND.native() || start.checked_add(count)? > len || count == 0 {
+            return None;
+        }
+        let bytes = T::KIND.byte_len(count).ok()?;
+        let mut values = Vec::<T>::with_capacity(count);
+        // The view already includes its byte offset. No JS runs between checking
+        // the non-shared backing store and copying its (possibly unaligned) bytes.
+        unsafe {
+            let source = data.cast::<u8>().add(start.checked_mul(size_of::<T>())?);
+            source.copy_to_nonoverlapping(values.as_mut_ptr().cast(), bytes);
+            values.set_len(count);
+        }
+        Some(values)
+    }
+
     /// Calls `read` with a snapshot of a `Uint8Array` result, or returns
     /// `None` if the value is not a readable byte array.
     pub fn with_result<T>(self, read: impl FnOnce(&[u8]) -> T) -> Option<T> {

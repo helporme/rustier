@@ -6,8 +6,8 @@ pub unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc
 	__rustier_raw_0: u32
 )->u32 {
 let __rustier_handle_0= unsafe{
-	__rustier_bridge::clone_from_raw(
-		__rustier_raw_0
+	__rustier_bridge::SysValue::borrow_raw(
+		&__rustier_raw_0
 	)
 }.to_string().expect(
 	"Expected a JavaScript string"

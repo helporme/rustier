@@ -91,6 +91,7 @@ impl Repr {
             _ if ty.as_builtin() == Some(BuiltinType::Char) => "char",
             RsType::Void => "()",
             RsType::JsValue if program.is_js_value(db, ty) => "JsValue",
+            RsType::JsRef => "JsValue",
             RsType::JsValue if matches!(ty.inner().internee, TyKind::Str) => "String",
             _ => {
                 if let Some(tuple) = ty.as_tuple() {

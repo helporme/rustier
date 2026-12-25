@@ -27,9 +27,9 @@ impl<T, F: FnOnce(JsEnv) -> Result<T, JsError>> JsMacro for Call<F> {
 ///
 /// ```
 /// # use rustier_js as rustier;
-/// use rustier::{JsMacro, JsValue, js};
+/// use rustier::{JsMacro, JsRef, js};
 ///
-/// fn square(n: f64) -> impl JsMacro<Output = JsValue> {
+/// fn square(n: f64) -> impl JsMacro<Output = JsRef> {
 ///     js!(return @{n} * @{n})
 /// }
 /// ```

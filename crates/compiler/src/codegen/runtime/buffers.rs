@@ -47,6 +47,7 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                 TransportBackend::Node(_) => frag!(const size = out.length;@).apply(p),
                 TransportBackend::Wasm(_) => frag!(
                     let out = new this.constructor(__rustier_current_buffer(), offset, size);@
+                    if (__rustier_copy_typed(input, start, out, {doubles(ctor)}, this)) return;@
                     if (__rustier_resizable_buffer === undefined) {{
                         for (let i = 0; i < size; i++) {{
                             {read()}
@@ -100,5 +101,25 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
         },
     ));
 
-    frag!(const __rustier_buffer_types = new Map([{entries}]);@)
+    let accessors = matches!(backend, TransportBackend::Wasm(_)).then(|| frag!(
+        const __rustier_array_getter = key => Function.call.bind(
+            Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), key).get
+        );@
+        const __rustier_array_kind = __rustier_array_getter(Symbol.toStringTag);@
+        const __rustier_array_length_of = __rustier_array_getter("length");@
+        const __rustier_array_buffer = __rustier_array_getter("buffer");@
+        const __rustier_array_offset = __rustier_array_getter("byteOffset");@
+        function __rustier_copy_typed(input, start, out, kind, type) {{
+            if (!ArrayBuffer.isView(input) || __rustier_array_kind(input) !== kind) return false;@
+            const length = __rustier_array_length_of(input);@
+            if (start + out.length > length) return false;@
+            const source = length === out.length ? input : new type.constructor(
+                __rustier_array_buffer(input),
+                __rustier_array_offset(input) + start * type.size, out.length
+            );@
+            out.set(source);@
+            return true;@
+        }}@
+    ));
+    frag!({accessors}const __rustier_buffer_types = new Map([{entries}]);@)
 }

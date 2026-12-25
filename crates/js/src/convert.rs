@@ -4,13 +4,15 @@
 //! of implementing a custom conversion.
 
 pub use crate::repr::{Map, Repr, Set};
-use crate::{JsEnv, JsError, JsValue, JsValueType, js};
+use crate::{JsEnv, JsError, JsRef, JsValueType, js};
 #[cfg(target_family = "wasm")]
 use rustier_sys::buffer::Storage;
 
 pub(crate) mod bridge;
 mod collections;
 mod primitives;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use primitives::FromLocal;
 
 type Result<T> = std::result::Result<T, JsError>;
 
@@ -19,7 +21,7 @@ type Result<T> = std::result::Result<T, JsError>;
 /// Prefer [`#[derive(Js)]`](derive@rustier_js_proc::Js) over a manual
 /// implementation whenever possible.
 ///
-/// Use [`JsValue::from`] to convert a Rust value and [`JsValue::to`] to
+/// Use [`JsRef::from`] to convert a Rust value and [`JsRef::to`] to
 /// read it back. The `rs` template uses these conversions for owned inputs
 /// and results, as does [`js!`] for arguments and explicitly typed results.
 /// Use [`into_handle`](crate::handle::IntoHandle::into_handle) to keep a
@@ -39,7 +41,7 @@ type Result<T> = std::result::Result<T, JsError>;
 /// | `Vec<T>`, `[T; N]`, tuples of 1 to 12 elements | Array |
 /// | `HashSet`, `BTreeSet` | Set |
 /// | `HashMap`, `BTreeMap` | Object for `String` or `char` keys, Map otherwise |
-/// | [`JsValue`] | The original JavaScript value |
+/// | [`JsRef`] | The original JavaScript value |
 /// | [`JsBuffer<T>`](crate::JsBuffer) | A shared typed array |
 /// | [`Rs<T>`](crate::Rs) | An opaque handle to the Rust value |
 ///
@@ -52,7 +54,7 @@ type Result<T> = std::result::Result<T, JsError>;
 /// * Both `null` and `undefined` convert to `()` or `None`.
 /// * Rust arrays and tuples require a JavaScript array of the exact
 ///   length. A `Vec` accepts any array length. To copy numbers from a
-///   typed array, use [`read_array`](crate::buffer::read_array).
+///   typed array, use [`read_array`](crate::utils::array::read_array).
 ///
 /// # Implementing `Js` manually
 ///
@@ -199,7 +201,7 @@ pub struct Encoder<'a> {
 #[derive(Default)]
 struct Owners {
     allocations: smallvec::SmallVec<[Storage; 4]>,
-    values: smallvec::SmallVec<[JsValue; 4]>,
+    values: smallvec::SmallVec<[JsRef; 4]>,
 }
 
 enum Destination<'a> {
@@ -209,7 +211,7 @@ enum Destination<'a> {
         #[cfg(target_family = "wasm")]
         owners: &'a mut Owners,
     },
-    Value(Option<JsValue>),
+    Value(Option<JsRef>),
     #[cfg(not(target_family = "wasm"))]
     Local(&'a rustier_sys::abi::HandleScope, &'a mut bridge::Slot),
 }
@@ -285,13 +287,13 @@ impl Encoder<'_> {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{Encoder, JsError, JsValue};
-    /// # fn encode(out: &mut Encoder, callback: JsValue) -> Result<(), JsError> {
+    /// # use rustier_js::{Encoder, JsError, JsRef};
+    /// # fn encode(out: &mut Encoder, callback: JsRef) -> Result<(), JsError> {
     /// out.write_js_value(callback)?;
     /// # Ok(()) }
     /// ```
     #[inline]
-    pub fn write_js_value(&mut self, value: JsValue) -> Result<()> {
+    pub fn write_js_value(&mut self, value: JsRef) -> Result<()> {
         match &mut self.destination {
             #[cfg(target_family = "wasm")]
             Destination::Bytes { owners, .. } => {
@@ -432,9 +434,9 @@ impl Encoder<'_> {
         self.put("values", encode_value(self.env, write)?)
     }
 
-    pub(crate) fn value(&mut self, value: JsValue) -> Result<()> {
+    pub(crate) fn value(&mut self, value: JsRef) -> Result<()> {
         if value.env() != self.env {
-            return Err(JsError::new("JsValue belongs to another environment"));
+            return Err(JsError::new("JsRef belongs to another environment"));
         }
         if self.is_binary() {
             return Err(JsError::new("expected a binary input"));
@@ -486,14 +488,14 @@ impl Encoder<'_> {
         self.write(&len.to_le_bytes())
     }
 
-    fn container(&self) -> Result<&JsValue> {
+    fn container(&self) -> Result<&JsRef> {
         match &self.destination {
             Destination::Value(Some(value)) => Ok(value),
             _ => Err(JsError::new("missing object")),
         }
     }
 
-    fn put(&self, key: impl bridge::Argument, value: JsValue) -> Result<()> {
+    fn put(&self, key: impl bridge::Argument, value: JsRef) -> Result<()> {
         let object = self.container()?;
         js!(Object.defineProperty(@{bridge::Borrowed(object)}, @{key}, {
             __proto__: null, value: @{value}, writable: true, enumerable: true, configurable: true
@@ -502,7 +504,7 @@ impl Encoder<'_> {
     }
 }
 
-fn encode_value(env: JsEnv, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<JsValue> {
+fn encode_value(env: JsEnv, write: impl FnOnce(&mut Encoder) -> Result<()>) -> Result<JsRef> {
     let mut out = Encoder {
         env,
         destination: Destination::Value(None),
@@ -514,7 +516,7 @@ fn encode_value(env: JsEnv, write: impl FnOnce(&mut Encoder) -> Result<()>) -> R
     }
 }
 
-fn materialize<T: Js>(env: JsEnv, value: T) -> Result<JsValue> {
+fn materialize<T: Js>(env: JsEnv, value: T) -> Result<JsRef> {
     encode_value(env, |out| value.encode(out))
 }
 
@@ -528,7 +530,7 @@ pub struct Decoder<'a>(Source<'a>);
 
 enum Source<'a> {
     Bytes(&'a [u8]),
-    Value(JsValue),
+    Value(JsRef),
 }
 
 trait FieldRepr {
@@ -552,7 +554,7 @@ impl<'a> Decoder<'a> {
         Self(Source::Bytes(bytes))
     }
 
-    pub(crate) fn value(value: JsValue) -> Self {
+    pub(crate) fn value(value: JsRef) -> Self {
         Self(Source::Value(value))
     }
 
@@ -668,7 +670,7 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    fn take(&mut self) -> Result<JsValue> {
+    fn take(&mut self) -> Result<JsRef> {
         match std::mem::replace(&mut self.0, Source::Bytes(&[])) {
             Source::Value(value) => Ok(value),
             Source::Bytes(_) => Err(JsError::new("expected a JavaScript value")),
@@ -676,7 +678,7 @@ impl<'a> Decoder<'a> {
     }
 }
 
-unsafe impl Js for JsValue {
+unsafe impl Js for JsRef {
     type Repr = Self;
 
     #[inline]

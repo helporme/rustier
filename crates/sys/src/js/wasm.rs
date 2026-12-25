@@ -20,6 +20,7 @@ impl JsEnv {
 /// Cloning the handle allocates a separate slot for the same value.
 /// Dropping the handle makes its slot available for reuse.
 #[derive(Debug)]
+#[repr(transparent)]
 pub struct JsValue(u32, PhantomData<Rc<()>>);
 
 impl JsValue {
@@ -236,6 +237,13 @@ impl JsValue {
         std::mem::forget(self);
 
         raw
+    }
+
+    /// # Safety
+    /// The caller must keep this instance's slot live for the whole borrow.
+    pub unsafe fn borrow_raw(raw: &u32) -> &Self {
+        // A shared reference to the transparent handle cannot release the slot.
+        unsafe { &*std::ptr::from_ref(raw).cast::<Self>() }
     }
 
     /// Takes ownership of a slot without copying the value.

@@ -20,7 +20,7 @@ mod derive;
 /// `{ displayName: "Ada", id: 42 }`:
 ///
 /// ```
-/// use rustier::{Js, JsError, JsValue};
+/// use rustier::{Js, JsError, JsRef};
 ///
 /// #[derive(Js)]
 /// #[js(case = "camelCase")]
@@ -32,7 +32,7 @@ mod derive;
 ///     cached: bool,
 /// }
 ///
-/// fn read_user(value: JsValue) -> Result<User, JsError> {
+/// fn read_user(value: JsRef) -> Result<User, JsError> {
 ///     let user = value.to::<User>()?;
 ///     assert!(!user.cached); // Skipped fields get their default value.
 ///     Ok(user)
@@ -120,7 +120,7 @@ fn expand(
     let output = match (kind, parsed.output) {
         (_, Some(ty)) => quote!(#ty),
         (JsOutput::Discard, None) => quote!(()),
-        (JsOutput::Value, None) => quote!(#runtime::JsValue),
+        (JsOutput::Value, None) => quote!(#runtime::JsRef),
     };
     let args: Vec<_> = (0..inputs.len())
         .map(|i| format_ident!("arg_{i}"))

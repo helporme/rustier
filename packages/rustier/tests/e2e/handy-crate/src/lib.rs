@@ -2,7 +2,7 @@
 
 pub mod conversions;
 
-use rustier::{Js, JsError, JsEnv, JsMacro, JsValue, Rs, js};
+use rustier::{Js, JsError, JsEnv, JsMacro, JsRef, Rs, js};
 
 pub struct Message(pub &'static str);
 
@@ -15,29 +15,29 @@ pub enum State {
     Ready(String),
 }
 
-pub fn deferred<T: Js>(value: T) -> impl JsMacro<Output = JsValue> {
+pub fn deferred<T: Js>(value: T) -> impl JsMacro<Output = JsRef> {
     js!(return @{value})
 }
 
-pub fn point(env: JsEnv, x: u32, y: u32) -> Result<JsValue, JsError> {
+pub fn point(env: JsEnv, x: u32, y: u32) -> Result<JsRef, JsError> {
     let object = js!({}).at(env)?;
     js!(@{object.clone()}.x = @{x}).at(env)?;
     js!(@{object.clone()}.y = @{y}).at(env)?;
     Ok(object)
 }
 
-pub fn js_input_at(env: JsEnv, object: JsValue, index: u8) -> Result<JsValue, JsError> {
+pub fn js_input_at(env: JsEnv, object: JsRef, index: u8) -> Result<JsRef, JsError> {
     js!(return [
         @{i8::MIN}, @{i16::MIN}, @{i32::MIN}, @{u8::MAX}, @{u16::MAX}, @{u32::MAX},
         @{1.25f32}, @{-2.5f64}, @{String::from("héllo")}, @{true}, @{()}, @{object}, @{Rs::new(CopyValue(73))}
     ][@{index}]).at(env)
 }
 
-pub fn js_no_inputs() -> impl JsMacro<Output = JsValue> {
+pub fn js_no_inputs() -> impl JsMacro<Output = JsRef> {
     js!(return "no inputs")
 }
 
-pub fn js_effect(callback: JsValue) -> impl JsMacro<Output = ()> {
+pub fn js_effect(callback: JsRef) -> impl JsMacro<Output = ()> {
     js!(@{callback}("called"))
 }
 

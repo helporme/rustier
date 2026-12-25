@@ -12,9 +12,107 @@ macro_rules! exact_integer {
 }
 pub(crate) use exact_integer;
 
+/// A JavaScript value borrowed for the duration of a synchronous call.
+/// Copying it does not retain the value. Use [`Self::retain`] to keep it.
+#[derive(Debug, Clone, Copy)]
+pub struct JsValue<'scope> {
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) inner: rustier_sys::abi::LocalValue<'scope>,
+    #[cfg(target_family = "wasm")]
+    pub(crate) inner: &'scope js_imp::JsValue,
+}
+
+impl<'scope> JsValue<'scope> {
+    #[doc(hidden)]
+    pub fn as_raw(self) -> crate::abi::Slot {
+        self.inner.as_raw()
+    }
+
+    #[doc(hidden)]
+    #[cfg(not(target_family = "wasm"))]
+    pub fn from_local(inner: rustier_sys::abi::LocalValue<'scope>) -> Self {
+        Self { inner }
+    }
+
+    #[doc(hidden)]
+    #[cfg(target_family = "wasm")]
+    pub fn from_local(inner: &'scope js_imp::JsValue) -> Self {
+        Self { inner }
+    }
+
+    pub fn retain(self) -> JsRef {
+        #[cfg(not(target_family = "wasm"))]
+        return self.inner.own().into();
+        #[cfg(target_family = "wasm")]
+        return self.inner.clone().into();
+    }
+
+    pub fn env(self) -> JsEnv {
+        #[cfg(not(target_family = "wasm"))]
+        return self.inner.environment().into();
+        #[cfg(target_family = "wasm")]
+        return self.inner.env().into();
+    }
+
+    pub fn to<T: Js>(self) -> Result<T, JsError> {
+        #[cfg(not(target_family = "wasm"))]
+        return crate::convert::FromLocal::from_local(self.inner);
+        #[cfg(target_family = "wasm")]
+        return self.retain().to();
+    }
+
+    pub fn type_of(self) -> JsValueType {
+        self.inner.type_of()
+    }
+
+    pub fn to_string(self) -> Option<String> {
+        #[cfg(not(target_family = "wasm"))]
+        return self.inner.string();
+        #[cfg(target_family = "wasm")]
+        return self.inner.to_string();
+    }
+
+    pub fn as_f64(self) -> Option<f64> {
+        self.inner.as_f64()
+    }
+    pub fn as_f32(self) -> Option<f32> {
+        self.as_f64().map(|n| n as f32)
+    }
+    pub fn as_i16(self) -> Option<i16> {
+        self.as_f64().and_then(exact_integer!(i16))
+    }
+    pub fn as_i32(self) -> Option<i32> {
+        self.as_f64().and_then(exact_integer!(i32))
+    }
+    pub fn as_u16(self) -> Option<u16> {
+        self.as_f64().and_then(exact_integer!(u16))
+    }
+    pub fn as_u32(self) -> Option<u32> {
+        self.as_f64().and_then(exact_integer!(u32))
+    }
+    pub fn as_bool(self) -> Option<bool> {
+        self.inner.as_bool()
+    }
+    pub fn as_i64(self) -> Option<i64> {
+        self.inner.as_i64()
+    }
+    pub fn as_u64(self) -> Option<u64> {
+        self.inner.as_u64()
+    }
+    pub fn as_i128(self) -> Option<i128> {
+        self.inner.as_i128()
+    }
+    pub fn as_u128(self) -> Option<u128> {
+        self.inner.as_u128()
+    }
+    pub fn as_usize(self) -> Option<usize> {
+        self.as_u64()?.try_into().ok()
+    }
+}
+
 /// An owned handle to a JavaScript value.
 ///
-/// Cloning a `JsValue` creates another handle to the same value. It does
+/// Cloning a `JsRef` creates another handle to the same value. It does
 /// not copy the object. A handle keeps the value alive but does not keep
 /// its [environment](Self::env) alive.
 ///
@@ -41,39 +139,46 @@ pub(crate) use exact_integer;
 /// }
 /// ```
 #[derive(Debug, Clone)]
-pub struct JsValue {
+pub struct JsRef {
     inner: js_imp::JsValue,
 }
 
-impl From<js_imp::JsValue> for JsValue {
+impl From<js_imp::JsValue> for JsRef {
     fn from(inner: js_imp::JsValue) -> Self {
         Self { inner }
     }
 }
 
-impl From<JsValue> for js_imp::JsValue {
-    fn from(value: JsValue) -> Self {
+impl From<JsRef> for js_imp::JsValue {
+    fn from(value: JsRef) -> Self {
         value.inner
     }
 }
 
-impl AsRef<js_imp::JsValue> for JsValue {
+impl AsRef<js_imp::JsValue> for JsRef {
     fn as_ref(&self) -> &js_imp::JsValue {
         &self.inner
     }
 }
 
 pub(crate) trait IntoValue: Js {
-    fn into_value(self, env: JsEnv) -> Result<JsValue, JsError>;
+    fn into_value(self, env: JsEnv) -> Result<JsRef, JsError>;
 }
 
 impl<T: Js> IntoValue for T {
-    default fn into_value(self, env: JsEnv) -> Result<JsValue, JsError> {
+    default fn into_value(self, env: JsEnv) -> Result<JsRef, JsError> {
         crate::js!(return @{self}).at(env)
     }
 }
 
-impl JsValue {
+impl JsRef {
+    pub fn with_value<R>(&self, f: impl FnOnce(JsValue<'_>) -> R) -> R {
+        #[cfg(not(target_family = "wasm"))]
+        return rustier_sys::abi::LocalValue::with(&self.inner, |inner| f(JsValue { inner }));
+        #[cfg(target_family = "wasm")]
+        return f(JsValue { inner: &self.inner });
+    }
+
     /// Converts `value` to its [JavaScript representation](Js) in `env`.
     ///
     /// # Errors
@@ -84,9 +189,9 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsError, JsValue};
+    /// # use rustier_js::{JsEnv, JsError, JsRef};
     /// # fn example(env: JsEnv) -> Result<(), JsError> {
-    /// let value = JsValue::from(env, 42_u32)?;
+    /// let value = JsRef::from(env, 42_u32)?;
     /// assert_eq!(value.as_f64(), Some(42.0));
     /// # Ok(()) }
     /// ```
@@ -107,9 +212,9 @@ impl JsValue {
     /// # Examples
     ///
     /// ```
-    /// # use rustier_js::{JsEnv, JsError, JsValue};
+    /// # use rustier_js::{JsEnv, JsError, JsRef};
     /// # fn example(env: JsEnv) -> Result<(), JsError> {
-    /// let point = JsValue::from(env, vec![3_i32, 4])?;
+    /// let point = JsRef::from(env, vec![3_i32, 4])?;
     /// assert!(point.clone().to::<[i32; 3]>().is_err());
     /// let [x, y]: [i32; 2] = point.to()?;
     /// assert_eq!(x + y, 7);

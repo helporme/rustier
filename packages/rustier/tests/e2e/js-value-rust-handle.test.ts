@@ -48,7 +48,7 @@ test('an exclusive borrow blocks aliases until the mutation is released', () => 
 test('taking a value moves it once across all aliases without changing its handle type', () => {
   const item = rs`handy_crate::CopyValue(41).into_handle()`
   expect(rs`
-    let value: JsValue = ${item};
+    let value: JsRef = ${item};
     let first = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
     let second = value.as_rust_handle::<handy_crate::CopyValue>().unwrap();
     drop(value);

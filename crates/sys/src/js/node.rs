@@ -260,7 +260,11 @@ impl JsValue {
     fn new(js: JsEnv, create: impl FnOnce(&HandleScope) -> napi_value) -> Self {
         HandleScope::with(js, |scope| {
             let raw = create(scope);
-            LocalValue { scope, raw }.own()
+            LocalValue {
+                scope: &scope.env,
+                raw,
+            }
+            .own()
         })
     }
 
@@ -313,22 +317,28 @@ impl JsValue {
 
     /// Returns the type of the value without converting it.
     pub fn type_of(&self) -> JsValueType {
-        self.with_value(|env, value| {
-            match call(|output| unsafe { napi_typeof(env, value, output) }) {
-                ValueType::napi_string => JsValueType::String,
-                ValueType::napi_number => JsValueType::Number,
-                ValueType::napi_bigint => JsValueType::Bigint,
-                ValueType::napi_boolean => JsValueType::Boolean,
-                ValueType::napi_symbol => JsValueType::Symbol,
-                ValueType::napi_undefined => JsValueType::Undefined,
-                ValueType::napi_null => JsValueType::Null,
-                ValueType::napi_object | ValueType::napi_external => JsValueType::Object,
-                ValueType::napi_function => JsValueType::Function,
-                _ => unreachable!("unexpected Node-API value type"),
-            }
-        })
+        LocalValue::with(self, |value| value.type_of())
     }
+}
 
+impl LocalValue<'_> {
+    pub fn type_of(self) -> JsValueType {
+        match call(|output| unsafe { napi_typeof(self.env(), self.raw, output) }) {
+            ValueType::napi_string => JsValueType::String,
+            ValueType::napi_number => JsValueType::Number,
+            ValueType::napi_bigint => JsValueType::Bigint,
+            ValueType::napi_boolean => JsValueType::Boolean,
+            ValueType::napi_symbol => JsValueType::Symbol,
+            ValueType::napi_undefined => JsValueType::Undefined,
+            ValueType::napi_null => JsValueType::Null,
+            ValueType::napi_object | ValueType::napi_external => JsValueType::Object,
+            ValueType::napi_function => JsValueType::Function,
+            _ => unreachable!("unexpected Node-API value type"),
+        }
+    }
+}
+
+impl JsValue {
     /// Returns the number as an `f64`, or `None` for other types.
     pub fn as_f64(&self) -> Option<f64> {
         LocalValue::with(self, |value| value.as_f64())
@@ -449,7 +459,7 @@ impl LocalValue<'_> {
     pub fn with<T>(value: &JsValue, read: impl FnOnce(LocalValue<'_>) -> T) -> T {
         HandleScope::with(value.env, |scope| {
             read(LocalValue {
-                scope,
+                scope: &scope.env,
                 raw: value.value(value.env.into_raw() as napi_env),
             })
         })
@@ -462,7 +472,7 @@ impl LocalValue<'_> {
         index: u32,
         read: impl FnOnce(LocalValue<'_>) -> T,
     ) -> Result<T, crate::JsHandleError> {
-        let raw = checked(self.scope.env, |out| unsafe {
+        let raw = checked(*self.scope, |out| unsafe {
             napi_sys::napi_get_element(self.env(), self.raw, index, out)
         })?;
         Ok(read(LocalValue { raw, ..self }))
@@ -470,7 +480,7 @@ impl LocalValue<'_> {
 
     /// Retains the value beyond the current scope.
     pub fn own(self) -> JsValue {
-        unsafe { JsValue::from_napi_value(self.raw as usize, self.scope.env) }
+        unsafe { JsValue::from_napi_value(self.raw as usize, *self.scope) }
     }
 
     /// Returns the number, or `None` for other types.

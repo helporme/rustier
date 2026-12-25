@@ -26,16 +26,20 @@ unsafe extern "C" fn __rustier_d4fbc2852a382f8303dc46c1ad58a85416565d5f1d16bc8f6
 						env, data
 					)
 				};
-				let __rustier_handle_0: ::rustier::JsValue = unsafe{
-					__rustier_bridge::SysValue::from_napi_value(
-						__rustier_args[0]as usize, __rustier_env_handle
-					)
-				}.into();
-				let __rustier_handle_1: ::rustier::JsValue = unsafe{
-					__rustier_bridge::SysValue::from_napi_value(
-						__rustier_args[1]as usize, __rustier_env_handle
-					)
-				}.into();
+				let __rustier_handle_0= ::rustier::JsValue::from_local(
+					unsafe{
+						__rustier_bridge::LocalValue::from_raw(
+							&__rustier_env_handle, __rustier_args[0],
+						)
+					}
+				);
+				let __rustier_handle_1= ::rustier::JsValue::from_local(
+					unsafe{
+						__rustier_bridge::LocalValue::from_raw(
+							&__rustier_env_handle, __rustier_args[1],
+						)
+					}
+				);
 				let __rustier_output ={
 				#[allow(
 					unused_imports
@@ -53,11 +57,7 @@ let first = __rustier_arg_0; let second = __rustier_arg_1; second
 				})();
 				__rustier_output
 				};
-				unsafe{
-					__rustier_bridge::into_napi_value(
-						__rustier_output.into()
-					)
-				}
+				__rustier_output.as_raw()
 			}
 		)
 	);

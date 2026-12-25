@@ -172,7 +172,7 @@ unsafe extern "C" fn __rustier_722125c337a8e89bc6ba6a7bc3577b1f8fa7453a9cb5b28a9
 				let __rustier_output =(|| -> _ {
 vec![1u32].into_handle()
 				})();
-				::rustier::JsValue::from(
+				::rustier::JsRef::from(
 					__rustier_env,__rustier_output
 				).map_err(
 					|error| __rustier_bridge::TransportError::Dynamic(

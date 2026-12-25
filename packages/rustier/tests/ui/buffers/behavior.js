@@ -47,9 +47,9 @@ test.each(['JavaScript', 'Rust'])('%s can release a transferred allocation with 
     let allocation = unsafe { rustier::Allocation::from_raw_parts(ptr, len, capacity) };
     assert_eq!(allocation.capacity(), capacity);
     let buffer = rustier::JsBuffer::from_allocation(env, allocation)?;
-    let value = JsValue::from(env, buffer)?;
+    let value = JsRef::from(env, buffer)?;
     assert_eq!(value.clone().to::<JsBuffer<u32>>()?.as_ptr(), ptr);
-    Ok::<JsValue, JsError>(value)
+    Ok::<JsRef, JsError>(value)
   `
   try {
     expect(words).toStrictEqual(new Uint32Array([10, 20, 30]))
@@ -131,7 +131,7 @@ test('transfers a zero-capacity allocation', () => {
   const empty = rs`
     let env: JsEnv = ${env};
     let allocation = rustier::Allocation::<u16>::new(0)?;
-    JsValue::from(env, rustier::JsBuffer::from_allocation(env, allocation)?)
+    JsRef::from(env, rustier::JsBuffer::from_allocation(env, allocation)?)
   `
   try {
     expect(empty).toStrictEqual(new Uint16Array(0))

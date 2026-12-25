@@ -17,7 +17,7 @@ pub mod __private {
 }
 
 pub use rustier_js as js;
-pub use rustier_js::{buffer, handle, js, platform, repr};
+pub use rustier_js::{buffer, handle, js, platform, repr, utils};
 
 /// Conversions between Rust and JavaScript values.
 ///
@@ -31,10 +31,10 @@ pub use rustier_js::{buffer, handle, js, platform, repr};
 /// such as `{ apples: 3, pears: 4 }` into a map.
 ///
 /// ```
-/// use rustier::{JsError, JsValue};
+/// use rustier::{JsError, JsRef};
 /// use std::collections::BTreeMap;
 ///
-/// fn counts(value: JsValue) -> Result<BTreeMap<String, u32>, JsError> {
+/// fn counts(value: JsRef) -> Result<BTreeMap<String, u32>, JsError> {
 ///     value.to()
 /// }
 /// ```
@@ -46,4 +46,4 @@ pub mod convert {
 pub use buffer::{Allocation, JsBuffer, JsBufferElement, JsBufferKind, ToJsBuffer};
 pub use convert::{Decoder, Encoder, Js, Repr};
 pub use handle::Rs;
-pub use js::{JsEnv, JsError, JsMacro, JsValue, JsValueType};
+pub use js::{JsEnv, JsError, JsMacro, JsRef, JsValue, JsValueType};

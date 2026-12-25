@@ -26,7 +26,10 @@ impl<'db> TransportFunction<'db> {
                 .copied()
                 .map(TransportTypeRs::from)
                 .collect::<Vec<_>>(),
-            TransportTypeRs::from(signature.ret_type),
+            match signature.ret_type {
+                RsType::Convert => TransportTypeRs::JsRef,
+                ty => TransportTypeRs::from(ty),
+            },
             signature.can_return_error,
         )
     }
@@ -56,6 +59,7 @@ pub enum TransportTypeRs {
     U128,
     Void,
     JsValue,
+    JsRef,
 }
 
 impl From<RsType> for TransportTypeRs {
@@ -65,6 +69,7 @@ impl From<RsType> for TransportTypeRs {
             RsType::Bool => Self::Bool,
             RsType::Void => Self::Void,
             RsType::JsValue | RsType::Convert => Self::JsValue,
+            RsType::JsRef => Self::JsRef,
             RsType::RustHandle { .. } | RsType::BigInt(BigIntType::Usize) => Self::Usize,
             RsType::BigInt(BigIntType::I64) => Self::I64,
             RsType::BigInt(BigIntType::U64) => Self::U64,
@@ -118,7 +123,7 @@ impl TransportTypeRs {
             Self::I128 => TransportTypeJs::BigInt(BigIntType::I128),
             Self::U128 => TransportTypeJs::BigInt(BigIntType::U128),
             Self::Void => TransportTypeJs::Undefined,
-            Self::JsValue => TransportTypeJs::Any,
+            Self::JsValue | Self::JsRef => TransportTypeJs::Any,
         }
     }
 }

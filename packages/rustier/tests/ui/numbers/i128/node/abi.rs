@@ -27,8 +27,8 @@ unsafe extern "C" fn __rustier_a8a0db77f7bd009567fd70e7fbbb3ee1bdbedb162dd85c770
 					)
 				};
 				let __rustier_handle_0= unsafe{
-					__rustier_bridge::SysValue::from_napi_value(
-						__rustier_args[0]as usize, __rustier_env_handle
+					__rustier_bridge::LocalValue::from_raw(
+						&__rustier_env_handle, __rustier_args[0],
 					)
 				}.as_i128().expect(
 					"Expected a validated bigint"

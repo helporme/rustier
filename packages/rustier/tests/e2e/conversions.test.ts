@@ -55,7 +55,7 @@ test('rs preserves JavaScript identity in records that cannot use a binary repre
   const rows = [{ token, id: 1 }, { token, id: 2 }]
   const output = rs`
     #[derive(Js)]
-    struct Entry { token: JsValue, id: u32 }
+    struct Entry { token: JsRef, id: u32 }
     let entries: Vec<Entry> = ${rows};
     entries
   `
@@ -198,7 +198,7 @@ test('recursively converts generic structs', () => {
 })
 
 test('explicit Rs fields only move the payload when taken after successful decoding', () => {
-  const ticket = () => rs`JsValue::from(${env}, handy_crate::conversions::Ticket { payload: Rs::new(String::from("Fluffy")), count: 1 })`
+  const ticket = () => rs`JsRef::from(${env}, handy_crate::conversions::Ticket { payload: Rs::new(String::from("Fluffy")), count: 1 })`
   const read = (value: unknown) => rs`
     let t = JsValue::to::<handy_crate::conversions::Ticket<String>>(${value})?;
     t.payload.take().ok_or_else(|| JsError::new("payload moved"))
@@ -275,5 +275,5 @@ test('a generic field is optional only when instantiated with Option', () => {
   expect(rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Record<Option<u8>>>(${input})`).toStrictEqual({
     someValue: undefined, ['__proto__']: 'own', optional: undefined,
   })
-  expect(() => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Record<JsValue>>(${input})`).toThrow('missing required field')
+  expect(() => rs`handy_crate::conversions::round_trip::<handy_crate::conversions::Record<JsRef>>(${input})`).toThrow('missing required field')
 })

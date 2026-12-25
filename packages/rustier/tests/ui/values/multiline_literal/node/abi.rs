@@ -45,10 +45,8 @@ third"#.to_owned()
 				__rustier_output
 				};
 				unsafe{
-					__rustier_bridge::into_napi_value(
-						__rustier_bridge::SysValue::string(
-							__rustier_env_handle, &__rustier_output
-						)
+					__rustier_bridge::HandleScope::local_string(
+						__rustier_env_handle, &__rustier_output
 					)
 				}
 			}

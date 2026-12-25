@@ -28,6 +28,7 @@ pub(crate) struct JsSymbols {
     pub adapter: Option<ra_ap_hir::Function>,
     pub derive: Option<Macro>,
     value: Option<ra_ap_hir_def::StructId>,
+    pub reference: Option<ra_ap_hir_def::StructId>,
 }
 
 #[salsa::tracked]
@@ -99,6 +100,7 @@ impl RsProgram {
                 }
                 ("Js", ModuleDef::Macro(mac)) => symbols.derive = Some(mac),
                 ("JsValue", ModuleDef::Adt(Adt::Struct(s))) => symbols.value = Some(s.into()),
+                ("JsRef", ModuleDef::Adt(Adt::Struct(s))) => symbols.reference = Some(s.into()),
                 ("repr", ModuleDef::Module(m)) => symbols.repr = Some(m),
                 ("abi", ModuleDef::Module(m)) => {
                     for (name, def) in m.scope(db, None) {

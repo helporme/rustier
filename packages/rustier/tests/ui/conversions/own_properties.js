@@ -6,7 +6,7 @@ import { env, rs } from 'rustier'
 
 const convertArray = input => rs`
   let value: JsValue = ${input};
-  JsValue::from(${env}, value.to::<Vec<u32>>()?)
+  JsRef::from(${env}, value.to::<Vec<u32>>()?)
 `
 
 const convertRecord = input => rs`
@@ -18,7 +18,7 @@ const convertRecord = input => rs`
   }
 
   let value: JsValue = ${input};
-  JsValue::from(${env}, value.to::<Record>()?)
+  JsRef::from(${env}, value.to::<Record>()?)
 `
 
 test('reads inherited elements and validates holes as undefined', () => {
@@ -41,16 +41,16 @@ test('generic vectors, fixed arrays and tuples also use ordinary indexing', () =
     let vector = value.clone().to::<Vec<Option<String>>>()?;
     let array = value.clone().to::<[Option<String>; 2]>()?;
     let tuple = value.to::<Pair>()?;
-    JsValue::from(${env}, (vector, array, tuple))
+    JsRef::from(${env}, (vector, array, tuple))
   `).toStrictEqual([['hello', undefined], ['hello', undefined], ['hello', undefined]])
 })
 
 test.each([
   ['generic', () => rs`
-    JsValue::from(${env}, (0..129).map(|i| i.to_string()).collect::<Vec<_>>())
+    JsRef::from(${env}, (0..129).map(|i| i.to_string()).collect::<Vec<_>>())
   `, String],
   ['numeric', () => rs`
-    JsValue::from(${env}, (0u32..129).collect::<Vec<_>>())
+    JsRef::from(${env}, (0u32..129).collect::<Vec<_>>())
   `, Number],
 ])('writes %s array elements without invoking inherited setters', (_, write, item) => {
   const original = Object.getOwnPropertyDescriptor(Array.prototype, '128')

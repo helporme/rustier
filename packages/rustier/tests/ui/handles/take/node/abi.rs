@@ -26,11 +26,13 @@ unsafe extern "C" fn __rustier_0c207e5a7b70bfc303a604e766fa7e1ca24f4873eac88fad9
 						env, data
 					)
 				};
-				let __rustier_handle_0: ::rustier::JsValue = unsafe{
-					__rustier_bridge::SysValue::from_napi_value(
-						__rustier_args[0]as usize, __rustier_env_handle
-					)
-				}.into();
+				let __rustier_handle_0= ::rustier::JsValue::from_local(
+					unsafe{
+						__rustier_bridge::LocalValue::from_raw(
+							&__rustier_env_handle, __rustier_args[0],
+						)
+					}
+				);
 				let __rustier_output ={
 				(
 					|| -> ::std::result::Result<_, __rustier_bridge::TransportError>{
@@ -163,7 +165,7 @@ unsafe extern "C" fn __rustier_1dcdfdde2172a3a93c4eee487f90913a1edaede44b7e27036
 				let __rustier_output =(|| -> _ {
 vec![1u32, 2, 3].into_handle()
 				})();
-				::rustier::JsValue::from(
+				::rustier::JsRef::from(
 					__rustier_env,__rustier_output
 				).map_err(
 					|error| __rustier_bridge::TransportError::Dynamic(

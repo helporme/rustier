@@ -13,8 +13,8 @@ test('bulk primitives read only the requested range without consulting length', 
   })
   expect(rs`
     let value: JsValue = ${input};
-    let values = rustier::buffer::read_array::<u32>(&value, 1..4)?;
-    rustier::buffer::write_array(${env}, values)
+    let values = rustier::utils::array::read_array::<u32>(&value, 1..4)?;
+    rustier::utils::array::write_array(${env}, values)
   `).toStrictEqual([10, 20, 30])
 })
 
@@ -34,8 +34,8 @@ test('buffer ownership can round-trip without conversion traits', () => {
 
 test('Rust constructs initialized buffers for every supported numeric kind', () => {
   const arrays = rs`
-    fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsValue, JsError> {
-      JsValue::from(env, rustier::JsBuffer::new_from_slice(env, &[item])?)
+    fn make<T: rustier::JsBufferElement>(env: JsEnv, item: T) -> Result<JsRef, JsError> {
+      JsRef::from(env, rustier::JsBuffer::new_from_slice(env, &[item])?)
     }
 
     let env: JsEnv = ${env};
@@ -71,7 +71,7 @@ test('round-trips numeric vectors as plain arrays and enforces each element type
       Vec<i8>, Vec<u8>, Vec<i16>, Vec<u16>, Vec<i32>, Vec<u32>, Vec<i64>, Vec<u64>, Vec<f32>, Vec<f64>
     );
     let input: JsValue = ${input};
-    JsValue::from(${env}, input.to::<Numbers>()?)
+    JsRef::from(${env}, input.to::<Numbers>()?)
   `
   const values = [
     [-128], [255], [-32768], [65535], [-0x80000000], [0xffffffff],
@@ -88,7 +88,7 @@ test('round-trips numeric vectors as plain arrays and enforces each element type
 test('numeric fixed arrays preserve length checks and element validation', () => {
   const convert = input => rs`
     let value: JsValue = ${input};
-    JsValue::from(${env}, value.to::<[i16; 3]>()?)
+    JsRef::from(${env}, value.to::<[i16; 3]>()?)
   `
   expect(convert([-32768, 0, 32767])).toStrictEqual([-32768, 0, 32767])
   expect(() => convert([1, 2])).toThrow('expected array length 3, got 2')
@@ -111,7 +111,7 @@ test('numeric vector conversion handles a partial last chunk and getter errors',
   const convert = input => rs`
     let value: JsValue = ${input};
     let items = value.to::<Vec<u32>>()?;
-    JsValue::from(${env}, [items.len() as u32, items[0], items[items.len() - 2], items[items.len() - 1]])
+    JsRef::from(${env}, [items.len() as u32, items[0], items[items.len() - 2], items[items.len() - 1]])
   `
   const length = 2 * (64 * 1024 / 4) + 1
   const values = Array.from({ length }, (_, i) => i)
@@ -130,7 +130,7 @@ test('Rust releases empty buffers and rejects the wrong registered element type'
     let empty = local.is_empty();
     unsafe { local.free()? };
 
-    let value = JsValue::from(env, rustier::JsBuffer::<u32>::new(env, 0)?)?;
+    let value = JsRef::from(env, rustier::JsBuffer::<u32>::new(env, 0)?)?;
     let wrong = value.clone().to::<JsBuffer<i32>>().is_err();
     let borrowed = value.clone().to::<JsBuffer<u32>>()?.is_empty();
     let buffer = value.to::<JsBuffer<u32>>()?;
@@ -151,6 +151,6 @@ test('vector conversion survives Wasm memory growth from a reentrant getter', ()
   } })
   expect(rs`
     let value: JsValue = ${input};
-    JsValue::from(${env}, value.to::<Vec<u32>>()?)
+    JsRef::from(${env}, value.to::<Vec<u32>>()?)
   `).toStrictEqual([10, 20])
 })

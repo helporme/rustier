@@ -7,14 +7,14 @@
 //! ```
 //! use rustier::prelude::*;
 //!
-//! fn read_bytes(value: JsValue) -> Result<Vec<u8>, JsError> {
+//! fn read_bytes(value: JsRef) -> Result<Vec<u8>, JsError> {
 //!     value.to()
 //! }
 //! ```
 
 #[doc(no_inline)]
 pub use crate::{
-    Js, JsBuffer, JsEnv, JsError, JsMacro, JsValue, JsValueType, Rs, ToJsBuffer,
+    Js, JsBuffer, JsEnv, JsError, JsMacro, JsRef, JsValue, JsValueType, Rs, ToJsBuffer,
     handle::{IntoHandle, JsValueHandleExt, take},
     js,
 };

@@ -208,6 +208,7 @@ impl RsType {
             Self::Bool => frag!(bool),
             Self::Void => frag!(()),
             Self::JsValue => frag!(::rustier::JsValue),
+            Self::JsRef => frag!(::rustier::JsRef),
             Self::I8 => frag!(i8),
             Self::I16 => frag!(i16),
             Self::I32 => frag!(i32),
@@ -233,6 +234,7 @@ impl RsType {
             | Self::Bool
             | Self::String
             | Self::JsValue
+            | Self::JsRef
             | Self::F64
             | Self::BigInt(_) => value.apply(p),
             Self::Convert => frag!(
@@ -256,11 +258,12 @@ impl RsType {
             Self::Void
             | Self::Bool
             | Self::String
+            | Self::JsRef
             | Self::JsValue
             | Self::F64
             | Self::BigInt(_) => value.apply(p),
             Self::Convert => frag!(
-                ::rustier::JsValue::from(__rustier_env, { value })
+                ::rustier::JsRef::from(__rustier_env, { value })
                     .map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))
             )
             .apply(p),
@@ -362,7 +365,7 @@ impl<'db> RsMacro<'db> {
                 let output = fragment(|p| {
                     if plan.output.is_some() {
                         frag!(
-                            __rustier_bridge::convert::<_, ::rustier::JsValue>(__rustier_env, __rustier_output)
+                            __rustier_bridge::convert::<_, ::rustier::JsRef>(__rustier_env, __rustier_output)
                                 .map_err(|error| __rustier_bridge::TransportError::Dynamic(error.to_string()))
                         ).apply(p);
                     } else {

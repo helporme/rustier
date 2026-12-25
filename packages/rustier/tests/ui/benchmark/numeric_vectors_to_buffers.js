@@ -17,7 +17,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    JsValue::from(env, vec![255u8; length as usize].to_js_buffer(env))
+    JsRef::from(env, vec![255u8; length as usize].to_js_buffer(env))
   `],
   ['u32', 4294967295, input => rs`
     let input: JsValue = ${input};
@@ -27,7 +27,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    JsValue::from(env, vec![u32::MAX; length as usize].to_js_buffer(env))
+    JsRef::from(env, vec![u32::MAX; length as usize].to_js_buffer(env))
   `],
   ['u64', (1n << 64n) - 1n, input => rs`
     let input: JsValue = ${input};
@@ -37,7 +37,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    JsValue::from(env, vec![u64::MAX; length as usize].to_js_buffer(env))
+    JsRef::from(env, vec![u64::MAX; length as usize].to_js_buffer(env))
   `],
   ['f32', 1.5, input => rs`
     let input: JsValue = ${input};
@@ -47,7 +47,7 @@ const vectors = [
     use rustier::ToJsBuffer;
     let env: JsEnv = ${env};
     let length: u32 = ${length};
-    JsValue::from(env, vec![1.5f32; length as usize].to_js_buffer(env))
+    JsRef::from(env, vec![1.5f32; length as usize].to_js_buffer(env))
   `],
 ]
 

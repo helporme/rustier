@@ -199,6 +199,7 @@ pub enum RsType {
     F64,
     Void,
     JsValue,
+    JsRef,
     Convert,
     RustHandle { borrow: HandleBorrow },
 }
@@ -237,7 +238,7 @@ impl RsType {
             Self::String => JsType::String,
             Self::Bool => JsType::Boolean,
             Self::Void => JsType::Undefined,
-            Self::JsValue | Self::Convert => JsType::Any,
+            Self::JsValue | Self::JsRef | Self::Convert => JsType::Any,
             Self::BigInt(_) => JsType::BigInt,
             Self::RustHandle { .. } => JsType::RustHandle,
             Self::I8

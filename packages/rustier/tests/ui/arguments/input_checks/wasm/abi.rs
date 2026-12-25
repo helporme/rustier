@@ -8,11 +8,13 @@ pub unsafe extern "C" fn __rustier_2208e20f2e14c100140ae8fe8a893d1424a4aa445fb00
 )->u32 {
 let __rustier_handle_0=();
 let __rustier_handle_1= __rustier_raw_1;
-let __rustier_handle_2: ::rustier::JsValue = unsafe{
-	__rustier_bridge::clone_from_raw(
-		__rustier_raw_2
-	)
-}.into();
+let __rustier_handle_2= ::rustier::JsValue::from_local(
+	unsafe{
+		__rustier_bridge::SysValue::borrow_raw(
+			&__rustier_raw_2
+		)
+	}
+);
 
 let __rustier_output ={
 #[allow(
@@ -33,7 +35,5 @@ let _: () = __rustier_arg_0; let _: f64 = __rustier_arg_1; __rustier_arg_2
 __rustier_output
 };
 
-__rustier_bridge::into_raw(
-	__rustier_output.into()
-)
+__rustier_output.as_raw()
 }

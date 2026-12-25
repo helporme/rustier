@@ -59,7 +59,7 @@ unsafe extern "C" fn __rustier_70b85e25bc87997382be33e971c76a0fcab03cdbc7458c466
     Rs::from(value)
 
 				})();
-				::rustier::JsValue::from(
+				::rustier::JsRef::from(
 					__rustier_env,__rustier_output
 				).map_err(
 					|error| __rustier_bridge::TransportError::Dynamic(

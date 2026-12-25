@@ -24,7 +24,7 @@ export const sum = input => rs`
 export const typed = input => rs`
   let x: JsValue = ${input};
   let length: u32 = ${input.length};
-  let values = rustier::buffer::read_array::<f64>(&x, 0..length)?;
+  let values = rustier::utils::array::read_array::<f64>(&x, 0..length)?;
   Ok(std::hint::black_box(values).iter().sum::<f64>())
 `
 export const point = input => rs`

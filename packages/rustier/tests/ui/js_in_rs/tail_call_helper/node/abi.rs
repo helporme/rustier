@@ -1,5 +1,5 @@
 
-unsafe extern "C" fn __rustier_3dfb098b9564b51fc876677de8d0264d2e2dc3a4bf0510c699b0861d3b806c25(
+unsafe extern "C" fn __rustier_0ece23f247759d4a25de423cb9209b45b21bcfc493e415a4ff946773fa930751(
 	env: __rustier_napi::napi_env, info: __rustier_napi::napi_callback_info
 )-> __rustier_napi::napi_value{
 	let result = ::std::panic::catch_unwind(
@@ -52,9 +52,9 @@ unsafe extern "C" fn __rustier_3dfb098b9564b51fc876677de8d0264d2e2dc3a4bf0510c69
 					__rustier_handle_0
 				)as u32;
 
-				let __rustier_output =(|| -> ::std::result::Result<::rustier::JsValue,_> {
+				let __rustier_output =(|| -> ::std::result::Result<::rustier::JsRef,_> {
 
-  fn make_object(env: JsEnv, input: u32) -> Result<JsValue, JsError> {
+  fn make_object(env: JsEnv, input: u32) -> Result<JsRef, JsError> {
     rustier::js!(return { value: @{input} }).at(env)
   }
 

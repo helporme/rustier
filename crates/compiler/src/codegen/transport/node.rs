@@ -49,7 +49,7 @@ fn buffer_exports(db: &dyn Db) -> [TransportFunction<'_>; 2] {
             db,
             "__rustier_buffer_alloc",
             vec![TransportTypeRs::F64; 2],
-            TransportTypeRs::JsValue,
+            TransportTypeRs::JsRef,
             true,
         ),
         TransportFunction::new(
@@ -134,7 +134,7 @@ impl TransportBackendNode {
             let [kind, count] = args else { unreachable!() };
             frag!(
                 __rustier_bridge::allocate_buffer({env}, {kind}~as u32, {count}~as usize)
-                    .map(Into::<::rustier::JsValue>::into){&map_error}
+                    .map(Into::<::rustier::JsRef>::into){&map_error}
             )
             .apply(p);
         });
@@ -181,13 +181,19 @@ impl TransportBackendNode {
             for (index, &ty) in function.inputs(db).iter().enumerate() {
                 let handle = &arguments[index];
                 let target = ty.rust_name();
-                let arg = frag!(__rustier_args[{ index }] as usize, __rustier_env_handle);
-                let value =
-                    frag!(unsafe { { __rustier_bridge::SysValue::from_napi_value({ arg }) } });
+                let value = frag!(unsafe {
+                    {
+                        __rustier_bridge::LocalValue::from_raw(
+                            &__rustier_env_handle,
+                            __rustier_args[{ index }],
+                        )
+                    }
+                });
                 match ty {
                     T::Void => frag!(let ~{handle} = ();@).apply(p),
-                    T::JsValue => frag!(let ~{handle}: ::rustier::JsValue = ~{value}.into();@).apply(p),
-                    T::String => frag!(let ~{handle} = ~{value}.to_string().expect("Expected a JavaScript string");@).apply(p),
+                    T::JsValue => frag!(let ~{handle} = ::rustier::JsValue::from_local({value});@).apply(p),
+                    T::JsRef => frag!(let ~{handle}: ::rustier::JsRef = ~{value}.own().into();@).apply(p),
+                    T::String => frag!(let ~{handle} = ~{value}.string().expect("Expected a JavaScript string");@).apply(p),
                     T::I128 | T::U128 => frag!(let ~{handle} = ~{value}.as_{target}().expect("Expected a validated bigint");@).apply(p),
                     T::Bool | T::F64 => {
                         let (init, getter, error) = if ty == T::Bool {
@@ -226,10 +232,13 @@ impl TransportBackendNode {
         let ret = function.ret_type(db);
         let output = fragment(|p| {
             match ret {
-                T::String | T::I128 | T::U128 | T::JsValue => {
+                T::String => frag!(unsafe {{
+                    __rustier_bridge::HandleScope::local_string(__rustier_env_handle, &__rustier_output)
+                }}).apply(p),
+                T::JsValue => frag!(__rustier_output.as_raw()).apply(p),
+                T::I128 | T::U128 | T::JsRef => {
                     let value = fragment(|p| match ret {
-                        T::String => frag!(__rustier_bridge::SysValue::string(__rustier_env_handle, &__rustier_output)).apply(p),
-                        T::JsValue => frag!(__rustier_output.into()).apply(p),
+                        T::JsRef => frag!(__rustier_output.into()).apply(p),
                         ty => frag!(__rustier_bridge::SysValue::{ty.rust_name()}(__rustier_env_handle, __rustier_output)).apply(p),
                     });
                     frag!(unsafe {{ __rustier_bridge::into_napi_value({value}) }}).apply(p);

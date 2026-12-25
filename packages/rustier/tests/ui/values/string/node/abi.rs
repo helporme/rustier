@@ -27,10 +27,10 @@ unsafe extern "C" fn __rustier_3affb54f83521dda01e1b131f860e01d30ac0be2f52fc0fa4
 					)
 				};
 				let __rustier_handle_0= unsafe{
-					__rustier_bridge::SysValue::from_napi_value(
-						__rustier_args[0]as usize, __rustier_env_handle
+					__rustier_bridge::LocalValue::from_raw(
+						&__rustier_env_handle, __rustier_args[0],
 					)
-				}.to_string().expect(
+				}.string().expect(
 					"Expected a JavaScript string"
 				);
 				let __rustier_output ={
@@ -50,10 +50,8 @@ let value: std::string::String = __rustier_arg_0; value
 				__rustier_output
 				};
 				unsafe{
-					__rustier_bridge::into_napi_value(
-						__rustier_bridge::SysValue::string(
-							__rustier_env_handle, &__rustier_output
-						)
+					__rustier_bridge::HandleScope::local_string(
+						__rustier_env_handle, &__rustier_output
 					)
 				}
 			}
