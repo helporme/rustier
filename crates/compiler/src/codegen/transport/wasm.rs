@@ -30,6 +30,19 @@ pub enum WasmImport {
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
     frag!(
         use ::rustier::abi as __rustier_bridge;@
+
+        #[link(wasm_import_module = "./rustier-wasm-rt.mjs")]@
+        unsafe extern "C" {{
+            fn __rustier_js_panic(ptr: *const u8, len: usize);@
+        }}@
+
+        #[unsafe(no_mangle)]@
+        pub extern "C" fn __rustier_install_panic_hook() {{
+            ::std::panic::set_hook(::std::boxed::Box::new(|info| {{
+                let message = info.to_string();@
+                unsafe {{ __rustier_js_panic(message.as_ptr(), message.len()); }}@
+            }}));@
+        }}@
     )
 }
 
@@ -133,6 +146,15 @@ pub(super) fn render_transport_preamble_js(
         {loading}
         const __rustier_exports = __rustier_instance.exports;@
         __rustier_values.__rustier_js_init_memory(__rustier_exports.memory);@
+        __rustier_exports.__rustier_install_panic_hook();@
+        function __rustier_call_void(fn, ...args) {{
+            try {{
+                fn(...args);@
+            }} catch (error) {{
+                __rustier_values.__rustier_js_check_error();@
+                throw error;@
+            }}
+        }}@
     )
 }
 
@@ -354,8 +376,24 @@ impl TransportBackendWasm {
                 __rustier_values.__rustier_js_check_error();@
             )
         });
+        let invoke = fragment(|p| {
+            if function.ret_type(db) == T::Void {
+                frag!(__rustier_call_void(__rustier_exports.{name}, {call_arguments});@).apply(p);
+            } else {
+                frag!(
+                    let result;@
+                    try {{
+                        result = __rustier_exports.{name}({call_arguments});@
+                    }} catch (error) {{
+                        __rustier_values.__rustier_js_check_error();@
+                        throw error;@
+                    }}@
+                )
+                .apply(p);
+            }
+        });
         let call = frag!(
-            const result = __rustier_exports.{name}({call_arguments});@
+            {invoke}
             {check_error}
             {result_var} = {result};@
         );

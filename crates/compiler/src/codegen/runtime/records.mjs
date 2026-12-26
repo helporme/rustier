@@ -361,7 +361,8 @@ function __rustier_decode_text(bytes, start, length) {
     if (i === end) return text;
   }
   __rustier_text_decoder ??= new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  return __rustier_text_decoder.decode(bytes.subarray(start, end));
+  const input = bytes.buffer.resizable ? bytes.slice(start, end) : bytes.subarray(start, end);
+  return __rustier_text_decoder.decode(input);
 }
 
 function __rustier_write_ascii(bytes, offset, value) {

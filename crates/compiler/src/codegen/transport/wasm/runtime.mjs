@@ -338,6 +338,10 @@
         }
       };
     },
+    __rustier_js_panic(ptr, len) {
+      pendingError = new Error(`Rust ${stringFromMemory(ptr, len)}`);
+      pendingError.name = "RustPanic";
+    },
     __rustier_js_set_error,
     __rustier_js_check_error,
     __rustier_js_init_memory,
