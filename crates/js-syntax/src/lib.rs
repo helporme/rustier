@@ -73,10 +73,9 @@ impl ParsedJsMacro {
         };
         let (output, stream) = typed.parse2(stream.clone()).unwrap_or((None, stream));
 
-        let expression = matches!(
-            stream.clone().into_iter().collect::<Vec<_>>().as_slice(),
-            [TokenTree::Group(group)] if group.delimiter() == Delimiter::Brace
-        );
+        let mut tokens = stream.clone().into_iter();
+        let expression = matches!(tokens.next(), Some(TokenTree::Group(g))
+            if g.delimiter() == Delimiter::Brace && tokens.next().is_none());
         let mut inputs = Vec::new();
         let mut body = String::new();
         render(stream, &mut body, &mut inputs)?;
@@ -158,18 +157,11 @@ impl Location {
         let start = span.start();
         let end = span.end();
         let bytes = span.byte_range();
-        let located = start < end;
-        let has_bytes = !bytes.is_empty();
-        (
-            Self {
-                line_col: located.then_some(start),
-                byte: has_bytes.then_some(bytes.start),
-            },
-            Self {
-                line_col: located.then_some(end),
-                byte: has_bytes.then_some(bytes.end),
-            },
-        )
+        let location = |pos, byte| Self {
+            line_col: (start < end).then_some(pos),
+            byte: (!bytes.is_empty()).then_some(byte),
+        };
+        (location(start, bytes.start), location(end, bytes.end))
     }
 
     fn separator_after(&self, previous: &Self, joint: bool) -> &'static str {

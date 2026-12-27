@@ -23,7 +23,7 @@ fn buffer_brand() -> napi_sys::napi_type_tag {
 #[derive(Debug)]
 pub struct JsBuffer {
     value: JsValue,
-    data: BufferData,
+    pub(super) data: BufferData,
 }
 
 impl JsBuffer {
@@ -160,37 +160,6 @@ impl JsBuffer {
     pub fn into_js_handle(self, env: JsEnv) -> Result<JsValue, JsHandleError> {
         self.check_env(env)?;
         Ok(self.value)
-    }
-
-    /// Returns the element type of the array.
-    pub fn kind(&self) -> JsBufferKind {
-        self.data.kind
-    }
-
-    /// Returns the original length in elements, not bytes.
-    pub fn len(&self) -> usize {
-        self.data.byte_len / self.data.kind.item_size()
-    }
-
-    /// Returns `true` if the original length is zero.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Returns a pointer to the start of the storage.
-    ///
-    /// Do not dereference it if the array is empty or detached. A read
-    /// must not conflict with a write through another view.
-    pub fn ptr(&self) -> *const u8 {
-        self.data.data.as_ptr()
-    }
-
-    /// Returns a mutable pointer to the start of the storage.
-    ///
-    /// The restrictions on [`ptr`](Self::ptr) also apply here. A write
-    /// requires exclusive access to the affected bytes.
-    pub fn mut_ptr(&mut self) -> *mut u8 {
-        self.data.data.as_ptr()
     }
 
     /// Returns another handle to the same JavaScript typed array.

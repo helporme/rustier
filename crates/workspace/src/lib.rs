@@ -51,6 +51,20 @@ pub enum LoadError {
     Load(#[from] anyhow::Error),
 }
 
+fn workspace_manifest(mut crates: BTreeMap<String, Dependency>) -> io::Result<String> {
+    for dependency in crates.values_mut() {
+        if let Dependency::Path { path, .. } = dependency {
+            *path = fs::canonicalize(&*path)?
+                .into_os_string()
+                .into_string()
+                .map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "crate paths must be UTF-8")
+                })?;
+        }
+    }
+    Ok(render_manifest(&crates))
+}
+
 /// Owns a compiler database loaded from a generated Cargo crate.
 pub struct Workspace {
     db: RootDatabase,
@@ -71,20 +85,7 @@ impl Workspace {
             .into());
         }
 
-        let mut crates = BTreeMap::new();
-        for (name, mut dependency) in opts.dependency_crates {
-            if let Dependency::Path { path, .. } = &mut dependency {
-                *path = fs::canonicalize(&*path)?
-                    .into_os_string()
-                    .into_string()
-                    .map_err(|_| {
-                        io::Error::new(io::ErrorKind::InvalidInput, "crate paths must be UTF-8")
-                    })?;
-            }
-            crates.insert(name, dependency);
-        }
-
-        let manifest = render_manifest(&crates);
+        let manifest = workspace_manifest(opts.dependency_crates)?;
         fs::create_dir_all(&opts.tmp_path)?;
         let directory = AbsPathBuf::assert_utf8(fs::canonicalize(&opts.tmp_path)?);
         build::write_if_changed(directory.join("Cargo.toml").as_ref(), manifest.as_bytes())?;

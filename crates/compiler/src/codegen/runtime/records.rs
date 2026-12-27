@@ -304,7 +304,7 @@ impl Repr {
                         let key = js_key(key);
                         let direct = (!positional).then(|| {
                             frag!(
-                                !descriptor && Object.hasOwn(value, {&key}) ? value[{&key}] :
+                                !descriptor && __rustier_has_own(value, {&key}) ? value[{&key}] :
                             )
                         });
                         frag!(types[{i}].write(writer, {direct} __rustier_own(value, {&key}{optional}));@).apply(p);
@@ -361,7 +361,7 @@ fn numeric_record_list(fields: &[(String, Repr)]) -> Option<impl FragmentOnce> {
                 let key = js_key(key);
                 frag!(
                     view.set{kind}(base + {offset}, __rustier_scalar.{ty}.convert(
-                        !descriptor && Object.hasOwn(value, {&key})
+                        !descriptor && __rustier_has_own(value, {&key})
                             ? value[{&key}] : __rustier_own(value, {&key})
                     ), true);@
                 )

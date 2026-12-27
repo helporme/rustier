@@ -157,11 +157,7 @@ export class Compilation {
           let compiler = Runtime::new(db, *program, rs);
           let file = JsFile::new::<_, String, String>(db, ${path}, ${content});
           files.insert(file.module_id(db).clone(), file);
-          let mut diagnostics = file.diagnostics(db);
-          let module = file.module(db);
-          if diagnostics.is_empty() {
-              diagnostics.extend(module.macros(db).iter().flat_map(|src| compiler.source_diagnostics(db, *src)));
-          }
+          let diagnostics = compiler.module_diagnostics(db, file);
           if !diagnostics.is_empty() {
               let messages: Vec<_> = diagnostics.iter()
                   .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor).unwrap())
@@ -169,7 +165,7 @@ export class Compilation {
               return serde_json::json!({ "diagnostics": messages }).to_string();
           }
           let edits: Vec<_> = edits_to_utf16(
-              file.contents(db), compiler.render_transform_edits(db, module, ${runtime}),
+              file.contents(db), compiler.render_transform_edits(db, file.module(db), ${runtime}),
           ).map(|edit| (edit.start, edit.end, edit.text)).collect();
           serde_json::json!({ "edits": edits }).to_string()
       })

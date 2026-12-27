@@ -12,16 +12,13 @@ pub(super) struct Target {
 
 impl Target {
     pub fn parse(name: &str, backend: &TransportBackend) -> Result<Self, BuildError> {
-        let triple: Triple =
-            name.parse()
-                .map_err(|error: target_lexicon::ParseError| BuildError::Target {
-                    target: name.into(),
-                    reason: error.to_string(),
-                })?;
         let unsupported = |reason: &str| BuildError::Target {
             target: name.into(),
             reason: reason.into(),
         };
+        let triple = name
+            .parse::<Triple>()
+            .map_err(|error| unsupported(&error.to_string()))?;
 
         match backend {
             TransportBackend::Wasm(wasm) => {

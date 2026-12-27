@@ -109,6 +109,17 @@ impl RustHandle {
         }
     }
 
+    fn check<T: Any>(&self, slot: &Value) -> Result<(), HandleError> {
+        let value = slot.as_ref().ok_or(HandleError::Moved)?;
+        if !value.is::<T>() {
+            return Err(HandleError::TypeMismatch {
+                expected: type_name::<T>(),
+                actual: self.0.type_name,
+            });
+        }
+        Ok(())
+    }
+
     /// Removes the value, returning an error if it is absent, has a
     /// different type or cannot be borrowed exclusively.
     pub fn take<T: Any>(&self) -> Result<T, HandleError> {
@@ -117,14 +128,7 @@ impl RustHandle {
             .value
             .try_write()
             .map_err(|_| HandleError::BorrowConflict)?;
-        let value = guard.as_ref().ok_or(HandleError::Moved)?;
-
-        if !value.is::<T>() {
-            return Err(HandleError::TypeMismatch {
-                expected: type_name::<T>(),
-                actual: self.0.type_name,
-            });
-        }
+        self.check::<T>(&guard)?;
 
         let Some(value) = guard.take() else {
             unreachable!()
@@ -144,14 +148,7 @@ impl RustHandle {
             .value
             .try_read()
             .map_err(|_| HandleError::BorrowConflict)?;
-        let value = guard.as_ref().ok_or(HandleError::Moved)?;
-
-        if !value.is::<T>() {
-            return Err(HandleError::TypeMismatch {
-                expected: type_name::<T>(),
-                actual: self.0.type_name,
-            });
-        }
+        self.check::<T>(&guard)?;
 
         Ok(HandleRef {
             guard,
@@ -167,14 +164,7 @@ impl RustHandle {
             .value
             .try_write()
             .map_err(|_| HandleError::BorrowConflict)?;
-        let value = guard.as_ref().ok_or(HandleError::Moved)?;
-
-        if !value.is::<T>() {
-            return Err(HandleError::TypeMismatch {
-                expected: type_name::<T>(),
-                actual: self.0.type_name,
-            });
-        }
+        self.check::<T>(&guard)?;
 
         Ok(HandleMut {
             guard,

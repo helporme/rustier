@@ -235,10 +235,7 @@ pub trait Fragment {
 #[derive(Clone)]
 pub struct FnFragment<F>(F);
 
-impl<F> From<F> for FnFragment<F>
-where
-    F: FnOnce(&mut Printer),
-{
+impl<F: FnOnce(&mut Printer)> From<F> for FnFragment<F> {
     fn from(f: F) -> Self {
         Self(f)
     }
@@ -266,19 +263,13 @@ pub trait IntoFnFragment: FnOnce(&mut Printer) + Sized {
 
 impl<F> IntoFnFragment for F where F: FnOnce(&mut Printer) {}
 
-impl<F> FragmentOnce for FnFragment<F>
-where
-    F: FnOnce(&mut Printer),
-{
+impl<F: FnOnce(&mut Printer)> FragmentOnce for FnFragment<F> {
     fn apply(self, printer: &mut Printer) {
         (self.0)(printer);
     }
 }
 
-impl<F> Fragment for FnFragment<F>
-where
-    F: Fn(&mut Printer),
-{
+impl<F: Fn(&mut Printer)> Fragment for FnFragment<F> {
     fn apply_ref(&self, printer: &mut Printer) {
         (self.0)(printer);
     }
@@ -296,28 +287,19 @@ impl Fragment for &(dyn Fn(&mut Printer) + '_) {
     }
 }
 
-impl<T> FragmentOnce for &T
-where
-    T: Fragment + ?Sized,
-{
+impl<T: Fragment + ?Sized> FragmentOnce for &T {
     fn apply(self, printer: &mut Printer) {
         self.apply_ref(printer);
     }
 }
 
-impl<T> Fragment for &T
-where
-    T: Fragment + ?Sized,
-{
+impl<T: Fragment + ?Sized> Fragment for &T {
     fn apply_ref(&self, printer: &mut Printer) {
         (**self).apply_ref(printer);
     }
 }
 
-impl<T> FragmentOnce for Box<T>
-where
-    T: Fragment + ?Sized,
-{
+impl<T: Fragment + ?Sized> FragmentOnce for Box<T> {
     fn apply(self, printer: &mut Printer) {
         self.apply_ref(printer);
     }
@@ -379,10 +361,7 @@ impl_fragment_for_integer!(
     i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize,
 );
 
-impl<T> FragmentOnce for Option<T>
-where
-    T: FragmentOnce,
-{
+impl<T: FragmentOnce> FragmentOnce for Option<T> {
     /// Applies the contained fragment or leaves `printer` unchanged for `None`.
     ///
     /// ```ignore
@@ -398,10 +377,7 @@ where
     }
 }
 
-impl<T> Fragment for Option<T>
-where
-    T: Fragment,
-{
+impl<T: Fragment> Fragment for Option<T> {
     fn apply_ref(&self, printer: &mut Printer) {
         if let Some(fragment) = self {
             fragment.apply_ref(printer);
@@ -505,10 +481,7 @@ impl_fragment_for_tuple!(A.0, B.1, C.2, D.3, E.4, F.5, G.6, H.7, I.8);
 ///
 /// assert_eq!(greeting.print(), "Hello, world!");
 /// ```
-pub fn fragment<F>(f: F) -> FnFragment<F>
-where
-    F: FnOnce(&mut Printer),
-{
+pub fn fragment<F: FnOnce(&mut Printer)>(f: F) -> FnFragment<F> {
     f.into_fragment()
 }
 
@@ -549,10 +522,7 @@ pub struct Indented<F> {
     fragment: F,
 }
 
-impl<F> FragmentOnce for Indented<F>
-where
-    F: FragmentOnce,
-{
+impl<F: FragmentOnce> FragmentOnce for Indented<F> {
     fn apply(self, printer: &mut Printer) {
         printer.indent += 1;
         self.fragment.apply(printer);
@@ -560,10 +530,7 @@ where
     }
 }
 
-impl<F> Fragment for Indented<F>
-where
-    F: Fragment,
-{
+impl<F: Fragment> Fragment for Indented<F> {
     fn apply_ref(&self, printer: &mut Printer) {
         printer.indent += 1;
         self.fragment.apply_ref(printer);
@@ -583,10 +550,7 @@ where
 /// assert_eq!(idented("one\ntwo").print(), "\tone\n\ttwo");
 /// require_fragment(idented(String::from("reusable")));
 /// ```
-pub fn idented<F>(fragment: F) -> Indented<F>
-where
-    F: FragmentOnce,
-{
+pub fn idented<F: FragmentOnce>(fragment: F) -> Indented<F> {
     Indented { fragment }
 }
 
@@ -597,10 +561,7 @@ pub struct Delimited<F> {
     closing: &'static str,
 }
 
-impl<F> FragmentOnce for Delimited<F>
-where
-    F: FragmentOnce,
-{
+impl<F: FragmentOnce> FragmentOnce for Delimited<F> {
     fn apply(self, printer: &mut Printer) {
         printer.write(self.opening);
         self.fragment.apply(printer);
@@ -608,10 +569,7 @@ where
     }
 }
 
-impl<F> Fragment for Delimited<F>
-where
-    F: Fragment,
-{
+impl<F: Fragment> Fragment for Delimited<F> {
     fn apply_ref(&self, printer: &mut Printer) {
         printer.write(self.opening);
         self.fragment.apply_ref(printer);
@@ -626,10 +584,7 @@ where
 /// #
 /// assert_eq!(curlies("value").print(), "{\n\tvalue\n}");
 /// ```
-pub fn curlies<F>(fragment: F) -> Delimited<Indented<F>>
-where
-    F: FragmentOnce,
-{
+pub fn curlies<F: FragmentOnce>(fragment: F) -> Delimited<Indented<F>> {
     Delimited {
         opening: "{\n",
         fragment: idented(fragment),
@@ -644,10 +599,7 @@ where
 /// #
 /// assert_eq!(parens("value").print(), "(\n\tvalue\n)");
 /// ```
-pub fn parens<F>(fragment: F) -> Delimited<Indented<F>>
-where
-    F: FragmentOnce,
-{
+pub fn parens<F: FragmentOnce>(fragment: F) -> Delimited<Indented<F>> {
     Delimited {
         opening: "(\n",
         fragment: idented(fragment),
@@ -662,10 +614,7 @@ where
 /// #
 /// assert_eq!(squares("value").print(), "[value]");
 /// ```
-pub fn squares<F>(fragment: F) -> Delimited<F>
-where
-    F: FragmentOnce,
-{
+pub fn squares<F: FragmentOnce>(fragment: F) -> Delimited<F> {
     Delimited {
         opening: "[",
         fragment,
@@ -680,10 +629,7 @@ where
 /// #
 /// assert_eq!(doubles("value").print(), "\"value\"");
 /// ```
-pub fn doubles<F>(fragment: F) -> Delimited<F>
-where
-    F: FragmentOnce,
-{
+pub fn doubles<F: FragmentOnce>(fragment: F) -> Delimited<F> {
     Delimited {
         opening: "\"",
         fragment,
@@ -718,13 +664,7 @@ where
     I::Item: FragmentOnce,
 {
     fn apply_ref(&self, printer: &mut Printer) {
-        for (index, fragment) in self.fragments.clone().enumerate() {
-            if index > 0 {
-                printer.write(",\n");
-            }
-
-            fragment.apply(printer);
-        }
+        comma_list(self.fragments.clone()).apply(printer);
     }
 }
 
@@ -857,119 +797,45 @@ macro_rules! frag {
         frag!(@nest $($parts,)* stringify!($($text)+),)
     };
 
-    // Curly fragment with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] {{ $($inner:tt)* }} $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            $crate::codegen::fragment::curlies(frag!($($inner)*)),
-        ] [] $($rest)*)
+    (@push [$($parts:expr_2021,)*] [] $part:expr_2021, $($rest:tt)*) => {
+        frag!(@collect [$($parts,)* $part,] [] $($rest)*)
     };
 
-    // Curly fragment after some static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] {{ $($inner:tt)* }} $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            $crate::codegen::fragment::curlies(frag!($($inner)*)),
-        ] [] $($rest)*)
+    (@push [$($parts:expr_2021,)*] [$($text:tt)+] $part:expr_2021, $($rest:tt)*) => {
+        frag!(@collect [$($parts,)* stringify!($($text)+), $part,] [] $($rest)*)
     };
 
-    // Square fragment with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] [$($inner:tt)*] $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            $crate::codegen::fragment::squares(frag!($($inner)*)),
-        ] [] $($rest)*)
+    (@collect $parts:tt $text:tt {{ $($inner:tt)* }} $($rest:tt)*) => {
+        frag!(@push $parts $text $crate::codegen::fragment::curlies(frag!($($inner)*)), $($rest)*)
     };
 
-    // Square fragment after some static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] [$($inner:tt)*] $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            $crate::codegen::fragment::squares(frag!($($inner)*)),
-        ] [] $($rest)*)
+    (@collect $parts:tt $text:tt [$($inner:tt)*] $($rest:tt)*) => {
+        frag!(@push $parts $text $crate::codegen::fragment::squares(frag!($($inner)*)), $($rest)*)
     };
 
-    // Interpolation with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] {$expr:expr_2021} $($rest:tt)*) => {
-        frag!(@collect [$($parts,)* $expr,] [] $($rest)*)
+    (@collect $parts:tt $text:tt {$expr:expr_2021} $($rest:tt)*) => {
+        frag!(@push $parts $text $expr, $($rest)*)
     };
 
-    // Interpolation after some static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] {$expr:expr_2021} $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            $expr,
-        ] [] $($rest)*)
+    (@collect $parts:tt $text:tt () $($rest:tt)*) => {
+        frag!(@push $parts $text "()", $($rest)*)
     };
 
-    // Empty parentheses with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] () $($rest:tt)*) => {
-        frag!(@collect [$($parts,)* "()",] [] $($rest)*)
+    (@collect $parts:tt $text:tt ($($inner:tt)+) $($rest:tt)*) => {
+        frag!(@push $parts $text $crate::codegen::fragment::parens(frag!($($inner)+)), $($rest)*)
     };
 
-    // Empty parentheses after some static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] () $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            "()",
-        ] [] $($rest)*)
+    (@collect $parts:tt $text:tt ~ $($rest:tt)*) => {
+        frag!(@push $parts $text " ", $($rest)*)
     };
 
-    // Parenthesized fragment with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] ($($inner:tt)+) $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            $crate::codegen::fragment::parens(frag!($($inner)*)),
-        ] [] $($rest)*)
-    };
-
-    // Parenthesized fragment after some static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] ($($inner:tt)+) $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            $crate::codegen::fragment::parens(frag!($($inner)*)),
-        ] [] $($rest)*)
-    };
-
-    // Explicit space with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] ~ $($rest:tt)*) => {
-        frag!(@collect [$($parts,)* " ",] [] $($rest)*)
-    };
-
-    // Explicit space after static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] ~ $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            " ",
-        ] [] $($rest)*)
-    };
-
-    // Deferred newline with no pending text.
-    (@collect [$($parts:expr_2021,)*] [] @ $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            $crate::codegen::fragment::blank(),
-        ] [] $($rest)*)
-    };
-
-    // Deferred newline after static tokens.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)+] @ $($rest:tt)*) => {
-        frag!(@collect [
-            $($parts,)*
-            stringify!($($text)+),
-            $crate::codegen::fragment::blank(),
-        ] [] $($rest)*)
+    (@collect $parts:tt $text:tt @ $($rest:tt)*) => {
+        frag!(@push $parts $text $crate::codegen::fragment::blank(), $($rest)*)
     };
 
     // Accumulate another static token.
-    (@collect [$($parts:expr_2021,)*] [$($text:tt)*] $token:tt $($rest:tt)*) => {
-        frag!(@collect [$($parts,)*] [$($text)* $token] $($rest)*)
+    (@collect $parts:tt [$($text:tt)*] $token:tt $($rest:tt)*) => {
+        frag!(@collect $parts [$($text)* $token] $($rest)*)
     };
 
     // Entry point.

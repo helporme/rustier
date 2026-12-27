@@ -13,14 +13,11 @@ fn attrs(list: &[Attribute], allowed: &[&str]) -> Result<HashMap<String, String>
     let mut out = HashMap::new();
     for attr in list.iter().filter(|attr| attr.path().is_ident("js")) {
         attr.parse_nested_meta(|meta| {
-            let key = meta
-                .path
-                .get_ident()
-                .map(ToString::to_string)
-                .unwrap_or_default();
-            if !allowed.contains(&key.as_str()) {
-                return Err(meta.error("unsupported #[js] attribute at this location"));
-            }
+            let key = allowed
+                .iter()
+                .find(|key| meta.path.is_ident(**key))
+                .ok_or_else(|| meta.error("unsupported #[js] attribute at this location"))?
+                .to_string();
             let value = match key.as_str() {
                 "case" | "tag" | "rename" => meta.value()?.parse::<LitStr>()?.value(),
                 _ => String::new(),
@@ -86,7 +83,6 @@ impl<'a> Product<'a> {
             ));
         }
         let mut layout = Vec::new();
-        let mut index = 0;
         for (i, field) in fields.iter().enumerate() {
             let attrs = attrs(&field.attrs, &["skip", "rename"])?;
             let mode = if attrs.contains_key("skip") {
@@ -103,16 +99,13 @@ impl<'a> Product<'a> {
                 if attrs.contains_key("rename") {
                     return Err(Error::new(field.span(), "cannot rename a positional field"));
                 }
-                (Member::Unnamed(i.into()), index.to_string())
+                (Member::Unnamed(i.into()), names.len().to_string())
             };
-            if !matches!(mode, Mode::Skip) {
-                if !names.insert(key.clone()) {
-                    return Err(Error::new(
-                        field.span(),
-                        format!("duplicate JS field `{key}`"),
-                    ));
-                }
-                index += 1;
+            if !matches!(mode, Mode::Skip) && !names.insert(key.clone()) {
+                return Err(Error::new(
+                    field.span(),
+                    format!("duplicate JS field `{key}`"),
+                ));
             }
             layout.push(Field {
                 member,

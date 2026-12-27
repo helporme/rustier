@@ -20,7 +20,7 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                 "i64" | "u64" => "bigint",
                 _ => "number",
             };
-            let read = move || {
+            let store = move |index: &'static str| {
                 let range = (!check.is_empty()).then(|| frag!(|| { check }));
                 let overflow = (name == "f32").then(|| {
                     frag!(
@@ -30,55 +30,58 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                     )
                 });
 
+                let refresh = matches!(backend, TransportBackend::Wasm(_)).then(|| frag!(
+                    if (__rustier_resizable_buffer === undefined && out.length === 0) {{
+                        out = new this.constructor(__rustier_buffer_memory.buffer, offset, size);@
+                    }}@
+                ));
                 frag!(
-                    const x = input[start + i];@
+                    const x = input[start + {index}];@
                     if (typeof x !== {doubles(expected)} {range}) {{
                         throw new TypeError({doubles(frag!({"expected "}{name}))});@
                     }}@
                     {overflow}
+                    {refresh}
+                    out[{index}] = x;@
                 )
             };
             let destination = match backend {
                 TransportBackend::Node(_) => "out",
                 TransportBackend::Wasm(_) => "offset, size",
             };
-            let common_read = read();
             let setup = fragment(move |p| match backend {
                 TransportBackend::Node(_) => frag!(const size = out.length;@).apply(p),
                 TransportBackend::Wasm(_) => frag!(
                     let out = new this.constructor(__rustier_current_buffer(), offset, size);@
                     if (__rustier_copy_typed(input, start, out, {doubles(ctor)}, this)) return;@
-                    if (__rustier_resizable_buffer === undefined) {{
-                        for (let i = 0; i < size; i++) {{
-                            {read()}
-                            if (out.length === 0) {{
-                                out = new this.constructor(__rustier_buffer_memory.buffer, offset, size);@
-                            }}@
-                            out[i] = x;@
-                        }}@
-                        return;@
-                    }}@
-                ).apply(p),
+                )
+                .apply(p),
             });
 
-            let bulk = matches!(name, "i32" | "u32" | "i64" | "u64" | "f32" | "f64").then(|| frag!(
-                for (; i + 3 < size; i += 4) {{
-                    result[i] = view[i];@
-                    result[i + 1] = view[i + 1];@
-                    result[i + 2] = view[i + 2];@
-                    result[i + 3] = view[i + 3];@
-                }}@
-            ));
+            let bulk = matches!(name, "i32" | "u32" | "i64" | "u64" | "f32" | "f64").then(|| {
+                frag!(
+                    for (; i + 3 < size; i += 4) {{
+                        result[i] = view[i];@
+                        result[i + 1] = view[i + 1];@
+                        result[i + 2] = view[i + 2];@
+                        result[i + 3] = view[i + 3];@
+                    }}@
+                )
+            });
 
             frag!(
                 [{doubles(name)}, {{
                     constructor: {ctor}, size: {ctor}.BYTES_PER_ELEMENT, kind: {kind},@
                     fromArray(input, start, {destination}) {{
                         {setup}
-                        for (let i = 0; i < size; i++) {{
-                            {common_read}
-                            out[i] = x;@
+                        let i = 0;@
+                        for (; i + 3 < size; i += 4) {{
+                            {{ {store("i")} }}
+                            {{ {store("i + 1")} }}
+                            {{ {store("i + 2")} }}
+                            {{ {store("i + 3")} }}
                         }}@
+                        for (; i < size; i++) {{ {store("i")} }}@
                     }},@
                     toArray(view) {{
                         const size = view.length;@

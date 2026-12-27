@@ -1,5 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
 
+const environment = {
+  HOME: "/work",
+  PATH: "/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin",
+  RUSTUP_HOME: "/opt/rustup",
+  CARGO_HOME: "/work/cargo",
+  CARGO_NET_OFFLINE: "true",
+  CARGO_BUILD_JOBS: "1",
+};
+
 const args = [
   "--unshare-all",
   "--uid",
@@ -33,24 +42,7 @@ const args = [
   "/tmp",
   "--chdir",
   "/app/packages/site-compiler-service",
-  "--setenv",
-  "HOME",
-  "/work",
-  "--setenv",
-  "PATH",
-  "/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin",
-  "--setenv",
-  "RUSTUP_HOME",
-  "/opt/rustup",
-  "--setenv",
-  "CARGO_HOME",
-  "/work/cargo",
-  "--setenv",
-  "CARGO_NET_OFFLINE",
-  "true",
-  "--setenv",
-  "CARGO_BUILD_JOBS",
-  "1",
+  ...Object.entries(environment).flatMap(([key, value]) => ["--setenv", key, value]),
   "/usr/local/bin/node",
 ];
 

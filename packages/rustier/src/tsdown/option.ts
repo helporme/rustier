@@ -1,38 +1,12 @@
 import { resolve } from 'node:path'
-import { nativePlatforms, resolveTarget, type MergedTargetOptions, type ResolvedTarget } from '../targets'
-import { resolveCrates, type WorkspaceOptions } from '../workspace'
+import { nativePlatforms, resolveTarget, type BuildDriver, type MergedTargetOptions,
+  type ResolvedTarget, type TargetName, type TargetOptions } from '../targets'
+import { resolveCrates, type CrateOptions, type WorkspaceOptions } from '../workspace'
 
 /** Local crate paths are relative to `rootDir`; registry dependencies take a Cargo version requirement. */
-export type CrateOptions = ({ path: string } | { version: string }) & {
-  /** Crate-local feature names. Default features remain enabled. */
-  features?: string[]
-}
+export type { CrateOptions }
 
-export type NativeTargetName = keyof typeof nativePlatforms
-/** Only wasm32/wasm64-unknown-unknown are currently implemented. */
-export type WasmTargetName = 'wasm32-unknown-unknown' | 'wasm64-unknown-unknown' | (`wasm${number}-${string}` & {})
-export type TargetName = 'host' | NativeTargetName | WasmTargetName | (string & {})
-
-/** Fetch Wasm by URL, read it from disk in Node, or import a bundler-provided WebAssembly.Module. */
-export type Loading = 'web' | 'node-js' | 'module'
-/** `auto` uses Zig for foreign Linux targets and xwin for non-Windows hosts targeting MSVC. */
-export type BuildDriver = 'cargo' | 'auto' | 'zigbuild' | 'xwin'
-
-export type TargetOptions = {
-  /** Override the plugin's Cargo build driver for this target. */
-  buildDriver?: BuildDriver
-  /** Additional Cargo features, e.g. `['my_crate/simd']`. */
-  features?: string[]
-  /** Override variables in the Cargo process environment. */
-  env?: Record<string, string>
-} & ({
-  target: TargetName
-  loading?: never
-} | {
-  target: WasmTargetName
-  /** Wasm loading strategy for single-target inline output. Defaults to `'web'`. */
-  loading?: Loading
-})
+export type { BuildDriver, Loading, NativeTargetName, TargetName, TargetOptions, WasmTargetName } from '../targets'
 
 /** A Rust target triple or `'host'`, optionally accompanied by target-specific settings. */
 export type Target = TargetName | TargetOptions

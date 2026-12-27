@@ -279,13 +279,8 @@ impl<'db> Runtime<'db> {
                         }
                     }
                 });
-                let exports = comma_list(
-                    self.rs_macros(db)
-                        .iter()
-                        .filter(|site| site.is_compilable(db))
-                        .map(|site| site.symbol(db)),
-                )
-                .print();
+                let exports =
+                    comma_list(self.compilable_macros(db).map(|site| site.symbol(db))).print();
                 frag!(
                     if (__rustier_exports.__rustier_facade) {{
                         ({{ {&exports} }} = __rustier_exports.__rustier_facade);@

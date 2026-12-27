@@ -8,3 +8,4 @@ This guide is for AI agents working in the repository. The rules are intended to
 
 ## General rules
 - Never ever change the README.md or any other public documentaiton without consent. Notify the developer about possible outdated information instead.
+- For Rustier builds and deployments, the maintainer authorizes `docker builder prune --force` on the local Docker Desktop builder without asking again. This covers unused build cache only, not images, containers, volumes, or remote builders.

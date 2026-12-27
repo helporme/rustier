@@ -1,4 +1,5 @@
 (() => {
+  const NodeBuffer = __rustier_node_buffer;
   const values = [];
   let next = 0;
   let memory;
@@ -6,6 +7,7 @@
   let memoryBytes;
   let encoder;
   let pendingError;
+  let pendingRecord;
 
   function __rustier_js_set_error(ptr, len) {
     pendingError = new Error(stringFromMemory(ptr, len));
@@ -157,7 +159,11 @@
         if (memoryBytes?.buffer !== buffer) memoryBytes = new Uint8Array(buffer);
         if (__rustier_write_ascii(memoryBytes, offset, value) === value.length) return value.length;
       }
-      const bytes = new Uint8Array(buffer, offset, memoryIndex(len));
+      const capacity = memoryIndex(len);
+      if (value.length >= 512 && NodeBuffer && capacity >= value.length * 3) {
+        return NodeBuffer.from(buffer, offset, capacity).write(value);
+      }
+      const bytes = new Uint8Array(buffer, offset, capacity);
       encoder ??= new TextEncoder();
       const { read, written } = encoder.encodeInto(value, bytes);
       if (read !== value.length || written > bytes.length) throw new RangeError("record too large");
@@ -181,6 +187,10 @@
       for (let i = 0; i < length; i++) memoryBytes[offset + i] = source[i];
     } else {
       new Uint8Array(buffer, offset, length).set(source);
+    }
+    if (source === pendingRecord) {
+      __rustier_large = new Uint8Array(source.buffer);
+      pendingRecord = undefined;
     }
   }
 
@@ -250,8 +260,7 @@
     const writer = {
       offset: memoryIndex(ptr),
       reserve() {
-        const buffer = memory.buffer;
-        if (fixedView?.buffer !== buffer) fixedView = new DataView(buffer);
+        if (!fixedView?.buffer.byteLength) fixedView = new DataView(memory.buffer);
         this.view = fixedView;
       },
     };
@@ -272,7 +281,11 @@
         for (let i = 0; i < length; i++) memoryBytes[offset + i] = source[i];
         memoryBytes[offset + limit] = length;
       });
-      return bytes === undefined ? 0 : __rustier_js_insert(bytes) + 1;
+      if (bytes === undefined) return 0;
+      if (bytes.buffer.byteLength > 256 && bytes.buffer.byteLength <= __rustier_record_limit) {
+        pendingRecord = bytes;
+      }
+      return __rustier_js_insert(bytes) + 1;
     },
     stringResult(ptr, capacity, value) {
       if (typeof value !== "string") throw new TypeError("expected String");

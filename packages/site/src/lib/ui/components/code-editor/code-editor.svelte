@@ -30,30 +30,14 @@
 	}: CodeEditorProps = $props();
 
 	let editing = $state(false);
-	const editor = new CodeEditorController({
-		get value() {
-			return value;
-		},
-		get language() {
-			return language;
-		},
-		get label() {
-			return label;
-		},
-		get readonly() {
-			return readonly;
-		},
-		get disabled() {
-			return disabled;
-		},
-		get placeholder() {
-			return placeholder;
-		},
-		onchange(next) {
+	const editor = new CodeEditorController(
+		() => value,
+		() => ({ language, label, readonly, disabled, placeholder }),
+		(next) => {
 			value = next;
 			onchange?.(next);
 		}
-	});
+	);
 	const tokens = $derived(editor.ready ? [] : highlight(value, language));
 </script>
 

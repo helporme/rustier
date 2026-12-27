@@ -30,7 +30,10 @@ beforeAll(() => {
       if (outputs.has('transformed')) {
         const { edits } = server.transformModule(platform, id, source, runtimePath)
         const transformed = applyEdits(source, id, edits.map(({ start, end, text }) => [start, end, text]))
-        actual.set(`${platform}/transformed.js`, transformed?.code ?? source)
+        const code = transformed?.code ?? source
+        const shared = actual.get('transformed.js')
+        if (shared !== undefined) expect(code, `${platform}: ${id}`).toBe(shared)
+        actual.set('transformed.js', code)
       }
       if (outputs.has('diagnostics')) {
         diagnostics.set(platform, server.checkModule(platform, id).map(text => text.trimEnd()).join('\n\n'))

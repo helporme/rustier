@@ -147,10 +147,13 @@ class CompilationPool {
       clearTimeout(seat.expiry);
       seat.busy = true;
 
-      const running = this.#execute(seat, job);
-      this.#running.add(running);
-      void running.finally(() => this.#running.delete(running));
+      this.#track(this.#execute(seat, job));
     }
+  }
+
+  #track(task: Promise<void>) {
+    this.#running.add(task);
+    void task.finally(() => this.#running.delete(task));
   }
 
   async #execute(seat: Seat, job: Job): Promise<void> {
@@ -188,35 +191,30 @@ class CompilationPool {
       seat.idleSince = Date.now();
 
       if (!this.#closed && seat.sessionId) {
-        seat.expiry = setTimeout(() => this.#expire(seat), this.#idleMs);
+        seat.expiry = setTimeout(() => this.#track(this.#expire(seat)), this.#idleMs);
         seat.expiry.unref();
       } else if (!this.#closed && !seat.worker) {
-        this.#expire(seat);
+        this.#track(this.#expire(seat));
       }
 
       this.#drain();
     }
   }
 
-  #expire(seat: Seat): void {
+  async #expire(seat: Seat): Promise<void> {
     seat.busy = true;
     seat.sessionId = undefined;
 
-    const resetting = (async () => {
-      try {
-        await seat.worker?.dispose();
-        seat.worker = undefined;
-        seat.worker = await ProcessWorker.start(this.#lifetime.signal);
-      } catch (cause) {
-        console.error("Compiler seat warm-up failed", cause);
-      } finally {
-        seat.busy = false;
-        this.#drain();
-      }
-    })();
-
-    this.#running.add(resetting);
-    void resetting.finally(() => this.#running.delete(resetting));
+    try {
+      await seat.worker?.dispose();
+      seat.worker = undefined;
+      seat.worker = await ProcessWorker.start(this.#lifetime.signal);
+    } catch (cause) {
+      console.error("Compiler seat warm-up failed", cause);
+    } finally {
+      seat.busy = false;
+      this.#drain();
+    }
   }
 
   /** Rejects queued builds, cancels active work, and waits for every worker to exit. */

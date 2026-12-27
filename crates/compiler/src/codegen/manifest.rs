@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
 
-const BUILTIN_CRATES: [(&str, &str); 1] = [("rustier", "rustier")];
-
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Dependency {
@@ -18,66 +16,38 @@ pub enum Dependency {
 }
 
 pub fn render_manifest(crates: &BTreeMap<String, Dependency>) -> String {
-    let builtin = BUILTIN_CRATES
-        .into_iter()
-        .map(|(name, _directory)| {
-            #[cfg(feature = "local-runtime")]
-            let (key, value) = {
-                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("..")
-                    .join(_directory);
-                (
-                    "path",
-                    toml::Value::String(path.to_string_lossy().into_owned()),
-                )
-            };
-            #[cfg(not(feature = "local-runtime"))]
-            let (key, value) = (
-                "version",
-                toml::Value::from(concat!("=", env!("CARGO_PKG_VERSION"))),
-            );
+    let mut manifest = toml::toml! {
+        [package]
+        name = "rustier-macros"
+        version = "0.0.0"
+        edition = "2024"
 
-            (
-                name.into(),
-                toml::Value::Table(toml::Table::from_iter([(key.into(), value)])),
-            )
-        })
-        .collect();
+        [lib]
+        path = "lib.rs"
+        crate-type = ["cdylib"]
 
-    let mut manifest = toml::Table::from_iter([
-        (
-            "package".to_owned(),
-            toml::Value::Table(toml::Table::from_iter([
-                ("name".to_owned(), "rustier-macros".into()),
-                ("version".to_owned(), "0.0.0".into()),
-                ("edition".to_owned(), "2024".into()),
-            ])),
-        ),
-        (
-            "lib".to_owned(),
-            toml::Value::Table(toml::Table::from_iter([
-                ("path".to_owned(), "lib.rs".into()),
-                (
-                    "crate-type".to_owned(),
-                    toml::Value::Array(vec!["cdylib".into()]),
-                ),
-            ])),
-        ),
-        ("dependencies".to_owned(), toml::Value::Table(builtin)),
-        (
-            "workspace".to_owned(),
-            toml::Value::Table(toml::Table::new()),
-        ),
-    ]);
+        [dependencies.rustier]
+        [workspace]
+    };
+
+    let runtime = manifest["dependencies"]["rustier"].as_table_mut().unwrap();
+    #[cfg(not(feature = "local-runtime"))]
+    runtime.insert(
+        "version".into(),
+        concat!("=", env!("CARGO_PKG_VERSION")).into(),
+    );
 
     #[cfg(feature = "local-runtime")]
-    manifest.insert(
-        "patch".into(),
-        toml::Value::Table(toml::Table::from_iter([(
-            "crates-io".into(),
-            manifest["dependencies"].clone(),
-        )])),
-    );
+    {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("rustier");
+        runtime.insert("path".into(), path.to_string_lossy().into_owned().into());
+        manifest.insert(
+            "patch".into(),
+            toml::Table::from_iter([("crates-io".into(), manifest["dependencies"].clone())]).into(),
+        );
+    }
 
     let dependencies = manifest["dependencies"].as_table_mut().unwrap();
     for (name, dependency) in crates {
@@ -117,10 +87,7 @@ mod tests {
             manifest["dependencies"]["example"]["path"].as_str(),
             Some("<example-crate>")
         );
-        assert_eq!(
-            manifest["dependencies"].as_table().unwrap().len(),
-            1 + BUILTIN_CRATES.len()
-        );
+        assert_eq!(manifest["dependencies"].as_table().unwrap().len(), 2);
         assert_eq!(manifest["package"]["name"].as_str(), Some("rustier-macros"));
         assert_eq!(manifest["package"]["version"].as_str(), Some("0.0.0"));
         assert_eq!(manifest["package"]["edition"].as_str(), Some("2024"));
@@ -134,26 +101,24 @@ mod tests {
         #[cfg(not(feature = "local-runtime"))]
         {
             assert!(!manifest.contains_key("patch"));
-            for (name, _) in BUILTIN_CRATES {
-                assert_eq!(
-                    manifest["dependencies"][name]["version"].as_str(),
-                    Some(concat!("=", env!("CARGO_PKG_VERSION")))
-                );
-            }
+            assert_eq!(
+                manifest["dependencies"]["rustier"]["version"].as_str(),
+                Some(concat!("=", env!("CARGO_PKG_VERSION")))
+            );
         }
 
         #[cfg(feature = "local-runtime")]
         {
-            for (name, directory) in BUILTIN_CRATES {
-                let path = manifest["dependencies"][name]["path"].as_str().unwrap();
-                assert_eq!(
-                    manifest["patch"]["crates-io"][name]["path"].as_str(),
-                    Some(path)
-                );
-                let path = std::path::Path::new(path);
-                assert!(path.is_absolute() && path.join("Cargo.toml").is_file());
-                assert_eq!(path.file_name().unwrap(), directory);
-            }
+            let path = manifest["dependencies"]["rustier"]["path"]
+                .as_str()
+                .unwrap();
+            assert_eq!(
+                manifest["patch"]["crates-io"]["rustier"]["path"].as_str(),
+                Some(path)
+            );
+            let path = std::path::Path::new(path);
+            assert!(path.is_absolute() && path.join("Cargo.toml").is_file());
+            assert_eq!(path.file_name().unwrap(), "rustier");
         }
     }
 }

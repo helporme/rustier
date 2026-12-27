@@ -1,34 +1,16 @@
 import type { Environment } from 'vite'
-import { type nativePlatforms, resolveTarget } from '../targets'
-import { resolveCrates } from '../workspace'
+import { resolveTarget, type TargetOptions } from '../targets'
+import { resolveCrates, type CrateOptions } from '../workspace'
 
 /** Local crate paths are relative to Vite's root; registry dependencies take a Cargo version requirement. */
-export type CrateOptions = ({ path: string } | { version: string }) & {
-  /** Crate-local feature names. Default features remain enabled. */
-  features?: string[]
-}
+export type { CrateOptions }
 
-type WasmTargetName = 'wasm32-unknown-unknown' | 'wasm64-unknown-unknown' | (`wasm${number}-${string}` & {})
-type TargetName = 'host' | keyof typeof nativePlatforms | WasmTargetName | (string & {})
-
-export type EnvironmentOptions = {
+/** Defaults to wasm32 for browsers and workers and `'host'` for SSR. */
+export type EnvironmentOptions = Partial<TargetOptions> & {
   crates?: Record<string, CrateOptions>
   /** Defaults to debug in serve and release in build. */
   release?: boolean
-  buildDriver?: 'cargo' | 'auto' | 'zigbuild' | 'xwin'
-  /** Additional Cargo features, e.g. `['my_crate/simd']`. */
-  features?: string[]
-  /** Override variables in the Cargo process environment. */
-  env?: Record<string, string>
-} & ({
-  /** Defaults to wasm32 for browsers and workers and `'host'` for SSR. */
-  target?: TargetName
-  loading?: never
-} | {
-  target?: WasmTargetName
-  /** Wasm only. Defaults to `'web'` for browsers and workers and `'node-js'` for Wasm SSR. */
-  loading?: 'web' | 'node-js' | 'module'
-})
+}
 
 export interface ViteOptions {
   browser?: EnvironmentOptions

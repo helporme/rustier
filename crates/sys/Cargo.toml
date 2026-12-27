@@ -8,3 +8,6 @@ repository = "https://github.com/helporme/rustier"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 napi-sys = { version = "3", default-features = false, features = ["napi10"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_feature = "simd128"))'.dependencies]
+simdutf8 = "0.1.5"

@@ -20,8 +20,8 @@ use napi_sys::{
     Status, ValueType, napi_create_object, napi_create_reference, napi_create_string_utf8,
     napi_create_type_error, napi_delete_reference, napi_env, napi_get_named_property,
     napi_get_reference_value, napi_get_value_bool, napi_get_value_double,
-    napi_get_value_string_utf8, napi_ref, napi_reference_ref, napi_reference_unref, napi_status,
-    napi_typeof, napi_value,
+    napi_get_value_string_utf8, napi_get_value_string_utf16, napi_ref, napi_reference_ref,
+    napi_reference_unref, napi_status, napi_typeof, napi_value,
 };
 
 /// A borrowed Node-API environment and its optional callback data.
@@ -546,28 +546,52 @@ impl LocalValue<'_> {
 
     /// Copies a string into Rust, or returns `None` for other types.
     pub fn to_string(self) -> Option<String> {
-        let length = try_call(|out| unsafe {
-            napi_get_value_string_utf8(self.napi_env(), self.raw, ptr::null_mut(), 0, out)
+        // A truncated write can leave up to three bytes before the trailing NUL.
+        let mut local = [0u8; 132];
+        let written = try_call(|out| unsafe {
+            napi_get_value_string_utf8(
+                self.napi_env(),
+                self.raw,
+                local.as_mut_ptr().cast(),
+                local.len(),
+                out,
+            )
         })
         .ok()?;
-        let capacity = length
-            .checked_add(1)
-            .expect("JavaScript string is too long");
-        let mut bytes = Vec::<u8>::with_capacity(capacity);
+        if written + 4 < local.len() {
+            let mut bytes = Vec::with_capacity(written + 1);
+            bytes.extend_from_slice(&local[..written]);
+            // Node-API wrote a complete UTF-8 string.
+            return Some(unsafe { String::from_utf8_unchecked(bytes) });
+        }
+
+        let units = call(|out| unsafe {
+            napi_get_value_string_utf16(self.napi_env(), self.raw, ptr::null_mut(), 0, out)
+        });
+        let mut bytes = Vec::<u8>::new();
+        // Avoid scanning the string for its UTF-8 length when the worst-case
+        // size fits. Keep the exact-size path for large or constrained inputs.
+        if units > 64 * 1024 || bytes.try_reserve_exact(units * 3 + 1).is_err() {
+            let length = call(|out| unsafe {
+                napi_get_value_string_utf8(self.napi_env(), self.raw, ptr::null_mut(), 0, out)
+            });
+            bytes.reserve_exact(length + 1);
+        }
         let written = call(|output| unsafe {
             napi_get_value_string_utf8(
                 self.napi_env(),
                 self.raw,
                 bytes.as_mut_ptr().cast(),
-                capacity,
+                bytes.capacity(),
                 output,
             )
         });
         // Node-API wrote `written` valid UTF-8 bytes followed by a terminator.
         unsafe {
             bytes.set_len(written);
-            Some(String::from_utf8_unchecked(bytes))
         }
+        bytes.shrink_to(written + 1);
+        Some(unsafe { String::from_utf8_unchecked(bytes) })
     }
 }
 

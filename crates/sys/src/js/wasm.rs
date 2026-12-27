@@ -154,7 +154,14 @@ impl JsValue {
     /// Copies the string into a new [`String`], or returns `None` for
     /// other types. Unpaired surrogates become U+FFFD.
     pub fn to_string(&self) -> Option<String> {
-        String::from_utf8(self.string_bytes().ok()?).ok()
+        let bytes = self.string_bytes().ok()?;
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if bytes.len() >= 64 {
+            simdutf8::basic::from_utf8(&bytes).ok()?;
+            // The same bytes were validated above; retain their allocation.
+            return Some(unsafe { String::from_utf8_unchecked(bytes) });
+        }
+        String::from_utf8(bytes).ok()
     }
 
     /// Copies a JavaScript string into a vector of UTF-8 bytes.
@@ -167,6 +174,28 @@ impl JsValue {
             return Err(crate::JsHandleError::Message("expected a string"));
         }
         let units = unsafe { __rustier_js_buffer_length(self.0) } as usize;
+        let encode = |destination: &mut [u8]| -> Result<usize, crate::JsHandleError> {
+            let mut failed = 0;
+            let written = unsafe {
+                __rustier_js_string_into(
+                    self.0,
+                    destination.as_mut_ptr(),
+                    destination.len(),
+                    &mut failed,
+                )
+            };
+            if failed != 0 {
+                return Err(unsafe { Self::from_raw(written) }.into());
+            }
+            Ok(written as usize)
+        };
+        if units <= 32 {
+            // Encode small strings on the stack, then allocate exactly once.
+            let mut local = [0; 3 * 32];
+            let written = encode(&mut local)?;
+            return Ok(local[..written.min(local.len())].to_vec());
+        }
+
         let mut bytes = Vec::new();
         // A UTF-16 code unit needs at most three UTF-8 bytes, including
         // replacement of unpaired surrogates. Fall back to an exact allocation
@@ -181,13 +210,8 @@ impl JsValue {
                 .ok_or(crate::JsHandleError::Message("expected a result buffer"));
         };
         bytes.resize(capacity, 0);
-        let mut failed = 0;
-        let written =
-            unsafe { __rustier_js_string_into(self.0, bytes.as_mut_ptr(), capacity, &mut failed) };
-        if failed != 0 {
-            return Err(unsafe { Self::from_raw(written) }.into());
-        }
-        bytes.truncate(written as usize);
+        let written = encode(&mut bytes)?;
+        bytes.truncate(written);
         bytes.shrink_to_fit();
         Ok(bytes)
     }

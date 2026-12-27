@@ -112,9 +112,11 @@ for (const [s, h] of [[2, 2], [4, 4], [4, 5], [5, 4], [5, 5]]) {
 for (const n of [15, 16, 17, 63, 64, 65]) measure(`${n} expanded u32s`, n)
 measure('Decode u32', 9, 42)
 measure('Decode String', 10, '🌱'.repeat(4096))
+measure('Decode ASCII', 10, 'x'.repeat(16384))
+measure('Decode BMP', 10, '中'.repeat(4096))
 measure('Decode Vec<u32>', 11, Array(4096).fill(42))
 measure('Decode Point', 12, { x: 1, y: 2 })
-for (const n of [0, 4, 1024]) {
+for (const n of [0, 4, 1024, 4096]) {
   measure(`Decode ${n} nested vectors`, 13, Array.from({ length: n }, () => [1, 2, 3]))
 }
 measure('Decode None', 14, undefined)

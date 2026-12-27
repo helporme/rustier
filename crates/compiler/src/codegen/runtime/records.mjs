@@ -29,20 +29,26 @@ function __rustier_record_callback(fn, inputs, output) {
 }
 
 let __rustier_local_view;
+const __rustier_record_chunk = 65536;
+const __rustier_record_limit = __rustier_record_chunk + 4;
+let __rustier_large;
 
 function __rustier_local_result(bytes, length) {
-  if (bytes.length > 256) return false;
+  if (bytes.length > __rustier_record_limit) return false;
   if (__rustier_local_view?.buffer !== bytes.buffer || __rustier_local_view.length !== length) {
     __rustier_local_view = bytes.subarray(0, length);
   }
+  if (bytes.length > 256) __rustier_large = bytes;
   return __rustier_local_view;
 }
+
+const __rustier_has_own = Function.call.bind(Object.prototype.hasOwnProperty);
 
 function __rustier_own(object, key, optional) {
   const d = Object.getOwnPropertyDescriptor(object, key);
   if (!d && optional) return undefined;
   if (!d) throw new TypeError(`missing required field \`${key}\``);
-  return Object.hasOwn(d, "value") ? d.value
+  return __rustier_has_own(d, "value") ? d.value
     : d.get === undefined ? undefined : Reflect.apply(d.get, object, []);
 }
 
@@ -133,7 +139,7 @@ function __rustier_list(item, size = __rustier_length) {
 }
 
 function __rustier_record_list(stride, read, write) {
-  const chunk = Math.floor(65536 / stride);
+  const chunk = Math.floor(__rustier_record_chunk / stride);
   const item = {
     read(reader) {
       const offset = reader.offset;
@@ -484,7 +490,9 @@ function __rustier_encode(type, value, inline) {
       const end = this.offset + count;
       if (end > 0xffffffff) throw new RangeError("record too large");
       if (end <= this.bytes.length) return;
-      const next = new Uint8Array(Math.min(0xffffffff, Math.max(end, this.bytes.length * 2)));
+      const capacity = Math.min(0xffffffff, Math.max(end, this.bytes.length * 2));
+      const next = __rustier_large?.length >= capacity ? __rustier_large : new Uint8Array(capacity);
+      __rustier_large = undefined;
       if (this.offset) next.set(this.bytes.subarray(0, this.offset));
       this.bytes = next;
       this.view = new DataView(next.buffer);

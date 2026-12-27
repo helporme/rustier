@@ -24,6 +24,23 @@ trait Sequence: Sized {
     fn read(value: JsValue<'_>, len: usize) -> Result<Self>;
 }
 
+fn decode_vec<T>(len: usize, mut read: impl FnMut(usize) -> Result<T>) -> Result<Vec<T>> {
+    // Neither a JS array length nor a wire length guarantees readable elements.
+    let limit = (64 * 1024) / size_of::<T>().max(1).next_power_of_two();
+    let initial = len.min(limit);
+    let mut items = Vec::new();
+    if initial > 0 {
+        items
+            .try_reserve(initial.next_power_of_two())
+            .map_err(|_| JsError::new("could not allocate vector"))?;
+    }
+
+    for i in 0..len {
+        items.push(read(i)?);
+    }
+    Ok(items)
+}
+
 impl<T: Js> Sequence for Vec<T> {
     default fn size(&self) -> Result<usize> {
         add(
@@ -50,7 +67,7 @@ impl<T: Js> Sequence for Vec<T> {
     }
 
     default fn read(value: JsValue<'_>, len: usize) -> Result<Self> {
-        (0..len).map(|i| element(value, i)).collect()
+        decode_vec(len, |i| element(value, i))
     }
 }
 
@@ -85,7 +102,7 @@ unsafe impl<T: Js> Js for Vec<T> {
                     return Ok(items);
                 }
 
-                (0..len).map(|_| T::decode(input)).collect()
+                decode_vec(len, |_| T::decode(input))
             }
             Source::Value(value) => Self::read(*value, length(*value)?),
         }

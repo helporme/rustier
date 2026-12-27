@@ -75,7 +75,7 @@ function directivesFor(source: string) {
 export function uiFixtures() {
   return globSync('**/*.js', {
     cwd: fixtures,
-    exclude: uiPlatforms.map(platform => `**/${platform}/transformed.js`),
+    exclude: ['**/transformed.js'],
   }).sort().map(fixture => {
     const path = join(fixtures, fixture)
     const source = readFileSync(path, 'utf8').replaceAll('\r\n', '\n')

@@ -23,7 +23,7 @@ impl Storage {
 /// allocation is registered with JavaScript and must be freed explicitly.
 #[derive(Debug)]
 pub struct JsBuffer {
-    data: BufferData,
+    pub(super) data: BufferData,
     state: BufferState,
 }
 
@@ -90,37 +90,6 @@ impl JsBuffer {
             data,
             state: BufferState::Exposed(value),
         })
-    }
-
-    /// Returns the element type of the array.
-    pub fn kind(&self) -> JsBufferKind {
-        self.data.kind
-    }
-
-    /// Returns the original length in elements, not bytes.
-    pub fn len(&self) -> usize {
-        self.data.byte_len / self.data.kind.item_size()
-    }
-
-    /// Returns `true` if the original length is zero.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Returns a pointer to the start of the storage.
-    ///
-    /// Do not dereference it if the buffer is empty or freed. A read
-    /// must not conflict with a write through another view.
-    pub fn ptr(&self) -> *const u8 {
-        self.data.data.as_ptr()
-    }
-
-    /// Returns a mutable pointer to the start of the storage.
-    ///
-    /// The restrictions on [`ptr`](Self::ptr) also apply here. A write
-    /// requires exclusive access to the affected bytes.
-    pub fn mut_ptr(&mut self) -> *mut u8 {
-        self.data.data.as_ptr()
     }
 
     /// Returns a JavaScript typed array over the buffer's storage.

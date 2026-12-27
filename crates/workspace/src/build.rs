@@ -13,10 +13,7 @@ use std::{
 use cargo_metadata::{CrateType, Message, diagnostic::DiagnosticLevel};
 use cargo_options::{Build, CommonOptions};
 use rustier_compiler::{
-    codegen::{
-        TransportBackend,
-        manifest::{Dependency, render_manifest},
-    },
+    codegen::{TransportBackend, manifest::Dependency},
     db::Db,
     ir::runtime::Runtime,
 };
@@ -155,33 +152,14 @@ pub fn write_glue_crate<'db>(
     runtime: Runtime<'db>,
     opts: GlueOpts,
 ) -> io::Result<GlueCrate> {
-    let mut dependencies = BTreeMap::new();
-    for (name, dependency) in &opts.dependency_crates {
-        let mut dependency = dependency.clone();
-        if let Dependency::Path { path, .. } = &mut dependency {
-            *path = fs::canonicalize(&*path)?
-                .into_os_string()
-                .into_string()
-                .map_err(|_| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "crate paths must be UTF-8")
-                })?;
-        }
-        dependencies.insert(name.clone(), dependency);
-    }
-
-    let manifest = render_manifest(&dependencies);
+    let manifest = crate::workspace_manifest(opts.dependency_crates)?;
     let source = runtime.render_rs_ffi(db, &opts.backend);
     fs::create_dir_all(&opts.out_dir)?;
     let out_dir = fs::canonicalize(&opts.out_dir)?;
     let directory = out_dir.join(match &opts.backend {
         TransportBackend::Node(_) => "node",
-        TransportBackend::Wasm(wasm) => {
-            if wasm.mem64 {
-                "wasm64"
-            } else {
-                "wasm32"
-            }
-        }
+        TransportBackend::Wasm(wasm) if wasm.mem64 => "wasm64",
+        TransportBackend::Wasm(_) => "wasm32",
     });
     fs::create_dir_all(&directory)?;
     write_if_changed(&directory.join("lib.rs"), source.as_bytes())?;

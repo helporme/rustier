@@ -16,11 +16,37 @@ export const nativePlatforms = {
   'aarch64-pc-windows-msvc': { os: 'win32', cpu: 'arm64', suffix: 'win32-arm64-msvc' },
 } satisfies Record<string, NativePlatform>
 
+export type NativeTargetName = keyof typeof nativePlatforms
+/** Only wasm32/wasm64-unknown-unknown are currently implemented. */
+export type WasmTargetName = 'wasm32-unknown-unknown' | 'wasm64-unknown-unknown' | (`wasm${number}-${string}` & {})
+export type TargetName = 'host' | NativeTargetName | WasmTargetName | (string & {})
+
+/** Fetch Wasm by URL, read it from disk in Node, or import a bundler-provided WebAssembly.Module. */
+export type Loading = 'web' | 'node-js' | 'module'
+/** `auto` uses Zig for foreign Linux targets and xwin for non-Windows hosts targeting MSVC. */
+export type BuildDriver = 'cargo' | 'auto' | 'zigbuild' | 'xwin'
+
+export type TargetOptions = {
+  /** Override the plugin's Cargo build driver for this target. */
+  buildDriver?: BuildDriver
+  /** Additional Cargo features, e.g. `['my_crate/simd']`. */
+  features?: string[]
+  /** Override variables in the Cargo process environment. */
+  env?: Record<string, string>
+} & ({
+  target: TargetName
+  loading?: never
+} | {
+  target: WasmTargetName
+  /** Wasm loading strategy for single-target inline output. Defaults to `'web'` for browsers and `'node-js'` for Wasm SSR. */
+  loading?: Loading
+})
+
 export interface ResolvedTarget {
   target: string
-  buildDriver: 'cargo' | 'auto' | 'zigbuild' | 'xwin'
+  buildDriver: BuildDriver
   kind: 'node' | 'wasm32' | 'wasm64'
-  loading: 'web' | 'node-js' | 'module'
+  loading: Loading
   features: string[]
   env: Record<string, string>
   release: boolean

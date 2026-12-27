@@ -15,7 +15,7 @@ use compiler::{
         manifest::Dependency,
     },
     db::RootDatabase,
-    diag::Theme,
+    diag::{Diag, Theme},
     ir::{
         js::{JsFile, JsProgram},
         rs::RsProgram,
@@ -32,6 +32,14 @@ use notify::{RecursiveMode, Watcher};
 use salsa::Setter;
 
 mod analysis;
+
+fn render_diagnostics<'a>(diagnostics: impl IntoIterator<Item = &'a Diag>) -> Result<Vec<String>> {
+    diagnostics
+        .into_iter()
+        .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|error| Error::from_reason(error.to_string()))
+}
 
 #[napi(object)]
 pub struct BackendOptions {
@@ -269,12 +277,8 @@ impl Server {
         let file = self.module_file(profile, &module_id)?;
 
         ra_ap_hir::attach_db(&self.db, || {
-            Runtime::new(&self.db, profile.program, rs)
-                .module_diagnostics(&self.db, file)
-                .iter()
-                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|error| Error::from_reason(error.to_string()))
+            let runtime = Runtime::new(&self.db, profile.program, rs);
+            render_diagnostics(runtime.module_diagnostics(&self.db, file))
         })
     }
 
@@ -284,12 +288,7 @@ impl Server {
         let program = self.profile(&profile)?.program;
 
         ra_ap_hir::attach_db(&self.db, || {
-            Runtime::new(&self.db, program, rs)
-                .check(&self.db)
-                .iter()
-                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|error| Error::from_reason(error.to_string()))
+            render_diagnostics(&Runtime::new(&self.db, program, rs).check(&self.db))
         })
     }
 
@@ -340,11 +339,7 @@ impl Server {
         let program = self.register_module(&profile, file)?;
         let diagnostics = file.diagnostics(&self.db);
         if !diagnostics.is_empty() {
-            let messages = diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|error| Error::from_reason(error.to_string()))?;
+            let messages = render_diagnostics(diagnostics)?;
             return Err(Error::from_reason(messages.join("\n")));
         }
 
@@ -359,13 +354,12 @@ impl Server {
         ra_ap_hir::attach_db(&self.db, || {
             let module = file.module(&self.db);
             let runtime = Runtime::new(&self.db, program, rs);
-            let diagnostics = module
-                .macros(&self.db)
-                .iter()
-                .flat_map(|src| runtime.source_diagnostics(&self.db, *src))
-                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|error| Error::from_reason(error.to_string()))?;
+            let diagnostics = render_diagnostics(
+                module
+                    .macros(&self.db)
+                    .iter()
+                    .flat_map(|src| runtime.source_diagnostics(&self.db, *src)),
+            )?;
 
             let source = file.contents(&self.db);
             let edits = compiler::codegen::js_transform::edits_to_utf16(
@@ -669,11 +663,7 @@ impl Profile {
         }
         let runtime = Runtime::new(db, self.program, rs);
         let mut result = BuildResult {
-            diagnostics: ra_ap_hir::attach_db(db, || runtime.check(db))
-                .iter()
-                .map(|diagnostic| diagnostic.render(Theme::UnicodeNoColor))
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|error| Error::from_reason(error.to_string()))?,
+            diagnostics: render_diagnostics(&ra_ap_hir::attach_db(db, || runtime.check(db)))?,
             bin_ffi_path: None,
         };
         // Parsing errors prevent transforming a module. Rust errors, however,

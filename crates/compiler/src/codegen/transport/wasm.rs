@@ -139,8 +139,16 @@ pub(super) fn render_transport_preamble_js(
         }
     });
 
+    let node_buffer = fragment(move |p| match wasm.import {
+        WasmImport::NodeJs => {
+            frag!(import {{ Buffer as __rustier_node_buffer }} from "node:buffer";@).apply(p)
+        }
+        _ => frag!(const __rustier_node_buffer = undefined;@).apply(p),
+    });
+
     // The import-module key must match the #[link] name in rustier/src/transport/wasm.rs.
     frag!(
+        {node_buffer}
         const __rustier_values = {values};@
         const __rustier_imports = {{ "./rustier-wasm-rt.mjs": __rustier_values{macros} }};@
         {loading}

@@ -4,51 +4,33 @@ import { rustierDiags } from '$build/diags'
 
 const diagnostics = rustierDiags.filter(message => message.includes('/handle-borrowing-throws.test.ts:'))
 
-test('shared references report diagnostics and throw', () => {
-  const invalid = () => rs`let value: &u32 = &42; value`
-  const error = diagnostics.find(message => message.includes('let value: &u32 = &42; value'))
-
+function expectReferenceError(snippet: string, invalid: () => unknown) {
+  const error = diagnostics.find(message => message.includes(snippet))
   expect(error).toMatch(/^E0308/)
   expect(error).toContain('JsValue')
   expect(invalid).toThrow(error)
+}
+
+test('shared references report diagnostics and throw', () => {
+  expectReferenceError('let value: &u32 = &42; value', () => rs`let value: &u32 = &42; value`)
 })
 
 test('mutable references report diagnostics and throw', () => {
-  const invalid = () => rs`let value: &mut u32 = Box::leak(Box::new(42)); value`
-  const error = diagnostics.find(message => message.includes('let value: &mut u32 = Box::leak'))
-
-  expect(error).toMatch(/^E0308/)
-  expect(error).toContain('JsValue')
-  expect(invalid).toThrow(error)
+  expectReferenceError('let value: &mut u32 = Box::leak', () => rs`let value: &mut u32 = Box::leak(Box::new(42)); value`)
 })
 
 test('string slices report diagnostics and throw', () => {
-  const invalid = () => rs`"Hello"`
-  const error = diagnostics.find(message => message.includes('rs`"Hello"`'))
-
-  expect(error).toMatch(/^E0308/)
-  expect(error).toContain('JsValue')
-  expect(invalid).toThrow(error)
+  expectReferenceError('rs`"Hello"`', () => rs`"Hello"`)
 })
 
 test('shared handle references report diagnostics and throw', () => {
   const message = rs`handy_crate::Message("Hello").into_handle()`
-  const invalid = () => rs`let shared: &handy_crate::Message = ${message}; shared`
-  const error = diagnostics.find(message => message.includes('let shared: &handy_crate::Message'))
-
-  expect(error).toMatch(/^E0308/)
-  expect(error).toContain('JsValue')
-  expect(invalid).toThrow(error)
+  expectReferenceError('let shared: &handy_crate::Message', () => rs`let shared: &handy_crate::Message = ${message}; shared`)
 })
 
 test('mutable handle references report diagnostics and throw', () => {
   const message = rs`handy_crate::Message("Hello").into_handle()`
-  const invalid = () => rs`let mutable: &mut handy_crate::Message = ${message}; mutable`
-  const error = diagnostics.find(message => message.includes('let mutable: &mut handy_crate::Message'))
-
-  expect(error).toMatch(/^E0308/)
-  expect(error).toContain('JsValue')
-  expect(invalid).toThrow(error)
+  expectReferenceError('let mutable: &mut handy_crate::Message', () => rs`let mutable: &mut handy_crate::Message = ${message}; mutable`)
 })
 
 test('nested references report diagnostics and throw', () => {

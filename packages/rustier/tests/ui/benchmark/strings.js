@@ -2,6 +2,7 @@
 //@ no_diagnostics
 //@ run
 
+import assert from 'node:assert/strict'
 import { bench, describe } from 'vitest'
 import { rs } from 'rustier'
 import { conversion, timing } from '../../bench'
@@ -20,6 +21,24 @@ bench('Borrowed Unicode × 64', () => rs`
   for _ in 0..64 { js!(@{text.as_str()})?; }
   Ok(())
 `, timing)
+
+const echo = text => rs`let s: String = ${text}; s`
+for (const length of [31, 32, 33, 511, 512, 513, 4096]) {
+  const ascii = 'a'.repeat(length)
+  const mixed = 'a'.repeat(length - 2) + '🌱'
+  const malformed = 'a'.repeat(length - 1) + '\ud800'
+  for (const [label, text] of [['ASCII', ascii], ['Astral suffix', mixed], ['Lone surrogate', malformed]]) {
+    assert.equal(echo(text), text.toWellFormed())
+    bench(`Round trip / ${label} / ${length} UTF-16 units`, () => echo(text), timing)
+  }
+}
+
+for (const length of [63, 64, 65, 127, 128, 129, 65536, 65537]) {
+  for (const suffix of ['\0', 'é', '中', '🌱', '\ud800']) {
+    const text = 'x'.repeat(length) + suffix + 'tail'
+    assert.equal(echo(text), text.toWellFormed())
+  }
+}
 
 const sizes = process.env.RUSTIER_BENCH_EXTENDED
   ? [0, 1, 4, 8, 15, 16, 17, 32, 64, 256, 1024, 4096, 65536, 1048576]

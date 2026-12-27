@@ -24,9 +24,7 @@ pub fn runtime_exports<'db>(db: &'db dyn Db, runtime: Runtime<'db>) -> Vec<Strin
     let buffer_exports = runtime.uses_buffers(db).then_some(BufferBuiltin::ALL);
 
     runtime
-        .rs_macros(db)
-        .iter()
-        .filter(|macro_| macro_.is_compilable(db))
+        .compilable_macros(db)
         .map(|macro_| macro_.symbol(db).clone())
         .chain(
             buffer_exports
@@ -38,6 +36,13 @@ pub fn runtime_exports<'db>(db: &'db dyn Db, runtime: Runtime<'db>) -> Vec<Strin
 }
 
 impl<'db> Runtime<'db> {
+    fn compilable_macros(self, db: &'db dyn Db) -> impl Iterator<Item = RsMacro<'db>> + Clone {
+        self.rs_macros(db)
+            .iter()
+            .copied()
+            .filter(move |site| site.is_compilable(db))
+    }
+
     /// JavaScript runtime initialization and specialized macro exports.
     pub fn render_js_ffi(
         self,
@@ -80,11 +85,7 @@ impl<'db> Runtime<'db> {
             include_str!("runtime/buffers.mjs").apply(p);
             render_buffers_js(backend).apply(p);
             self.render_js_imports(db, backend, &imports).apply(p);
-            for macro_ in self
-                .rs_macros(db)
-                .iter()
-                .filter(|macro_| macro_.is_compilable(db))
-            {
+            for macro_ in self.compilable_macros(db) {
                 frag!(@{macro_.render_js_ffi(db, backend)}@).apply(p);
             }
         })
@@ -100,11 +101,7 @@ impl<'db> Runtime<'db> {
             render_buffers_rs(db, backend).apply(p);
             let imports = self.js_imports(db, backend);
             let registration = self.render_rs_imports(db, backend, &imports, p);
-            let macros = self
-                .rs_macros(db)
-                .iter()
-                .copied()
-                .filter(|macro_| macro_.is_compilable(db));
+            let macros = self.compilable_macros(db);
             render_rs_adapters(db, backend, macros.clone()).apply(p);
             render_transport_registration_rs(
                 backend,

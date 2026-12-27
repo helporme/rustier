@@ -5,26 +5,24 @@ export class CodeEditorController {
 	ready = $state(false);
 	failed = $state(false);
 	#editor = $state.raw<CodeMirror>();
-	#options: EditorOptions;
+	#options: () => EditorOptions;
 
-	constructor(options: EditorOptions) {
-		this.#options = options;
+	constructor(
+		getValue: () => string,
+		getConfiguration: () => Omit<EditorOptions, 'value' | 'onchange'>,
+		onchange: EditorOptions['onchange']
+	) {
+		this.#options = () => ({ value: getValue(), ...getConfiguration(), onchange });
 
 		$effect(() => {
 			const editor = this.#editor;
-			const value = options.value;
+			const value = getValue();
 			if (editor) untrack(() => editor.setValue(value));
 		});
 
 		$effect(() => {
 			const editor = this.#editor;
-			const configuration = {
-				language: options.language,
-				label: options.label,
-				readonly: options.readonly,
-				disabled: options.disabled,
-				placeholder: options.placeholder
-			};
+			const configuration = getConfiguration();
 			if (editor) untrack(() => editor.configure(configuration));
 		});
 	}
@@ -38,7 +36,7 @@ export class CodeEditorController {
 
 				const fallback = container.parentElement?.querySelector('textarea');
 				const focused = fallback && document.activeElement === fallback;
-				const editor = new CodeMirror(container, this.#options);
+				const editor = new CodeMirror(container, this.#options());
 				this.#editor = editor;
 
 				if (focused) {

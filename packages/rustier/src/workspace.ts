@@ -1,8 +1,13 @@
 import { resolve } from 'node:path'
 
+export type CrateOptions = ({ path: string } | { version: string }) & {
+  /** Crate-local feature names. Default features remain enabled. */
+  features?: string[]
+}
+
 export interface WorkspaceOptions {
   root: string
-  crates: Record<string, ({ path: string } | { version: string }) & { features?: string[] }>
+  crates: Record<string, CrateOptions>
 }
 
 export function resolveCrates(root: string, crates: WorkspaceOptions['crates'] = {}): WorkspaceOptions['crates'] {

@@ -12,10 +12,10 @@ const crates = {
 }
 
 const backends = {
-  node: { type: 'node' },
-  wasm32: { type: 'wasm', loading: 'node-js', mem64: false },
-  wasm64: { type: 'wasm', loading: 'node-js', mem64: true },
-} satisfies Record<string, BackendOptions>
+  node: uiBackends.node,
+  wasm32: uiBackends.wasm,
+  wasm64: uiBackends.wasm64,
+}
 
 const resizableWasmMemory = 'toResizableBuffer' in WebAssembly.Memory.prototype
 const wasmExecArgv = process.execArgv.filter(arg => arg === '--experimental-wasm-rab-integration')

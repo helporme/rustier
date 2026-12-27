@@ -28,7 +28,7 @@ failure('Invalid field', () => rs`
 const valid = Array(1024).fill(1)
 const read = input => rs`let x: JsValue = ${input}; x.to::<Vec<u32>>().map(drop)`
 bench('Valid array', () => read(valid), timing)
-for (const index of [0, valid.length - 1]) {
+for (const index of [0, 3, 4, valid.length - 1]) {
   const input = valid.with(index, -1)
   failure(`Invalid element ${index}`, () => read(input), /expected u32/)
 }
