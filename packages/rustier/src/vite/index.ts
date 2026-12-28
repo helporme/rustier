@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, posix, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Environment, Plugin, ViteDevServer } from 'vite'
+import type { DevEnvironment, Environment, Plugin, ViteDevServer } from 'vite'
 import { buildBatch, checkDrivers, Compilation, createBatch, hostTarget, removeIteration } from '../compiler'
 import { applyEdits, relativeImport, rewriteImport } from '../edits'
 import { normalizeOptions, type ViteOptions } from './option'
@@ -11,6 +11,8 @@ import { syntaxEdits } from './syntax'
 export type { EnvironmentOptions, ViteOptions, CrateOptions } from './option'
 
 const runtime = 'virtual:rustier/runtime'
+const wasmUrlPrefix = '\0rustier:wasm-url:'
+const wasmUrlQuery = '?rustier&url'
 const cargoConfig = /(?:\/Cargo\.(?:toml|lock)|\/\.cargo\/config(?:\.toml)?|\/rust-toolchain(?:\.toml)?)$/
 
 // Vite serves worker sources through the client environment in development.
@@ -19,6 +21,18 @@ function workerScope(id: string) {
     return createHash('sha256').update(id.split('?')[0]).digest('hex').slice(0, 16)
   }
   return /[?&]rustier-worker=([a-f0-9]{16})(?:&|$)/.exec(id)?.[1] ?? ''
+}
+
+async function discoverWorker(env: DevEnvironment, worker: string) {
+  const scope = workerScope(worker)
+  const urls = new Set([`/@fs/${worker}`])
+  for (const url of urls) {
+    await env.transformRequest(url)
+    const module = await env.moduleGraph.getModuleByUrl(url)
+    for (const dependency of module?.importedModules ?? []) {
+      if (dependency.id && workerScope(dependency.id) === scope) urls.add(dependency.url)
+    }
+  }
 }
 
 class Graph {
@@ -31,6 +45,7 @@ class Graph {
   readonly watchFiles = new Set<string>()
   readonly iterations = new Set<number>()
   readonly devRuntime: string
+  devBinary?: string
   output?: { prefix: string, binaryName: string, binary: Buffer, js: string }
   served = false
 
@@ -125,16 +140,27 @@ class Graph {
 
 /** Compile imported `rs` templates for the Vite environment that uses them. */
 export default function rustier(options: ViteOptions = {}): Plugin {
+  const binaries = new Map<string, { fileName: string, source: Buffer }>()
+  return createPlugin(options, binaries)
+}
+
+function createPlugin(options: ViteOptions, binaries: Map<string, { fileName: string, source: Buffer }>): Plugin {
   const environments = new WeakMap<Environment, Map<string, Graph>>()
   const inputs = new WeakMap<Environment, string>()
+  const discovering = new Map<string, Promise<void>>()
   let devServer: ViteDevServer | undefined
 
   return {
     name: 'rustier:vite',
     enforce: 'post',
     perEnvironmentStartEndDuringDev: true,
-    config({ server }) {
+    config({ server, worker }) {
+      const plugins = worker?.plugins
       return {
+        worker: options.browser?.loading === 'manual' ? {
+          format: worker?.format ?? 'es',
+          plugins: () => [...(plugins?.() ?? []), createPlugin(options, binaries)],
+        } : undefined,
         optimizeDeps: { exclude: ['rustier'] },
         server: server?.watch === null ? undefined : { watch: { ignored: ['**/.rustier/**', '**/target/**'] } },
       }
@@ -154,7 +180,7 @@ export default function rustier(options: ViteOptions = {}): Plugin {
       if (id.includes('/.rustier/') || id.includes('/node_modules/') || /\.d\.[cm]?ts(?:\?|$)/.test(id)
         || /[?&](?:raw|url|worker|sharedworker)(?:[=&]|$)/.test(id)) return
       const edits = code.includes('rustier') ? syntaxEdits(id, code, runtime) : []
-      if (!edits.length) {
+      if (!edits.length && !code.includes('rustier/wasm')) {
         graph?.sources.delete(id)
         return
       }
@@ -179,6 +205,16 @@ export default function rustier(options: ViteOptions = {}): Plugin {
     resolveId: {
       order: 'pre',
       async handler(id, importer, opts) {
+        if (id === 'rustier/wasm' || id.endsWith(wasmUrlQuery)) {
+          const { targets: [target] } = normalizeOptions(options, this.environment, hostTarget())
+          if (target.loading !== 'manual') this.error(`${id} requires a Wasm target with loading: 'manual'`)
+          if (id.endsWith(wasmUrlQuery)) {
+            const entry = await this.resolve(id.slice(0, -wasmUrlQuery.length), importer, { ...opts, skipSelf: true })
+            if (!entry || entry.external) this.error(`Cannot resolve Rustier worker ${id}`)
+            return wasmUrlPrefix + entry.id
+          }
+          id = runtime
+        }
         if (this.environment.mode !== 'dev') {
           if (id === runtime) return { id, external: true, moduleSideEffects: false }
           return
@@ -195,11 +231,40 @@ export default function rustier(options: ViteOptions = {}): Plugin {
         return resolved
       },
     },
-    load(id) {
+    async load(id) {
       const env = this.environment
+      if (id.startsWith(wasmUrlPrefix)) {
+        const entry = id.slice(wasmUrlPrefix.length)
+        if (env.mode === 'build') {
+          // Ask Vite for the same worker build as ?worker&url, including its transitive dependencies.
+          await this.load({ id: `${entry}?worker&url` })
+          const binary = binaries.get(entry)
+          if (!binary) this.error(`No Rustier Wasm bindings in ${entry}`)
+          const ref = this.emitFile({ type: 'asset', ...binary })
+          return `export default import.meta.ROLLDOWN_FILE_URL_${ref}`
+        }
+        if (env.mode !== 'dev') return
+        // Vite may pre-transform the runtime before all of the worker's imports are known.
+        const worker = `${entry}?worker_file&type=module`
+        const scope = workerScope(worker)
+        const ready = discoverWorker(env, worker)
+        discovering.set(scope, ready)
+        try {
+          await ready
+        } finally {
+          discovering.delete(scope)
+        }
+        const graph = environments.get(env)?.get(scope)
+        if (!graph) this.error(`No Rustier Wasm bindings in ${entry}`)
+        await env.transformRequest(`/@fs/${graph.devRuntime}`)
+        if (!graph.devBinary) this.error(`No Rustier Wasm binary for ${entry}`)
+        return `export default ${JSON.stringify(`${env.config.base}@fs/${graph.devBinary}`)}`
+      }
       if (env.mode !== 'dev') return
-      const graph = [...environments.get(env)?.values() ?? []].find(graph => id === graph.devRuntime)
-      if (!graph) return
+      const match = [...environments.get(env) ?? []].find(([, graph]) => id === graph.devRuntime)
+      if (!match) return
+      const [scope, graph] = match
+      await discovering.get(scope)
       const { binary, compilation, target } = graph.build(graph.sources.keys(), message => this.warn(message), dir => this.addWatchFile(dir))
       const path = binary.replaceAll('\\', '/')
       if (target.kind !== 'node' && target.loading !== 'node-js') {
@@ -215,6 +280,7 @@ export default function rustier(options: ViteOptions = {}): Plugin {
         url = new URL(`${env.config.base}@fs/${path}`, origin).href
       }
       graph.served = true
+      graph.devBinary = path
       return compilation.renderRuntime(url, target.loading)
     },
     hotUpdate({ file, modules, server }) {
@@ -270,11 +336,19 @@ export default function rustier(options: ViteOptions = {}): Plugin {
     generateBundle: {
       // SSR normally strips client assets. Emit only this environment's required files afterwards.
       order: 'post',
-      handler() {
+      handler(_, bundle) {
         const output = environments.get(this.environment)?.get('')?.output
         if (!output) return
         this.emitFile({ type: 'asset', fileName: `${output.prefix}/runtime.mjs`, source: output.js })
-        this.emitFile({ type: 'asset', fileName: `${output.prefix}/${output.binaryName}`, source: output.binary })
+        const binary = { fileName: `${output.prefix}/${output.binaryName}`, source: output.binary }
+        this.emitFile({ type: 'asset', ...binary })
+        if (this.environment.config.isWorker && options.browser?.loading === 'manual') {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId) {
+              binaries.set(chunk.facadeModuleId, binary)
+            }
+          }
+        }
       },
     },
     closeBundle() {

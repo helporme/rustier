@@ -31,8 +31,8 @@ pub(super) fn render_buffer_types(backend: &TransportBackend) -> impl FragmentOn
                 });
 
                 let refresh = matches!(backend, TransportBackend::Wasm(_)).then(|| frag!(
-                    if (__rustier_resizable_buffer === undefined && out.length === 0) {{
-                        out = new this.constructor(__rustier_buffer_memory.buffer, offset, size);@
+                    if (__rustier_buffer_backing === undefined && out.length === 0) {{
+                        out = new this.constructor(__rustier_exports.memory.buffer, offset, size);@
                     }}@
                 ));
                 frag!(

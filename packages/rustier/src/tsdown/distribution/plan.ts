@@ -15,7 +15,7 @@ export interface RuntimeArtifact {
   target: ResolvedTarget
   binary: Uint8Array
   exports: string[]
-  runtimes: Record<Loading, string>
+  runtimes: { mode: Loading, code: string }[]
 }
 
 export interface PackageMetadata {
@@ -85,7 +85,7 @@ export function planDistribution(
   const identity = createHash('sha256')
   for (const artifact of artifacts) {
     identity.update(artifact.target.target).update(artifact.binary)
-    for (const runtime of Object.values(artifact.runtimes)) identity.update(runtime)
+    for (const runtime of artifact.runtimes) identity.update(runtime.code)
   }
   const prefix = `rustier-${identity.digest('hex').slice(0, 16)}`
 
@@ -97,9 +97,8 @@ export function planDistribution(
     const binary = binaryNames[target.kind]
 
     const content: GeneratedFile[] = [{ path: binary, contents: artifact.binary }]
-    const modes: Loading[] = target.kind === 'node' ? ['node-js']
-      : !npm && artifacts.length === 1 ? [target.loading] : ['module', 'web', 'node-js']
-    for (const mode of modes) content.push({ path: `${mode}.mjs`, contents: artifact.runtimes[mode] })
+    const modes = artifact.runtimes.map(runtime => runtime.mode)
+    for (const { mode, code } of artifact.runtimes) content.push({ path: `${mode}.mjs`, contents: code })
 
     const specifier = (mode: Loading) => npm ? `${name}/${mode}` : `./${suffix}/${mode}.mjs`
     directRuntime = `${directory}/${target.kind === 'node' ? 'node-js' : target.loading}.mjs`

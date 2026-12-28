@@ -10,10 +10,13 @@
   },
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "client.d.ts"
   ],
   "exports": {
     ".": "./dist/index.mjs",
+    "./client": { "types": "./client.d.ts" },
+    "./wasm": "./dist/wasm.mjs",
     "./tsdown": "./dist/tsdown.mjs",
     "./vite": "./dist/vite.mjs"
   },

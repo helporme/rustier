@@ -152,6 +152,7 @@ impl Server {
                         "fetch" => WasmImport::Fetch,
                         "node-js" => WasmImport::NodeJs,
                         "module" => WasmImport::Module,
+                        "manual" => WasmImport::Manual,
                         mode => {
                             return Err(Error::from_reason(format!(
                                 "unsupported Wasm loading mode: {mode}"

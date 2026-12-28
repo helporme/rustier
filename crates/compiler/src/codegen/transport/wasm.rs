@@ -25,6 +25,7 @@ pub enum WasmImport {
     NodeJs,
     /// Import a bundler-provided `WebAssembly.Module` as the default export.
     Module,
+    Manual,
 }
 
 pub(super) fn render_transport_preamble_rs() -> impl FragmentOnce {
@@ -115,6 +116,10 @@ pub(super) fn render_transport_preamble_js(
         })
     });
 
+    let initialize = frag!(
+        __rustier_values.__rustier_js_init_memory(__rustier_instance.exports.memory);@
+        __rustier_instance.exports.__rustier_install_panic_hook();@
+    );
     let loading = fragment(move |p| {
         match wasm.import {
             WasmImport::Fetch => frag!(
@@ -136,7 +141,28 @@ pub(super) fn render_transport_preamble_js(
                 import __rustier_module from ~{wasm_path};@
                 const __rustier_instance = new WebAssembly.Instance(__rustier_module, __rustier_imports);@
             ).apply(p),
+
+            WasmImport::Manual => return frag!(
+                export const wasmUrl = typeof URL === "undefined"
+                    ? import.meta.url.slice(0, import.meta.url.lastIndexOf("/") + 1) + {&wasm_path}
+                    : new URL({&wasm_path}, import.meta.url).href;@
+                const __rustier_pending = new Proxy({{}}, {{
+                    get() {{ throw new Error("Call initSync(module) before using Rustier"); }}
+                }});@
+                let __rustier_exports = __rustier_pending;@
+                export function initSync(module) {{
+                    if (__rustier_exports !== __rustier_pending) return;@
+                    const __rustier_instance = new WebAssembly.Instance(module, __rustier_imports);@
+                    {initialize}
+                    __rustier_exports = __rustier_instance.exports;@
+                }}@
+            ).apply(p),
         }
+        frag!(
+            const __rustier_exports = __rustier_instance.exports;@
+            {initialize}
+        )
+        .apply(p);
     });
 
     let node_buffer = fragment(move |p| match wasm.import {
@@ -152,9 +178,6 @@ pub(super) fn render_transport_preamble_js(
         const __rustier_values = {values};@
         const __rustier_imports = {{ "./rustier-wasm-rt.mjs": __rustier_values{macros} }};@
         {loading}
-        const __rustier_exports = __rustier_instance.exports;@
-        __rustier_values.__rustier_js_init_memory(__rustier_exports.memory);@
-        __rustier_exports.__rustier_install_panic_hook();@
         function __rustier_call_void(fn, ...args) {{
             try {{
                 fn(...args);@
@@ -190,15 +213,11 @@ pub(super) fn render_buffers_js(wasm: &TransportBackendWasm) -> impl FragmentOnc
             const recent = __rustier_recent_buffer;@
             return recent && recent.view === view ? recent : __rustier_lookup_buffer(view);@
         }}@
-        const __rustier_buffer_memory = __rustier_exports.memory;@
-        const __rustier_resizable_buffer = typeof __rustier_buffer_memory.toResizableBuffer === "function"
-            ? __rustier_buffer_memory.toResizableBuffer.bind(__rustier_buffer_memory) : undefined;@
         let __rustier_buffer_backing;@
         function __rustier_current_buffer() {{
-            if (__rustier_resizable_buffer !== undefined) {{
-                __rustier_buffer_backing ??= __rustier_resizable_buffer();@
-            }}
-            return __rustier_buffer_backing ?? __rustier_buffer_memory.buffer;@
+            const memory = __rustier_exports.memory;@
+            __rustier_buffer_backing ??= memory.toResizableBuffer?.();@
+            return __rustier_buffer_backing ?? memory.buffer;@
         }}@
         function __rustier_attach_wasm_buffer(kind, count, address, capacityBytes, align) {{
             const type = __rustier_buffer_types_by_kind[kind];@

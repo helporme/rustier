@@ -51,6 +51,7 @@ function createBackend(kind: ResolvedTarget['kind'], loading: ResolvedTarget['lo
                 "web" => WasmImport::Fetch,
                 "node-js" => WasmImport::NodeJs,
                 "module" => WasmImport::Module,
+                "manual" => WasmImport::Manual,
                 _ => unreachable!(),
             },
         })

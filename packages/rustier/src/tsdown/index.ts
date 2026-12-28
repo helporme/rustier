@@ -6,7 +6,7 @@ import type { TsdownPlugin } from 'tsdown'
 
 import { applyEdits, relativeImport, rewriteImport } from '../edits'
 import { Compilation, buildBatch, checkDrivers, createBatch, hostTarget, removeIteration } from '../compiler'
-import { normalizeOptions, type EffectiveOptions, type RustierOptions } from './option'
+import { normalizeOptions, type EffectiveOptions, type Loading, type RustierOptions } from './option'
 import { binaryNames, planDistribution, type DistributionPlan, type RuntimeArtifact } from './distribution/plan'
 import { readPackageMetadata, writePackages } from './distribution/packages'
 
@@ -88,6 +88,10 @@ export default function rustier(options: RustierOptions = {}): Plugin {
     },
 
     resolveId(id) {
+      if (id === 'rustier/wasm') {
+        if (effective.targets[0].loading !== 'manual') this.error('rustier/wasm requires manual Wasm loading')
+        return { id: runtimeModule, external: true }
+      }
       if (id === runtimeModule) return { id, external: true }
     },
 
@@ -119,7 +123,7 @@ export default function rustier(options: RustierOptions = {}): Plugin {
       if (exports.some(names => JSON.stringify(names) !== JSON.stringify(exports[0]))) {
         return this.error('Target runtimes expose different binding exports')
       }
-      if (!exports[0].length) {
+      if (!exports[0].length && !included.has(runtimeModule)) {
         if (currentIteration !== undefined) retired.add(currentIteration)
         currentIteration = undefined
         return
@@ -144,16 +148,13 @@ export default function rustier(options: RustierOptions = {}): Plugin {
         const groupIndex = compilations!.findIndex(compilation => compilation.targets.some(entry => entry.target === target.target))
         const compilation = compilations![groupIndex]
         const binary = `./${binaryNames[target.kind]}`
-        const node = compilation.renderRuntime(binary, 'node-js')
+        const modes: Loading[] = target.kind === 'node' ? ['node-js']
+          : effective.distribution === 'inline' && outcomes.length === 1 ? [target.loading] : ['module', 'web', 'node-js']
         return {
           target,
           exports: exports[groupIndex],
           binary: readFileSync(outcome.binary_path!),
-          runtimes: {
-            'node-js': node,
-            web: target.kind === 'node' ? node : compilation.renderRuntime(binary, 'web'),
-            module: target.kind === 'node' ? node : compilation.renderRuntime(binary, 'module'),
-          },
+          runtimes: modes.map(mode => ({ mode, code: compilation.renderRuntime(binary, mode) })),
         }
       })
       plan = planDistribution(effective, artifacts,

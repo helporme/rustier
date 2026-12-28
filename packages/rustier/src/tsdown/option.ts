@@ -206,6 +206,9 @@ export function normalizeOptions(options: RustierOptions, watch: boolean, host: 
     throw new Error('concurrency must be a positive u32 integer')
   }
   const distribution = (dev ? dev.distribution : options.distribution) ?? 'inline'
+  if (targets.some(target => target.loading === 'manual') && (targets.length !== 1 || distribution !== 'inline')) {
+    throw new Error('Manual Wasm loading requires a single inline target')
+  }
   if (distribution !== 'inline' && distribution !== 'npm' && distribution.type !== 'npm') {
     throw new Error('Invalid Rustier distribution')
   }

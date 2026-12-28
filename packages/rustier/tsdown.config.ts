@@ -7,7 +7,7 @@ import { nativePlatforms } from './src/targets.ts'
 export default defineConfig(({ env }) => {
   const localRuntime = env?.runtimeSource === 'local'
   return {
-    entry: { tsdown: 'src/tsdown/index.ts', vite: 'src/vite/index.ts', index: 'src/index.ts' },
+    entry: { tsdown: 'src/tsdown/index.ts', vite: 'src/vite/index.ts', index: 'src/index.ts', wasm: 'src/wasm.ts' },
     dts: true,
     deps: {
       neverBundle: ['rustier', 'rolldown', 'vite'],

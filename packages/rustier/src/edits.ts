@@ -23,7 +23,8 @@ export function relativeImport(chunk: string, file: string) {
 export function rewriteImport(code: string, file: string, from: string, to: string) {
   const result = new RolldownMagicString(code)
   for (const statement of parseSync(file, code).program.body) {
-    if (statement.type === 'ImportDeclaration' && statement.source.value === from) {
+    if ((statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration'
+      || statement.type === 'ExportAllDeclaration') && statement.source?.value === from) {
       result.overwrite(statement.source.start, statement.source.end, JSON.stringify(to))
     }
   }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rustier AudioWorklet</title>
+  <style>
+    body { font: 1.1rem system-ui; max-width: 32rem; margin: 15vh auto; padding: 1rem; color-scheme: light dark }
+    button { font: inherit; padding: .5rem 1rem }
+    input { width: 100%; margin: 1rem 0 }
+  </style>
+  <h1>Rustier AudioWorklet</h1>
+  <p>Generate a sine wave in Rust on the audio thread.</p>
+  <label for="frequency">Frequency: <output>220</output> Hz</label>
+  <input id="frequency" type="range" min="80" max="880" value="220">
+  <button>Play</button>
+  <p role="status"></p>
+  <script type="module" src="./main.js"></script>
+</html>

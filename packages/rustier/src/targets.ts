@@ -21,8 +21,8 @@ export type NativeTargetName = keyof typeof nativePlatforms
 export type WasmTargetName = 'wasm32-unknown-unknown' | 'wasm64-unknown-unknown' | (`wasm${number}-${string}` & {})
 export type TargetName = 'host' | NativeTargetName | WasmTargetName | (string & {})
 
-/** Fetch Wasm by URL, read it from disk in Node, or import a bundler-provided WebAssembly.Module. */
-export type Loading = 'web' | 'node-js' | 'module'
+/** Load Wasm automatically or accept a compiled WebAssembly.Module via initSync. */
+export type Loading = 'web' | 'node-js' | 'module' | 'manual'
 /** `auto` uses Zig for foreign Linux targets and xwin for non-Windows hosts targeting MSVC. */
 export type BuildDriver = 'cargo' | 'auto' | 'zigbuild' | 'xwin'
 
@@ -66,7 +66,7 @@ export function resolveTarget(request: string | MergedTargetOptions,
   if (kind === 'node' && !platform) throw new Error(`Unsupported Rustier target: ${target}`)
   if (kind === 'node' && entry.loading) throw new Error(`loading applies only to Wasm: ${target}`)
   const loading = entry.loading ?? 'web'
-  if (!['web', 'node-js', 'module'].includes(loading)) throw new Error(`Invalid Wasm loading mode: ${loading}`)
+  if (!['web', 'node-js', 'module', 'manual'].includes(loading)) throw new Error(`Invalid Wasm loading mode: ${loading}`)
   if (typeof release !== 'boolean') throw new Error('release must be a boolean')
   return {
     target, kind, platform, loading, release,

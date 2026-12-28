@@ -33,7 +33,9 @@ impl Target {
                 Ok(Self {
                     extension: "wasm",
                     filename: "bridge.wasm",
-                    rustflags: None,
+                    // Chrome requires an explicit maximum for Memory.toResizableBuffer().
+                    rustflags: (!wasm.mem64)
+                        .then_some("[\"-C\", \"link-arg=--max-memory=4294967296\"]"),
                     build_std: wasm.mem64,
                 })
             }
